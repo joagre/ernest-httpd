@@ -6,7 +6,7 @@ Read *Where we are* first, then the milestone under way, its steps by what each 
 
 ## Where we are
 
-Release 0.1.0 serves the one page of https://ernest-lang.org on its machine. The repository stands on floor 0.11 and builds against Ernest's release `ern 0.11.0`, installed on 2026-11-26. Milestone 2 is under way: item 5, on Ernest's 0.12.0. Lines 35, 45, 50 and 57 of the language feedback wait on Ernest, each with its answer beneath it, and lines 36, 37 and 61, built in Ernest's `c4553aa8`, go at the rise; the four cores wait on what the access log shows. Meanwhile the rehearsal's unit serves the shell client at https://ernest-lang.org:8443/, from a build of `d63ade5` on `ern 0.11.0` with item 15's container, with Ernest's side built and walked against it, which waits only on the launch's switch.
+Release 0.1.0 serves the one page of https://ernest-lang.org on its machine. The repository stands on floor 0.12 and builds against Ernest's candidate `ern 0.12.0+99ee3c62`, installed on 2026-11-28, and `main` is pushed only once 0.12.0 is tagged. Milestone 2 is under way: item 5, on Ernest's 0.12.0. Lines 35, 45, 50 and 57 of the language feedback wait on Ernest, each with its answer beneath it; the four cores wait on what the access log shows. Meanwhile the rehearsal's unit serves the shell client at https://ernest-lang.org:8443/, from a build of `d63ade5` on `ern 0.11.0` with item 15's container, with Ernest's side built and walked against it, which waits only on the launch's switch.
 
 ## Milestone 2: after the first release
 
@@ -16,9 +16,7 @@ Done: items 1 to 4 and 6 to 19, item 5's rehearsal, the full review at `f6bf173`
 
 ### On Ernest's 0.12.0, its MVP 4.18
 
-**Item 5, the release and the switch.** Ernest's 0.11.0, the floor, and `ernest-template`'s `v0.11.1`, taken in `f0e67b0`, are released; Ernest's MVP 4.18's 0.12.0 is the launch and takes what the full review found of Ernest's security. It is a new minor, so the floor rises to 0.12 on the first candidate Ernest's session names after that milestone's item 6, `0.12.0+` its commit, and from the rise `main` builds on that archive alone and is pushed only once 0.12.0 is tagged (the log's *The launch on 0.12.0* and *The candidate after item 6*). Where item 6 moves `Http`, `Json`, `Uri` or `Time` out of the standard library into packages, `package.conf` names them at the rise.
-
-At the rise lines 36, 37 and 61 of the language feedback, built in Ernest's `c4553aa8`, are checked again and go, and the plain-text client of `servesOverTls` holds the connection where it closed first, since the server's close now answers at once (the log's *Ernest's verdicts on c4553aa8*).
+**Item 5, the release and the switch.** Ernest's MVP 4.18's 0.12.0 is the launch and takes what the full review found of Ernest's security. Until it is tagged `main` builds on its candidate alone, `ern 0.12.0+99ee3c62` or a later one Ernest's session names, and is not pushed (the log's *The launch on 0.12.0* and *The floor at 0.12*).
 
 Once 0.12.0 is tagged it is installed, `ernest-template` and then `ernest-epx` release on it, and the template's files this repository copies are taken from its release where it changes them (the log's *All three on 0.12.0*). Then a release of this program, that milestone's item 3, is made by `docs/release.md`, its readers among it, which `make release` refuses before the tag. Its note names the `ern` it was built with whole, `ern 0.12.0` (finding D33), the uninstall of an installation of 0.1.0 by its own archive before the install, the node's own `public-key` removed from a configuration directory made before 0.11, and the rules that refuse a `shell` written for 0.1.0, `shell.per-address` required and `shell.warning` at most half the lifetime, and the switch makes true the README's sentences on the deployed shell, which its check reads (D3).
 

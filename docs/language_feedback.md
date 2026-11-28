@@ -4,9 +4,9 @@ What writing Ernest felt against the principles, a line each, carried to Ernest 
 
 The lines are numbered on from the thirty-four of the rounds before, all answered.
 
-Line 35 was found on 2026-11-21 against `ern 0.10.0`, while Ernest's close that waits for its bytes was read against the program's closes; lines 36 and 37 were found on 2026-11-23 against `ern 0.11.0+93a13b13`, while the floor's rise timed the program's closes. Lines 45, 50 and 57 were found on the same day against the same, by the full review's readers at `f6bf173`, each naming the review's finding it comes from. Line 61 was found on 2026-11-26 against `ern 0.11.0+ab68ef61`, with item 17's build.
+Line 35 was found on 2026-11-21 against `ern 0.10.0`, while Ernest's close that waits for its bytes was read against the program's closes. Lines 45, 50 and 57 were found on 2026-11-23 against `ern 0.11.0+93a13b13`, by the full review's readers at `f6bf173`, each naming the review's finding it comes from.
 
-Ernest answered lines 35 to 60 on 2026-11-26 with `ern 0.11.0+ab68ef61`, and line 61 the same day on its release `ern 0.11.0`; the lines it built, and those it declined for reasons agreed with, are gone (the log's *Ernest's answers to lines 35 to 60*), and each that stays has its answer beneath it. Its verdicts of 2026-11-28 on lines 35, 36, 37 and 61 were checked on `ern 0.12.0+c4553aa8`, before its MVP 4.18's item 6; the three it built go with the release that holds them (the log's *Ernest's verdicts on c4553aa8*).
+Ernest answered lines 35 to 60 on 2026-11-26 with `ern 0.11.0+ab68ef61`; the lines it built, and those it declined for reasons agreed with, are gone (the log's *Ernest's answers to lines 35 to 60*), and each that stays has its answer beneath it. Lines 36, 37 and 61, built for 0.12.0, went at the floor's rise to `ern 0.12.0+99ee3c62` (the log's *Ernest's verdicts on c4553aa8* and *The floor at 0.12*).
 
 35. **Nothing ends a socket and drops what its host holds: after a close or a kill the bytes go on to a far end the program has given up.** E.18 has the bytes a socket has taken sent "while the far end takes them", however the socket ends, and dropped 5 seconds after the far end's last take or 3 minutes after the end. `Tcp` has no function that ends a socket without them.
 
@@ -20,22 +20,6 @@ Ernest answered lines 35 to 60 on 2026-11-26 with `ern 0.11.0+ab68ef61`, and lin
 
     Filed: Ernest's 270, its MVP 4.5's item 158, planned after the launch.
 
-36. **A close after a failed TLS handshake waits 5 seconds with nothing to send, and E.18 does not say so.** E.18 has `close` answer at once where "its handshake over TLS has not ended", and otherwise once the socket's bytes and the record that ends the connection are with the kernel, or are dropped 5 seconds after the far end's last take.
-
-    A probe on `ern 0.11.0+93a13b13` over the loopback: a client writes plain text to a listener of `listenTls`. The server's first read fails at once, `Left(Other("TLS server: In state hello ... unsupported_record_type ..."))`, and its `Tcp.close` then answers after 5,001 ms. It does so whether the client has read the server's 7-byte alert or reads nothing, in nine runs of nine, and it answers at once in the two where the client closed first. A `kill` of that socket in place of the close ends its process `Killed` after the same 5,001 ms, the process `Running` meanwhile and its descriptor open, in two runs of two, and at once where the client closed first, though E.18 has `kill` end a socket "as it ends any process".
-
-    ernest-httpd's server shows it: a client that speaks plain HTTP to its port 443 holds its place in the caps 5 seconds past the failed read, and the test of a plain-text client of a TLS listener has its client close first, so that the close answers. Principle 3: when a close answers is the program's to know, and the page's one clause on a handshake reads as though a failed one answers at once. Ask: E.18 says what a close and a kill after a failed handshake wait for; and Ernest decides whether each ends the socket at once, as a close does where the handshake has not ended.
-
-    Built for 0.12.0, Ernest's MVP 4.18, item 1: the host's `alert_timeout` is 0, so a close and a kill end the socket at once, and E.18 says so. On `ern 0.12.0+c4553aa8` the probe's close answers in 0 ms and its kill ends the socket in 0 ms, the client reading nothing, where `ern 0.11.0` waits 5,001 ms for each.
-
-37. **Over TCP a close that waits answers up to a second after the far end has read the last byte and the close, and E.18 does not say so.** E.18 has `close` answer "once the socket's bytes ... are with the kernel, or the bytes are dropped", and states a lag of up to a second for TLS alone: "Over TLS it reads the close, with the record that ends the connection, when the socket next looks at what the host holds, up to a second later".
-
-    A probe on `ern 0.11.0+93a13b13` over the loopback: a server writes 4 MiB and closes, and its client reads every byte and the close within 4 ms; the server's `Tcp.close` answers 1,000 to 1,001 ms after it began, in five runs of five. Against ernest-httpd's server, a client of an 8 MiB response with `Connection: close` that begins to read 300 ms later reads the close 0.0 ms after the last byte, and the server's close answers after 1,001 ms, in three runs of three.
-
-    So a connection holds its place in ernest-httpd's caps up to a second after a large response, which its client has long had. Principle 3: when a close answers is the program's to know. Ask: E.18 says when a close over TCP answers once the far end has taken everything, and Ernest decides whether it answers then.
-
-    Built for 0.12.0, Ernest's MVP 4.18, item 1: an ended socket looks at what the host holds as it ends and then after as long as has passed, a millisecond at least and a second at most, and E.18 says so. On `ern 0.12.0+c4553aa8` the probe's close after 4 MiB read at once answers in 2 ms, where `ern 0.11.0` answers in 1,001 ms.
-
 45. **A TLS handshake that fails at the certificate is the host's state and source line.** ernest-httpd's smoke test, dialing a site of a self-signed certificate, is answered `Io.Other("TLS client: In state wait_cert_cr at ssl_handshake.erl:2306 generated CLIENT ALERT: Fatal - Bad Certificate\n selfsigned_peer")` (the review's K24): the cause is the last word, after a line feed, behind a state and a file of OTP's, and the program can match on none of it. Principle 1 and principle 3. Ask: an error of `Io`'s own for a certificate that does not verify, with the host's reason in it.
 
     Filed: Ernest's 285, a cause told by a text, which names a handshake that fails at the certificate.
@@ -47,7 +31,3 @@ Ernest answered lines 35 to 60 on 2026-11-26 with `ern 0.11.0+ab68ef61`, and lin
 57. **The library has no WebSocket, so a program writes RFC 6455.** G.11's `Http` reads and writes HTTP/1.1 and offers no upgrade. ernest-httpd's `src/ernest_httpd/web_socket.ern` holds RFC 6455's framing, its close codes and its accept value in 550 lines before its tests, written as a library of Ernest's is (its design §10; the review's L17). A published specification is a library's work. Principles 2 and 5. Ask: a `WebSocket` beside `Http`.
 
     Planned: Ernest's MVP 4.18, item 6, decides where a library over a published specification lives.
-
-61. **E.18 does not say whether `Tcp.ipAddress` reads an IPv4 part with a leading zero.** E.18 has `ipAddress(text)` answer "4 for an IPv4 address written as four decimal numbers". On `ern 0.11.0+ab68ef61`, where it was `Tcp.address`, it answers `None` for `192.0.2.07`, `01.2.3.4` and `000.0.0.0`. ernest-httpd counts an IPv4 address as written (its design §7), so were such a part read, one address would be counted under two texts, and its test of the texts that fault holds `192.0.2.07` on what the page does not state. Principle 3. Ask: E.18 says whether a part with a leading zero is read.
-
-    Built for 0.12.0, Ernest's MVP 4.18, item 1: E.18 has `ipAddress` answer `None` for "a decimal number with a leading zero, `192.0.2.07`". On `ern 0.12.0+c4553aa8` it answers `None` for `192.0.2.07`, `01.2.3.4`, `000.0.0.0` and `::ffff:192.0.2.07`.

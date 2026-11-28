@@ -1176,8 +1176,8 @@ fn unanswered(client : Address(Tcp.SocketMsg)) : String =
 // writes its request in plain text fails the handshake, which closes the
 // connection as a read that fails does, without a response and without a
 // line. The client reads what the server sends, the alert or the close,
-// and then closes, so that the server's close, which waits while the
-// client holds the connection, answers, and the connection returns.
+// and holds the connection, and the server's close after the failed
+// handshake answers at once, so the connection returns while it is held.
 let servesOverTls = Test.Case(name = "serves a connection over TLS", run = fn() = {
     let overTls = {
         let client <- tlsConnected(TlsClient);
@@ -1197,8 +1197,9 @@ let servesOverTls = Test.Case(name = "serves a connection over TLS", run = fn() 
                                              5000),
                            Io.show);
         let answered = unanswered(client);
+        let returned = ended();
         Tcp.close(client);
-        Right(#(answered, ended()))
+        Right(#(answered, returned))
     };
     Test.equal(#(overTls, plainText),
                #(Right(#([file([header("Content-Length", "5")]),
