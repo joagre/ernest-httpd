@@ -164,6 +164,8 @@ httpd$ ernest-httpd/shell.sh -it --rm --network none --read-only --cap-drop=ALL 
 httpd$ podman ps
 ```
 
+The wrapper's run is the image's first with `--userns=nomap`, for which podman copies the image's layers, some 4 seconds on the machine; without it the first visitor's session waits for the copy, and step 11's check of the shell fails, `1 + 2` then nothing more within the time.
+
 While the wrapper's container runs, a second shell of `httpd`'s, which exports the run directory too, shows it keeping no log and standing in the slice, and the slice holding one core, its `ControlGroup` under the user's instance, where systemd reads the name's dash as `ernest.slice` holding `ernest-shell.slice`:
 
 ```console
