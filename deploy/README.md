@@ -127,7 +127,7 @@ The rest of the step is run when the configuration takes a shell. `deploy/config
               "--memory", "128m", "--memory-swap", "128m", "--pids-limit", "128",
               "--cgroup-parent=ernest-shell.slice",
               "--mount", "type=tmpfs,destination=/home/shell,tmpfs-size=64m,U=true", "ernest-shell"],
-  "most-at-once": 6,
+  "most-at-once": 40,
   "per-address": 2,
   "starts": { "count": 10, "within": 3600000 },
   "lifetime": 300000, "warning": 60000,
@@ -135,7 +135,7 @@ The rest of the step is run when the configuration takes a shell. `deploy/config
 }
 ```
 
-The visitor's shell runs in a container of the image `ernest-shell`, built by `httpd` from `deploy/Containerfile` with the shell's start, `deploy/shell-start.sh`, and Ernest's archive beside it, the archive as `ern.tar.gz`, through the shell's wrapper, `deploy/shell.sh`, installed in the server's directory, and in the shell's slice, `deploy/ernest-shell.slice`, installed in the user's systemd instance, which holds every container together to one of the machine's cores. `systemctl --user` needs the user's run directory, which `sudo -u` does not set, so a shell of `httpd`'s exports it from here on:
+The visitor's shell runs in a container of the image `ernest-shell`, built by `httpd` from `deploy/Containerfile` with the shell's start, `deploy/shell-start.sh`, and Ernest's archive beside it, the archive as `ern.tar.gz`, through the shell's wrapper, `deploy/shell.sh`, installed in the server's directory, and in the shell's slice, `deploy/ernest-shell.slice`, installed in the user's systemd instance, which holds every container together to three of the machine's four cores. `systemctl --user` needs the user's run directory, which `sudo -u` does not set, so a shell of `httpd`'s exports it from here on:
 
 ```console
 httpd$ mkdir image && cp ernest_httpd-RELEASE/deploy/Containerfile ernest_httpd-RELEASE/deploy/shell-start.sh image/
@@ -146,7 +146,7 @@ httpd$ install -D -m 0644 ernest_httpd-RELEASE/deploy/ernest-shell.slice .config
 httpd$ export XDG_RUNTIME_DIR=/run/user/$(id -u)
 httpd$ systemctl --user daemon-reload
 httpd$ systemctl --user show ernest-shell.slice -p CPUQuotaPerSecUSec
-CPUQuotaPerSecUSec=1s
+CPUQuotaPerSecUSec=3s
 ```
 
 A `systemctl --user` without the export says `Failed to connect to user scope bus via local transport: $DBUS_SESSION_BUS_ADDRESS and $XDG_RUNTIME_DIR not defined`, and a slice not installed shows `CPUQuotaPerSecUSec=infinity`.
@@ -166,13 +166,13 @@ httpd$ podman ps
 
 The wrapper's run is the image's first with `--userns=nomap`, for which podman copies the image's layers, some 4 seconds on the machine; without it the first visitor's session waits for the copy, and step 11's check of the shell fails, `1 + 2` then nothing more within the time.
 
-While the wrapper's container runs, a second shell of `httpd`'s, which exports the run directory too, shows it keeping no log and standing in the slice, and the slice holding one core, its `ControlGroup` under the user's instance, where systemd reads the name's dash as `ernest.slice` holding `ernest-shell.slice`:
+While the wrapper's container runs, a second shell of `httpd`'s, which exports the run directory too, shows it keeping no log and standing in the slice, and the slice holding three cores, its `ControlGroup` under the user's instance, where systemd reads the name's dash as `ernest.slice` holding `ernest-shell.slice`:
 
 ```console
 httpd$ podman inspect --format '{{.HostConfig.LogConfig.Type}} {{.HostConfig.CgroupParent}}' $(podman ps -q)
 none ernest-shell.slice
 httpd$ cat /sys/fs/cgroup$(systemctl --user show ernest-shell.slice -p ControlGroup --value)/cpu.max
-100000 100000
+300000 100000
 ```
 
 A slice whose user's instance holds no `cpu` controller has no `cpu.max`, and `cat` says `No such file or directory`.

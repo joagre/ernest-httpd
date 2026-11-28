@@ -40,7 +40,7 @@ What comes when its condition does, in no milestone.
 
 **The WebSocket.** When a second program asks for a WebSocket, the user decides whether `web_socket.ern` becomes a package, of its own or under `Http`'s namespace in `ernest-http` (the log's *The WebSocket stays the program's*).
 
-**Four cores.** The machine moves to four cores and 4 GB, `shell.most-at-once` about 25, the first time the access log shows visitors turned away (the log's *The machine* and *The archive's tree and the four cores*).
+**The shell's cap read.** Around 2027-01-28 the journal's lines of design §12's *The line* are read: the shells turned away at 40, whether 20 would have held, by the starts made while 20 or more ran, and the most at once; `shell.most-at-once` and the slice are sized again from them (the log's *The shell's cap at 40*).
 
 ## Milestones
 
