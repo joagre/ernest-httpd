@@ -6,7 +6,7 @@ Read *Where we are* first, then the milestone under way, its steps by what each 
 
 ## Where we are
 
-Release 0.1.0 serves the one page of https://ernest-lang.org on its machine. The repository stands on floor 0.12 and builds against Ernest's candidate `ern 0.12.0+99ee3c62`, installed on 2026-11-28, and `main` is pushed only once 0.12.0 is tagged. Milestone 2 is under way: item 5, on Ernest's 0.12.0. Lines 35, 45, 50 and 57 of the language feedback wait on Ernest, each with its answer beneath it; the four cores wait on what the access log shows. Meanwhile the rehearsal's unit serves the shell client at https://ernest-lang.org:8443/, from a build of `d63ade5` on `ern 0.11.0` with item 15's container, with Ernest's side built and walked against it, which waits only on the launch's switch.
+Release 0.1.0 serves the one page of https://ernest-lang.org on its machine. The repository stands on floor 0.12 and builds against Ernest's candidate `ern 0.12.0+99ee3c62`, installed on 2026-11-28, and `main` is pushed only once 0.12.0 is tagged. Milestone 2 is under way: item 5, on Ernest's 0.12.0. Lines 35, 45 and 50 of the language feedback wait on Ernest, each with its answer beneath it; the four cores wait on what the access log shows. Meanwhile the rehearsal's unit serves the shell client at https://ernest-lang.org:8443/, from a build of `d63ade5` on `ern 0.11.0` with item 15's container, with Ernest's side built and walked against it, which waits only on the launch's switch.
 
 ## Milestone 2: after the first release
 
@@ -36,7 +36,9 @@ What comes when its condition does, in no milestone.
 
 **Line 35.** The close at a write past its deadline, which waits so that the caps count what the host holds, is opened again with Ernest's answer to line 35, its 270, planned after the launch (the log's *The closes decided*). So is the eviction of an idle connection for a newcomer, which the known issue *Enough addresses fill a listener* leaves, refused because a kill leaves the host sending for up to 3 minutes (the log's *Milestone 2, item 12: the caps by address*).
 
-**Ernest's answers.** When a release answers line 45, 50 or 57 of the language feedback, the program takes the answer in place of its own: `Smoke` matches `Io`'s error for a certificate that does not verify (Ernest's 285); the certificate, its key and `next`, copied between the tests' modules, and `Smoke`'s exported test helpers become declarations only tests see (its 308); and `web_socket.ern` moves where Ernest's MVP 4.18's item 6 puts a library over a published specification (the log's *The lines and the known issues read*).
+**Ernest's answers.** When a release answers line 45 or 50 of the language feedback, the program takes the answer in place of its own: `Smoke` matches `Io`'s error for a certificate that does not verify (Ernest's 285); and the certificate, its key and `next`, copied between the tests' modules, and `Smoke`'s exported test helpers become declarations only tests see (its 308) (the log's *The lines and the known issues read*).
+
+**The WebSocket.** When a second program asks for a WebSocket, the user decides whether `web_socket.ern` becomes a package, of its own or under `Http`'s namespace in `ernest-http` (the log's *The WebSocket stays the program's*).
 
 **Four cores.** The machine moves to four cores and 4 GB, `shell.most-at-once` about 25, the first time the access log shows visitors turned away (the log's *The machine* and *The archive's tree and the four cores*).
 

@@ -4,9 +4,9 @@ What writing Ernest felt against the principles, a line each, carried to Ernest 
 
 The lines are numbered on from the thirty-four of the rounds before, all answered.
 
-Line 35 was found on 2026-11-21 against `ern 0.10.0`, while Ernest's close that waits for its bytes was read against the program's closes. Lines 45, 50 and 57 were found on 2026-11-23 against `ern 0.11.0+93a13b13`, by the full review's readers at `f6bf173`, each naming the review's finding it comes from.
+Line 35 was found on 2026-11-21 against `ern 0.10.0`, while Ernest's close that waits for its bytes was read against the program's closes. Lines 45 and 50 were found on 2026-11-23 against `ern 0.11.0+93a13b13`, by the full review's readers at `f6bf173`, each naming the review's finding it comes from.
 
-Ernest answered lines 35 to 60 on 2026-11-26 with `ern 0.11.0+ab68ef61`; the lines it built, and those it declined for reasons agreed with, are gone (the log's *Ernest's answers to lines 35 to 60*), and each that stays has its answer beneath it. Lines 36, 37 and 61, built for 0.12.0, went at the floor's rise to `ern 0.12.0+99ee3c62` (the log's *Ernest's verdicts on c4553aa8* and *The floor at 0.12*).
+Ernest answered lines 35 to 60 on 2026-11-26 with `ern 0.11.0+ab68ef61`; the lines it built, and those it declined for reasons agreed with, are gone (the log's *Ernest's answers to lines 35 to 60*), and each that stays has its answer beneath it. Lines 36, 37 and 61, built for 0.12.0, went at the floor's rise to `ern 0.12.0+99ee3c62`, and line 57, declined for a reason agreed with, the same day (the log's *Ernest's verdicts on c4553aa8*, *The floor at 0.12* and *The WebSocket stays the program's*).
 
 35. **Nothing ends a socket and drops what its host holds: after a close or a kill the bytes go on to a far end the program has given up.** E.18 has the bytes a socket has taken sent "while the far end takes them", however the socket ends, and dropped 5 seconds after the far end's last take or 3 minutes after the end. `Tcp` has no function that ends a socket without them.
 
@@ -27,7 +27,3 @@ Ernest answered lines 35 to 60 on 2026-11-26 with `ern 0.11.0+ab68ef61`; the lin
 50. **A declaration is private or exported, and nothing between, so tests copy their fixtures.** Report §9: "`fn parse` ... is exported as `Net.Http.parse` when marked `export`; otherwise it is private to its module." ernest-httpd's tests copy a certificate and its key, 27 lines, into two modules, and a helper `next` into three; `Smoke` exports six test helpers, which `ern doc` shows as its interface (the review's C15 and C26). Principle 2. Ask: a declaration that a module's tests and its package's tests see and its users do not.
 
     Filed: Ernest's 308, no declaration between private and exported, which names these fixtures.
-
-57. **The library has no WebSocket, so a program writes RFC 6455.** G.11's `Http` reads and writes HTTP/1.1 and offers no upgrade. ernest-httpd's `src/ernest_httpd/web_socket.ern` holds RFC 6455's framing, its close codes and its accept value in 550 lines before its tests, written as a library of Ernest's is (its design §10; the review's L17). A published specification is a library's work. Principles 2 and 5. Ask: a `WebSocket` beside `Http`.
-
-    Planned: Ernest's MVP 4.18, item 6, decides where a library over a published specification lives.
