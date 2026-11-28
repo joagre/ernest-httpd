@@ -6,7 +6,7 @@ Read *Where we are* first, then the milestone under way, its steps by what each 
 
 ## Where we are
 
-Release 0.1.0 serves the one page of https://ernest-lang.org on its machine. The repository stands on floor 0.12 and builds against Ernest's candidate `ern 0.12.0+99ee3c62`, installed on 2026-11-28, and `main` is pushed only once 0.12.0 is tagged. Milestone 2 is under way: item 5, on Ernest's 0.12.0. Lines 35, 45 and 50 of the language feedback wait on Ernest, each with its answer beneath it; the four cores wait on what the access log shows. Meanwhile the rehearsal's unit serves the shell client at https://ernest-lang.org:8443/, from the tree of `b9f7283` on `ern 0.12.0+99ee3c62` with item 15's container, with Ernest's side built and walked against it, which waits only on the launch's switch.
+Release 0.1.0 serves the one page of https://ernest-lang.org on its machine. The repository stands on floor 0.12 and builds against Ernest's candidate `ern 0.12.0+99ee3c62`, installed on 2026-11-28, and `main` is pushed only once 0.12.0 is tagged. Milestone 2 is under way: item 5, on Ernest's 0.12.0. Lines 35, 45 and 50 of the language feedback wait on Ernest, each with its answer beneath it; the shell's cap waits on its reading around 2027-01-28. Meanwhile the rehearsal's unit serves the shell client at https://ernest-lang.org:8443/, from the tree of `b9f7283` on `ern 0.12.0+99ee3c62` with item 15's container, with Ernest's side built and walked against it, which waits only on the launch's switch.
 
 ## Milestone 2: after the first release
 
