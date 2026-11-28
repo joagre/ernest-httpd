@@ -12,6 +12,14 @@
 /// remote address, which a cleared cookie does not change, nor another
 /// address of the same IPv6 /64.
 ///
+/// Each attach the caps decide is said in a line on standard error, which
+/// names no address and no cookie: a start with the sessions then running,
+/// `a shell started, 2 running`, and a shell turned away with the first cap
+/// it met and that cap's count, `a shell was turned away by
+/// shell.per-address, 2 running from its address`. An attach passed to a
+/// live session, or told `Unavailable` during or after the stop, says
+/// nothing.
+///
 /// A session calls the sessions as its end begins, `SessionEnding`: its
 /// cookie names it no more, and the call is then answered, so that every
 /// attach passed to the session before stands in its mailbox, told its
@@ -135,7 +143,7 @@ fn attached(held : Held,
 // them, fewer than `per-address` of the sessions counted were started from
 // the shell's counted address, and that address made fewer than
 // `starts.count` starts within the window, the start then counted; or the
-// shell told Unavailable.
+// shell told Unavailable. Either is said in a line on standard error.
 fn admitted(held : Held,
             cookie : String,
             remote : String,
@@ -147,25 +155,53 @@ fn admitted(held : Held,
     let made =
         List.filter(Optional.withDefault(Map.get(held.starts, address), []),
                     fn(time) = time > window);
-    let fromAddress = Map.filter(held.startedFrom, fn(_, from) = from == address);
-    if Map.size(held.live) + Map.size(held.ending) < held.shell.mostAtOnce
-        && Map.size(fromAddress) < held.shell.perAddress
-        && List.size(made) < held.shell.starts.count then {
-        let config = held.shell;
-        let timeouts = held.timeouts;
-        let sessions = adapted(self(), SessionEnding);
-        let session =
-            spawnMonitored(fn() = Session.serve(config, timeouts, size, sessions), SessionEnded);
-        send(session, Session.Attach(shell));
-        Held(..held,
-             live = Map.put(held.live, cookie, session),
-             startedFrom = Map.put(held.startedFrom, Process.fromAddress(session), address),
-             starts = Map.put(pruned(held.starts, window), address, now :: made))
-    } else {
-        send(shell, Session.Unavailable);
-        held
+    let running = Map.size(held.live) + Map.size(held.ending);
+    let fromAddress = Map.size(Map.filter(held.startedFrom, fn(_, from) = from == address));
+    match turnedAway(held.shell, running, fromAddress, List.size(made)) {
+        Some(line) -> {
+            Io.printlnError(line);
+            send(shell, Session.Unavailable);
+            held
+        }
+      | None -> {
+            let config = held.shell;
+            let timeouts = held.timeouts;
+            let sessions = adapted(self(), SessionEnding);
+            Io.printlnError("a shell started, " <> Int.toString(running + 1) <> " running");
+            let session =
+                spawnMonitored(fn() = Session.serve(config, timeouts, size, sessions),
+                               SessionEnded);
+            send(session, Session.Attach(shell));
+            Held(..held,
+                 live = Map.put(held.live, cookie, session),
+                 startedFrom = Map.put(held.startedFrom, Process.fromAddress(session), address),
+                 starts = Map.put(pruned(held.starts, window), address, now :: made))
+        }
     }
 }
+
+// The line of the first cap an attach meets, in the order the caps are
+// checked, with the sessions running, those started from its counted
+// address and that address's starts within the window; None where it meets
+// none.
+fn turnedAway(shell : Config.Shell,
+              running : Int,
+              fromAddress : Int,
+              made : Int) : Optional(String) =
+    if running >= shell.mostAtOnce then
+        Some("a shell was turned away by shell.most-at-once, "
+                 <> Int.toString(running)
+                 <> " running")
+    else if fromAddress >= shell.perAddress then
+        Some("a shell was turned away by shell.per-address, "
+                 <> Int.toString(fromAddress)
+                 <> " running from its address")
+    else if made >= shell.starts.count then
+        Some("a shell was turned away by shell.starts, "
+                 <> Int.toString(made)
+                 <> " started from its address")
+    else
+        None
 
 // The starts within the window, every counted address's, and an address
 // with none dropped, so that the starts held are those that count.
@@ -389,76 +425,107 @@ fn shown(told : Session.Told) : String =
 fn stop(sessions : Sessions) : Bool =
     Address.call(sessions.address, Stop, 5000) == Some(Unit)
 
+// What was written to standard error, as text.
+fn written(captured : Test.Captured) : String =
+    Optional.withDefault(String.fromUtf8(captured.stderr), "?")
+
+// The lines written to standard error, the refusal dropped from those after
+// the first count, so that a poll that met it any number of times compares
+// as one that met it none.
+fn polled(captured : Test.Captured, count : Int, refusal : String) : List(String) = {
+    let lines = String.lines(written(captured));
+    List.take(lines, count) <> List.filter(List.drop(lines, count), fn(line) = line != refusal)
+}
+
 // design §12: an attach whose cookie names a live session is passed to
 // it, which takes it over; another cookie starts a session while fewer
 // than `most-at-once` live, and past them the shell is told Unavailable,
-// until a session that ends frees its place.
+// until a session that ends frees its place. Each start says its line with
+// the sessions then running, the attach passed to a live session none, and
+// the shell turned away `most-at-once` with the sessions running.
 let startsWithinTheCap = Test.Case(name = "starts a session within the cap", run = fn() = {
-    let sessions = started(2, 2, 10, 60000);
-    let first = attach(sessions, "first", "a", "192.0.2.1");
-    let againShell = shell("again");
-    send(sessions.address,
-         Attach(cookie = "a",
-                remote = "192.0.2.1",
-                size = Terminal.Size(rows = 24, columns = 80),
-                shell = againShell));
-    let again = receive {
-        Heard(shell = "again", told = Session.Attached(=session)) -> Some(session)
-      | after 5000 -> None
-    };
-    let takenOver = next("first");
-    let second = attach(sessions, "second", "b", "192.0.2.1");
-    let third = attach(sessions, "third", "c", "192.0.2.2");
-    let freed = match again {
-        Some(session) -> {
-            send(session, Session.Stop(againShell));
-            let stopped = next("again");
-            let later = Test.until(fn() = match attach(sessions, "later", "c", "192.0.2.2") {
-                                       "Attached(New)" -> Test.Passed
-                                     | told -> Test.Failed(told)
-                                   },
-                                   5000);
-            #(stopped, later)
-        }
-      | None ->
-            #("not attached again", Test.Failed("no session"))
-    };
-    let stopped = stop(sessions);
-    Test.equal(#(first, takenOver, second, third, freed, stopped),
-               #("Attached(New)",
-                 "Ended(4002)",
-                 "Attached(New)",
-                 "Unavailable",
-                 #("Ended(4004)", Test.Passed),
-                 true))
+    let #(outcome, captured) = Test.capture(fn() = {
+        let sessions = started(2, 2, 10, 60000);
+        let first = attach(sessions, "first", "a", "192.0.2.1");
+        let againShell = shell("again");
+        send(sessions.address,
+             Attach(cookie = "a",
+                    remote = "192.0.2.1",
+                    size = Terminal.Size(rows = 24, columns = 80),
+                    shell = againShell));
+        let again = receive {
+            Heard(shell = "again", told = Session.Attached(=session)) -> Some(session)
+          | after 5000 -> None
+        };
+        let takenOver = next("first");
+        let second = attach(sessions, "second", "b", "192.0.2.1");
+        let third = attach(sessions, "third", "c", "192.0.2.2");
+        let freed = match again {
+            Some(session) -> {
+                send(session, Session.Stop(againShell));
+                let stopped = next("again");
+                let later = Test.until(fn() = match attach(sessions, "later", "c", "192.0.2.2") {
+                                           "Attached(New)" -> Test.Passed
+                                         | told -> Test.Failed(told)
+                                       },
+                                       5000);
+                #(stopped, later)
+            }
+          | None ->
+                #("not attached again", Test.Failed("no session"))
+        };
+        let stopped = stop(sessions);
+        #(first, takenOver, second, third, freed, stopped)
+    });
+    let refusal = "a shell was turned away by shell.most-at-once, 2 running";
+    Test.equal(#(outcome, polled(captured, 3, refusal)),
+               #(#("Attached(New)",
+                   "Ended(4002)",
+                   "Attached(New)",
+                   "Unavailable",
+                   #("Ended(4004)", Test.Passed),
+                   true),
+                 ["a shell started, 1 running",
+                  "a shell started, 2 running",
+                  refusal,
+                  "a shell started, 2 running"]))
 })
 
 // design §12: a remote address makes `starts.count` starts within
 // `starts.within` milliseconds, and its next attach is told Unavailable
 // until the window has passed the first, while another remote address
-// starts its own.
+// starts its own. The shell turned away says the address's starts.
 let capsStarts = Test.Case(name = "caps a remote address's starts within the window", run = fn() = {
-    let sessions = started(10, 10, 2, 400);
-    let begun = Clock.monotonic();
-    let one = attach(sessions, "one", "a", "192.0.2.1");
-    let two = attach(sessions, "two", "b", "192.0.2.1");
-    let refused = attach(sessions, "three", "c", "192.0.2.1");
-    let other = attach(sessions, "other", "d", "192.0.2.2");
-    let later = Test.until(fn() = match attach(sessions, "later", "c", "192.0.2.1") {
-                               "Attached(New)" -> Test.Passed
-                             | told -> Test.Failed(told)
-                           },
-                           5000);
-    let waited = Clock.monotonic() - begun;
-    let stopped = stop(sessions);
-    Test.equal(#(one, two, refused, other, later, waited >= 400, stopped),
-               #("Attached(New)",
-                 "Attached(New)",
-                 "Unavailable",
-                 "Attached(New)",
-                 Test.Passed,
-                 true,
-                 true))
+    let #(outcome, captured) = Test.capture(fn() = {
+        let sessions = started(10, 10, 2, 400);
+        let begun = Clock.monotonic();
+        let one = attach(sessions, "one", "a", "192.0.2.1");
+        let two = attach(sessions, "two", "b", "192.0.2.1");
+        let refused = attach(sessions, "three", "c", "192.0.2.1");
+        let other = attach(sessions, "other", "d", "192.0.2.2");
+        let later = Test.until(fn() = match attach(sessions, "later", "c", "192.0.2.1") {
+                                   "Attached(New)" -> Test.Passed
+                                 | told -> Test.Failed(told)
+                               },
+                               5000);
+        let waited = Clock.monotonic() - begun;
+        let stopped = stop(sessions);
+        #(one, two, refused, other, later, waited >= 400, stopped)
+    });
+    let refusal = "a shell was turned away by shell.starts, 2 started from its address";
+    Test.equal(#(outcome, polled(captured, 4, refusal)),
+               #(#("Attached(New)",
+                   "Attached(New)",
+                   "Unavailable",
+                   "Attached(New)",
+                   Test.Passed,
+                   true,
+                   true),
+                 ["a shell started, 1 running",
+                  "a shell started, 2 running",
+                  refusal,
+                  "a shell started, 3 running",
+                  "a shell started, 4 running"]))
 })
 
 // design §12: with `per-address` 2, a counted address that started two
@@ -466,81 +533,158 @@ let capsStarts = Test.Case(name = "caps a remote address's starts within the win
 // starts its own, and two IPv6 addresses of one /64 share their count; a
 // session that ends frees its address's place. The starts and
 // `most-at-once` are set past the test's, so that only the cap by address
-// refuses.
+// refuses, and the shell turned away says the sessions its counted address
+// started.
 let capsAnAddress = Test.Case(name = "caps the sessions an address started", run = fn() = {
-    let sessions = started(10, 2, 10, 60000);
-    let oneShell = shell("one");
-    let one = attachedTo(sessions, oneShell, "one", "a", "192.0.2.1");
-    let two = attach(sessions, "two", "b", "192.0.2.1");
-    let refused = attach(sessions, "three", "c", "192.0.2.1");
-    let other = attach(sessions, "other", "d", "192.0.2.2");
-    let first = attach(sessions, "first", "e", "2001:db8:0:1::1");
-    let second = attach(sessions, "second", "f", "2001:DB8:0:1:FFFF::2");
-    let third = attach(sessions, "third", "g", "2001:db8:0:1:0:0:0:3");
-    let freed = match one {
-        Some(session) -> {
-            send(session, Session.Stop(oneShell));
-            let stopped = next("one");
-            let later = Test.until(fn() = match attach(sessions, "later", "c", "192.0.2.1") {
-                                       "Attached(New)" -> Test.Passed
-                                     | told -> Test.Failed(told)
-                                   },
-                                   5000);
-            #(stopped, later)
-        }
-      | None ->
-            #("not attached", Test.Failed("no session"))
-    };
-    Test.equal(#(Optional.isSome(one),
-                 two,
-                 refused,
-                 other,
-                 first,
-                 second,
-                 third,
-                 freed,
-                 stop(sessions)),
-               #(true,
-                 "Attached(New)",
-                 "Unavailable",
-                 "Attached(New)",
-                 "Attached(New)",
-                 "Attached(New)",
-                 "Unavailable",
-                 #("Ended(4004)", Test.Passed),
-                 true))
+    let #(outcome, captured) = Test.capture(fn() = {
+        let sessions = started(10, 2, 10, 60000);
+        let oneShell = shell("one");
+        let one = attachedTo(sessions, oneShell, "one", "a", "192.0.2.1");
+        let two = attach(sessions, "two", "b", "192.0.2.1");
+        let refused = attach(sessions, "three", "c", "192.0.2.1");
+        let other = attach(sessions, "other", "d", "192.0.2.2");
+        let first = attach(sessions, "first", "e", "2001:db8:0:1::1");
+        let second = attach(sessions, "second", "f", "2001:DB8:0:1:FFFF::2");
+        let third = attach(sessions, "third", "g", "2001:db8:0:1:0:0:0:3");
+        let freed = match one {
+            Some(session) -> {
+                send(session, Session.Stop(oneShell));
+                let stopped = next("one");
+                let later = Test.until(fn() = match attach(sessions, "later", "c", "192.0.2.1") {
+                                           "Attached(New)" -> Test.Passed
+                                         | told -> Test.Failed(told)
+                                       },
+                                       5000);
+                #(stopped, later)
+            }
+          | None ->
+                #("not attached", Test.Failed("no session"))
+        };
+        #(Optional.isSome(one), two, refused, other, first, second, third, freed, stop(sessions))
+    });
+    let refusal = "a shell was turned away by shell.per-address, 2 running from its address";
+    Test.equal(#(outcome, polled(captured, 7, refusal)),
+               #(#(true,
+                   "Attached(New)",
+                   "Unavailable",
+                   "Attached(New)",
+                   "Attached(New)",
+                   "Attached(New)",
+                   "Unavailable",
+                   #("Ended(4004)", Test.Passed),
+                   true),
+                 ["a shell started, 1 running",
+                  "a shell started, 2 running",
+                  refusal,
+                  "a shell started, 3 running",
+                  "a shell started, 4 running",
+                  "a shell started, 5 running",
+                  refusal,
+                  "a shell started, 5 running"]))
 })
 
 // design §12: the starts are counted by the counted address, so that two
 // IPv6 addresses of one /64 share `starts.count`, while an address of
-// another /64 starts its own.
+// another /64 starts its own; the shell turned away says the /64's starts.
 let capsStartsByThe64 = Test.Case(name = "counts the starts of one /64 together", run = fn() = {
-    let sessions = started(10, 10, 2, 60000);
-    let one = attach(sessions, "one", "a", "2001:db8::1");
-    let two = attach(sessions, "two", "b", "2001:db8::2");
-    let refused = attach(sessions, "three", "c", "2001:db8:0:0:ffff::3");
-    let other = attach(sessions, "other", "d", "2001:db8:0:1::1");
-    Test.equal(#(one, two, refused, other, stop(sessions)),
-               #("Attached(New)", "Attached(New)", "Unavailable", "Attached(New)", true))
+    let #(outcome, captured) = Test.capture(fn() = {
+        let sessions = started(10, 10, 2, 60000);
+        let one = attach(sessions, "one", "a", "2001:db8::1");
+        let two = attach(sessions, "two", "b", "2001:db8::2");
+        let refused = attach(sessions, "three", "c", "2001:db8:0:0:ffff::3");
+        let other = attach(sessions, "other", "d", "2001:db8:0:1::1");
+        #(one, two, refused, other, stop(sessions))
+    });
+    Test.equal(#(outcome, written(captured)),
+               #(#("Attached(New)", "Attached(New)", "Unavailable", "Attached(New)", true),
+                 "a shell started, 1 running\n"
+                     <> "a shell started, 2 running\n"
+                     <> "a shell was turned away by shell.starts, 2 started from its address\n"
+                     <> "a shell started, 3 running\n"))
 })
 
 // design §12: the stop tells every live session End with 1001, which each
 // tells its shell, and answers once each has ended; after it an attach is
-// told Unavailable and a second stop is answered.
+// told Unavailable, under a new cookie or the cookie of a session the stop
+// ended, saying no line, and a second stop is answered.
 let stopsEverySession = Test.Case(name = "ends every session at the stop", run = fn() = {
-    let sessions = started(4, 4, 10, 60000);
-    let one = attach(sessions, "one", "a", "192.0.2.1");
-    let two = attach(sessions, "two", "b", "192.0.2.2");
-    let stopped = stop(sessions);
-    let ends = #(next("one"), next("two"));
-    let afterStop = attach(sessions, "after", "c", "192.0.2.3");
-    Test.equal(#(one, two, stopped, ends, afterStop, stop(sessions)),
-               #("Attached(New)",
-                 "Attached(New)",
-                 true,
-                 #("Ended(1001)", "Ended(1001)"),
-                 "Unavailable",
-                 true))
+    let #(outcome, captured) = Test.capture(fn() = {
+        let sessions = started(4, 4, 10, 60000);
+        let one = attach(sessions, "one", "a", "192.0.2.1");
+        let two = attach(sessions, "two", "b", "192.0.2.2");
+        let stopped = stop(sessions);
+        let ends = #(next("one"), next("two"));
+        let afterStop = attach(sessions, "after", "c", "192.0.2.3");
+        let again = attach(sessions, "again", "a", "192.0.2.1");
+        #(one, two, stopped, ends, afterStop, again, stop(sessions))
+    });
+    Test.equal(#(outcome, written(captured)),
+               #(#("Attached(New)",
+                   "Attached(New)",
+                   true,
+                   #("Ended(1001)", "Ended(1001)"),
+                   "Unavailable",
+                   "Unavailable",
+                   true),
+                 "a shell started, 1 running\na shell started, 2 running\n"))
+})
+
+// design §12: each start says a line with the sessions then running, its
+// count rising; an attach passed to a live session says none; and a shell
+// turned away where `most-at-once` and `per-address` are both met says the
+// first, `most-at-once`, with the sessions running.
+let saysEachStart = Test.Case(name = "says each start and the cap it meets first", run = fn() = {
+    let #(told, captured) = Test.capture(fn() = {
+        let sessions = started(2, 2, 10, 60000);
+        let first = attach(sessions, "first", "a", "192.0.2.1");
+        let again = attach(sessions, "again", "a", "192.0.2.1");
+        let takenOver = next("first");
+        let second = attach(sessions, "second", "b", "192.0.2.1");
+        let third = attach(sessions, "third", "c", "192.0.2.1");
+        #(first, again, takenOver, second, third, stop(sessions))
+    });
+    Test.equal(#(told, written(captured)),
+               #(#("Attached(New)",
+                   "Attached(Joined)",
+                   "Ended(4002)",
+                   "Attached(New)",
+                   "Unavailable",
+                   true),
+                 "a shell started, 1 running\n"
+                     <> "a shell started, 2 running\n"
+                     <> "a shell was turned away by shell.most-at-once, 2 running\n"))
+})
+
+// design §12: a shell turned away by `per-address` says the sessions
+// started from its counted address, and one turned away by `starts` says
+// that address's starts within the window, another address's session
+// counted in neither; where `per-address` and `starts` are both met, the
+// line names `per-address`, the first.
+let saysTheCapMet = Test.Case(name = "says the cap a shell is turned away by", run = fn() = {
+    // another address's session, and three from one address, the third
+    // turned away, each shell's name begun with the name given
+    let threeFromOne = fn(sessions, name) = {
+        let other = attach(sessions, name <> " other", "a", "192.0.2.2");
+        let one = attach(sessions, name <> " one", "b", "192.0.2.1");
+        let two = attach(sessions, name <> " two", "c", "192.0.2.1");
+        let three = attach(sessions, name <> " three", "d", "192.0.2.1");
+        #(other, one, two, three, stop(sessions))
+    };
+    let #(told, captured) =
+        Test.capture(fn() =
+                         [threeFromOne(started(10, 2, 10, 60000), "per-address"),
+                          threeFromOne(started(10, 10, 2, 60000), "starts"),
+                          threeFromOne(started(10, 2, 2, 60000), "both")]);
+    let refused = #("Attached(New)", "Attached(New)", "Attached(New)", "Unavailable", true);
+    let starts =
+        "a shell started, 1 running\n"
+            <> "a shell started, 2 running\n"
+            <> "a shell started, 3 running\n";
+    let byAddress = "a shell was turned away by shell.per-address, 2 running from its address\n";
+    let byStarts = "a shell was turned away by shell.starts, 2 started from its address\n";
+    Test.equal(#(told, written(captured)),
+               #([refused, refused, refused],
+                 starts <> byAddress <> starts <> byStarts <> starts <> byAddress))
 })
 
 // A program that says its process number and outlives the hangup of its
@@ -592,84 +736,99 @@ fn attachedOnceEnded(name : String, process : Process) : String receiving Seen =
 // new session counts in its place, another cookie told Unavailable after it
 // too. The other cookie's attach, which the sessions take after the one
 // that waits, shows they have taken that one before the count of sessions
-// is read.
+// is read. Each start and each shell turned away says its line, the
+// session ending counted among the running.
 let startsAnew =
     Test.Case(name = "starts anew under a cookie once its session has ended", run = fn() = {
-        let sessions = startedWith(outlivesItsHangup, 30000, 1, 1, 10, 60000);
-        let oldShell = shell("old");
-        let result = match attachedTo(sessions, oldShell, "old", "a", "192.0.2.1") {
-            Some(old) -> {
-                let oldPid = String.trim(heard("old", "\r\n", ""));
-                send(old, Session.Stop(oldShell));
-                let stoppedOld = next("old");
-                send(sessions.address,
-                     Attach(cookie = "a",
-                            remote = "192.0.2.1",
-                            size = Terminal.Size(rows = 24, columns = 80),
-                            shell = shell("new")));
-                let capped = attach(sessions, "other", "c", "192.0.2.3");
-                let running = sessionsLive();
-                let endedOld = terminated(oldPid);
-                let renewed = attachedOnceEnded("new", Process.fromAddress(old));
-                let cappedAfter = attach(sessions, "after", "d", "192.0.2.4");
-                let newPid = String.trim(heard("new", "\r\n", ""));
-                let endedNew = terminated(newPid);
-                Right(#(stoppedOld,
-                        capped,
-                        running,
-                        endedOld,
-                        renewed,
-                        cappedAfter,
-                        endedNew,
-                        next("new")))
-            }
-          | None ->
-                Left("not attached")
-        };
-        Test.equal(#(result, stop(sessions)),
-                   #(Right(#("Ended(4004)",
-                             "Unavailable",
-                             1,
-                             true,
-                             "Attached(New), the old session ended",
-                             "Unavailable",
-                             true,
-                             "Ended(4004)")),
-                     true))
+        let #(outcome, captured) = Test.capture(fn() = {
+            let sessions = startedWith(outlivesItsHangup, 30000, 1, 1, 10, 60000);
+            let oldShell = shell("old");
+            let result = match attachedTo(sessions, oldShell, "old", "a", "192.0.2.1") {
+                Some(old) -> {
+                    let oldPid = String.trim(heard("old", "\r\n", ""));
+                    send(old, Session.Stop(oldShell));
+                    let stoppedOld = next("old");
+                    send(sessions.address,
+                         Attach(cookie = "a",
+                                remote = "192.0.2.1",
+                                size = Terminal.Size(rows = 24, columns = 80),
+                                shell = shell("new")));
+                    let capped = attach(sessions, "other", "c", "192.0.2.3");
+                    let running = sessionsLive();
+                    let endedOld = terminated(oldPid);
+                    let renewed = attachedOnceEnded("new", Process.fromAddress(old));
+                    let cappedAfter = attach(sessions, "after", "d", "192.0.2.4");
+                    let newPid = String.trim(heard("new", "\r\n", ""));
+                    let endedNew = terminated(newPid);
+                    Right(#(stoppedOld,
+                            capped,
+                            running,
+                            endedOld,
+                            renewed,
+                            cappedAfter,
+                            endedNew,
+                            next("new")))
+                }
+              | None ->
+                    Left("not attached")
+            };
+            #(result, stop(sessions))
+        });
+        Test.equal(#(outcome, written(captured)),
+                   #(#(Right(#("Ended(4004)",
+                               "Unavailable",
+                               1,
+                               true,
+                               "Attached(New), the old session ended",
+                               "Unavailable",
+                               true,
+                               "Ended(4004)")),
+                       true),
+                     "a shell started, 1 running\n"
+                         <> "a shell was turned away by shell.most-at-once, 1 running\n"
+                         <> "a shell started, 1 running\n"
+                         <> "a shell was turned away by shell.most-at-once, 1 running\n"))
     })
 
 // design §12: the stop tells each attach waiting Unavailable: an attach
 // under the cookie of a session stopped, whose program outlives the hangup
 // of its terminal, waits, and a stop tells it Unavailable at once, while
 // the stop waits for the session's end, which comes once the test ends the
-// program; the stop is then answered.
+// program, an attach meanwhile told Unavailable too; the stop is then
+// answered. Neither attach told Unavailable says a line.
 let stopsAWaitingAttach =
     Test.Case(name = "tells an attach that waits Unavailable at the stop", run = fn() = {
-        let sessions = startedWith(outlivesItsHangup, 30000, 1, 1, 10, 60000);
-        let oneShell = shell("one");
-        let result = match attachedTo(sessions, oneShell, "one", "a", "192.0.2.1") {
-            Some(session) -> {
-                let pid = String.trim(heard("one", "\r\n", ""));
-                send(session, Session.Stop(oneShell));
-                let stoppedOne = next("one");
-                send(sessions.address,
-                     Attach(cookie = "a",
-                            remote = "192.0.2.1",
-                            size = Terminal.Size(rows = 24, columns = 80),
-                            shell = shell("waiting")));
-                let held = Test.until(fn() = taken(sessions), 5000);
-                let me = self();
-                let _ = spawn(fn() = send(me, Stopped(stop(sessions))));
-                let told = next("waiting");
-                let ended = terminated(pid);
-                let answered = receive {
-                    Stopped(answered) -> answered
-                  | after 5000 -> false
-                };
-                Right(#(stoppedOne, held, told, ended, answered))
-            }
-          | None ->
-                Left("not attached")
-        };
-        Test.equal(result, Right(#("Ended(4004)", Test.Passed, "Unavailable", true, true)))
+        let #(result, captured) = Test.capture(fn() = {
+            let sessions = startedWith(outlivesItsHangup, 30000, 1, 1, 10, 60000);
+            let oneShell = shell("one");
+            let result = match attachedTo(sessions, oneShell, "one", "a", "192.0.2.1") {
+                Some(session) -> {
+                    let pid = String.trim(heard("one", "\r\n", ""));
+                    send(session, Session.Stop(oneShell));
+                    let stoppedOne = next("one");
+                    send(sessions.address,
+                         Attach(cookie = "a",
+                                remote = "192.0.2.1",
+                                size = Terminal.Size(rows = 24, columns = 80),
+                                shell = shell("waiting")));
+                    let held = Test.until(fn() = taken(sessions), 5000);
+                    let me = self();
+                    let _ = spawn(fn() = send(me, Stopped(stop(sessions))));
+                    let told = next("waiting");
+                    let during = attach(sessions, "during", "b", "192.0.2.2");
+                    let ended = terminated(pid);
+                    let answered = receive {
+                        Stopped(answered) -> answered
+                      | after 5000 -> false
+                    };
+                    Right(#(stoppedOne, held, told, during, ended, answered))
+                }
+              | None ->
+                    Left("not attached")
+            };
+            result
+        });
+        Test.equal(#(result, written(captured)),
+                   #(Right(#("Ended(4004)", Test.Passed, "Unavailable", "Unavailable", true, true)),
+                     "a shell started, 1 running\n"))
     })

@@ -6,17 +6,15 @@ Read *Where we are* first, then the milestone under way, its steps by what each 
 
 ## Where we are
 
-Release 0.1.0 serves the one page of https://ernest-lang.org on its machine. The repository stands on floor 0.12 and builds against Ernest's candidate `ern 0.12.0+99ee3c62`, installed on 2026-11-28, and `main` is pushed only once 0.12.0 is tagged. Milestone 2 is under way: items 20 and 5, on Ernest's 0.12.0. Lines 35, 45 and 50 of the language feedback wait on Ernest, each with its answer beneath it; the four cores wait on what the access log shows. Meanwhile the rehearsal's unit serves the shell client at https://ernest-lang.org:8443/, from the tree of `b9f7283` on `ern 0.12.0+99ee3c62` with item 15's container, with Ernest's side built and walked against it, which waits only on the launch's switch.
+Release 0.1.0 serves the one page of https://ernest-lang.org on its machine. The repository stands on floor 0.12 and builds against Ernest's candidate `ern 0.12.0+99ee3c62`, installed on 2026-11-28, and `main` is pushed only once 0.12.0 is tagged. Milestone 2 is under way: item 5, on Ernest's 0.12.0. Lines 35, 45 and 50 of the language feedback wait on Ernest, each with its answer beneath it; the four cores wait on what the access log shows. Meanwhile the rehearsal's unit serves the shell client at https://ernest-lang.org:8443/, from the tree of `b9f7283` on `ern 0.12.0+99ee3c62` with item 15's container, with Ernest's side built and walked against it, which waits only on the launch's switch.
 
 ## Milestone 2: after the first release
 
 What the first release's readers found and the milestone's own items, each a step with its log entry when built.
 
-Done: items 1 to 4 and 6 to 19, item 5's rehearsal, the full review at `f6bf173` in its three legs, and the steps between them; the log has each.
+Done: items 1 to 4 and 6 to 20, item 5's rehearsal, the full review at `f6bf173` in its three legs, and the steps between them; the log has each.
 
 ### On Ernest's 0.12.0, its MVP 4.18
-
-**Item 20, the shell's line.** The sessions write design §12's *The line*, a line on standard error for each attach the caps decide, and `sessions.ern`'s tests read standard error for a start, each of the three refusals, an attach passed to a live session and one after `Stop`. The texts as built are told to Ernest's session, whose shell page's privacy note in 0.12.0 says what the server notes, so the item comes before item 5's release (the log's *The shell's line*).
 
 **Item 5, the release and the switch.** Ernest's MVP 4.18's 0.12.0 is the launch and takes what the full review found of Ernest's security. Until it is tagged `main` builds on its candidate alone, `ern 0.12.0+99ee3c62` or a later one Ernest's session names, and is not pushed (the log's *The launch on 0.12.0* and *The floor at 0.12*).
 
