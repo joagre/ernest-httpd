@@ -135,6 +135,8 @@ The rest of the step is run when the configuration takes a shell. `deploy/config
 }
 ```
 
+`most-at-once` and the slice's `CPUQuota` are sized to this machine, four cores and 8 GB, and a machine of another size sizes its own. `most-at-once` is the machine's memory less the server's, divided by a container's `--memory`, with room left: 40 at 128 MiB, a container at rest holding about 80 MB of it. The slice's `CPUQuota` takes all the cores but one, `300%` of four, so that the server keeps a core of its own, a shell's start taking about 3.6 seconds of one.
+
 The visitor's shell runs in a container of the image `ernest-shell`, built by `httpd` from `deploy/Containerfile` with the shell's start, `deploy/shell-start.sh`, and Ernest's archive beside it, the archive as `ern.tar.gz`, through the shell's wrapper, `deploy/shell.sh`, installed in the server's directory, and in the shell's slice, `deploy/ernest-shell.slice`, installed in the user's systemd instance, which holds every container together to three of the machine's four cores. `systemctl --user` needs the user's run directory, which `sudo -u` does not set, so a shell of `httpd`'s exports it from here on:
 
 ```console
