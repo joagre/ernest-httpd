@@ -367,11 +367,14 @@ let refusesStarts = Test.Case(name = "refuses what it cannot serve", run = fn() 
 })
 
 // design §13: the launcher refuses a leading --config-dir with no
-// directory after it with its own line, which names the directory it
-// takes, and the status 2; says an ern it cannot run, ERN naming one that
-// is not on PATH, a path where nothing stands and a file that is not
-// executable, before the run, as `ernest_httpd:
-// cannot run ` and that ern, with the status 127; and follows its own path
+// directory after it and one with an empty directory with its own line,
+// which names the directory it takes, and the status 2; says an ern it
+// cannot run, ERN naming one that is not on PATH, a path where nothing
+// stands and a file that is not executable, before the run, as
+// `ernest_httpd: cannot run ` and that ern, with the status 127; says a
+// program not built, a copy of the launcher's file in a directory with no
+// build above it, before the run, as `ernest_httpd: not built: make -C `
+// and the directory above, with the status 1; and follows its own path
 // through symbolic links, a link holding a relative path to the checkout's
 // launcher and a link to that link, each running the checkout's program,
 // which refuses `--help` with its usage. Nothing is on standard output.
@@ -380,6 +383,8 @@ let launchesThroughItsPath = Test.Case(name = "launches through its own path", r
     let link = links <> "/bin/ernest_httpd";
     let linkToLink = links <> "/again/ernest_httpd";
     let notExecutable = scratch <> "/not-executable";
+    let unbuilt = scratch <> "/unbuilt";
+    let unbuiltLauncher = unbuilt <> "/bin/ernest_httpd";
     let withErn =
         fn(ern) =
             Os.Command(..launcher(["config.json"]), environment = Os.Inherited([#("ERN", ern)]));
@@ -391,10 +396,14 @@ let launchesThroughItsPath = Test.Case(name = "launches through its own path", r
         let _ <- Fs.makeSymlink(Path(link), Path("../../../../../bin/ernest_httpd"), 5000);
         let _ <- Fs.makeSymlink(Path(linkToLink), Path("../bin/ernest_httpd"), 5000);
         let _ <- Fs.write(Path(notExecutable), <<>>, 5000);
+        let _ <- Fs.makeDir(Path(unbuilt <> "/bin"), 5000);
+        let _ <- Fs.copy(Path("bin/ernest_httpd"), Path(unbuiltLauncher), 5000);
         Right(ran([launcher(["--config-dir"]),
+                   launcher(["--config-dir", ""]),
                    withErn("no-such-ern"),
                    withErn(scratch <> "/no-such-ern"),
                    withErn(notExecutable),
+                   Os.command(unbuiltLauncher, ["config.json"]),
                    Os.command(link, ["--help"]),
                    Os.command(linkToLink, ["--help"])]))
     };
@@ -402,11 +411,17 @@ let launchesThroughItsPath = Test.Case(name = "launches through its own path", r
     let bareConfigDir =
         "ernest_httpd: --config-dir takes a directory:"
             <> " ernest_httpd --config-dir dir [argument]...\n";
+    let notBuilt =
+        "ernest_httpd: not built: make -C "
+            <> Path.toString(Os.workingDirectory <> Path(unbuilt))
+            <> "\n";
     Test.equal(Either.map(result, fn(outcomes) = List.map(outcomes, compared)),
                Right([Right(#(2, "", bareConfigDir)),
+                      Right(#(2, "", bareConfigDir)),
                       cannotRun("no-such-ern"),
                       cannotRun(scratch <> "/no-such-ern"),
                       cannotRun(notExecutable),
+                      Right(#(1, "", notBuilt)),
                       Right(#(2, "", usage)),
                       Right(#(2, "", usage))]))
 })

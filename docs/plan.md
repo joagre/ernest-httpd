@@ -7,17 +7,13 @@ What remains to be built, in order, and the milestones done. Why anything is the
 - **Live:** release 0.2.0 serves Ernest's site at https://ernest-lang.org, with the shell, on `ern 0.12.0`, since the switch on 2026-11-29 (the log's *The switch*). `ernest-epx` releases after it (the log's *0.12.0 tagged*).
 - **Next:** milestone 3, what the switch left.
 - **Ernest:** floor 0.12, built against Ernest's release `ern 0.12.0`, installed on 2026-11-29. Lines 35, 45, 50, 62, 63, 65 and 67 of the language feedback wait on Ernest, each with its answer beneath it.
-- **The site's deployment** is Ernest's since 2026-11-30, its `site/deploy/` (the log's *The split*).
+- **The site's deployment** is Ernest's since 2026-11-30, its `site/deploy/`, and the shell's cap read is its plan's item 185 (the log's *The split*).
 
 ## Milestone 3: after the switch
 
 What the switch left, each a step with its log entry when built.
 
-**The split**, made on 2026-11-30 by Ernest's session, its MVP 4.5's item 184 (the log's *The split*): `deploy/` and design §13's paragraphs on the site's machine are Ernest's `site/deploy/` and its `docs/design/site.md`'s *The deployment*, and the shell's cap read is its plan's item 185. The server names no machine.
-
-**The next release**, the server for anyone. Its first step takes the template's newest tag, `v0.12.3` since 2026-11-29, from `v0.12.1`, the tag the log last names, which answers the template's issues 14, 10 and 11: design §13's *The installation* names `VERSION` beside `package.conf` first (the log's *The template's issue 10*), and `docs/known_issues.md`'s line on how the checker reads Markdown ends at Ernest's issue 20 where it names Ernest's feedback 320, as the tag's message says (the log's *The template's v0.12.3*).
-
-Then what the split left, each this session's own:
+**The next release**, the server for anyone, in three steps, each this session's own:
 - what the README tells a stranger who runs the server under a service manager, the six facts of the server the moved paragraphs held: that it ends with status 143, that a reload reads the node's peers and nothing of the configuration, what a unit's stop must wait for, that ports under 1024 need a capability, that `podman run` leaves running a container whose terminal hangs up, and that the access log is rotated by rename. Ernest's session, deploying from the archive by that README, files what it leaves unsaid on this tracker;
 - whether `src/ernest_httpd/smoke_config.json` stays a fixture of `Smoke`'s tests or becomes an example of a configuration with TLS;
 - the release.

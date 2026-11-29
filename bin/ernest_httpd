@@ -9,11 +9,12 @@
 # its ebin/ in an installation and an unpacked release, and each application
 # under erl/ in a checkout, through --libs-dir. A leading --config-dir and
 # the directory after it, the one option an operator gives, go to ern run
-# (report §11.2, §8.3), which refuses an empty one; a --config-dir with
-# nothing after it is refused here, with status 2. Everything after them
+# (report §11.2, §8.3); a --config-dir with nothing after it or with an
+# empty directory is refused here, with status 2. Everything after them
 # goes to the program. An ern that cannot be run, ERN's or the one on PATH,
-# is said before the run, with status 127. The working directory stays the
-# caller's.
+# is said before the run, with status 127, and then a program not built,
+# with status 1, naming the make that builds it. The working directory
+# stays the caller's.
 self=$(realpath -- "$0") || exit 1
 here=$(cd -- "$(dirname -- "$self")/.." && pwd) || exit 1
 name=$(basename -- "$self")
@@ -21,7 +22,7 @@ root=$here
 [ -f "$here/lib/$name/build/$name.erc" ] && root=$here/lib/$name
 program=$root/build/$name.erc
 if [ "$1" = "--config-dir" ]; then
-    if [ $# -lt 2 ]; then
+    if [ $# -lt 2 ] || [ -z "$2" ]; then
         echo "$name: --config-dir takes a directory: $name --config-dir dir [argument]..." >&2
         exit 2
     fi
@@ -36,6 +37,7 @@ case $ern in
     */*) [ -f "$ern" ] && [ -x "$ern" ] ;;
     *) command -v "$ern" > /dev/null 2>&1 ;;
 esac || { echo "$name: cannot run $ern" >&2; exit 127; }
+[ -f "$program" ] || { echo "$name: not built: make -C $here" >&2; exit 1; }
 [ -d "$root/erl" ] && set -- --libs-dir "$root/erl" "$@"
 [ -d "$root/ebin" ] && set -- --load-path "$root/ebin" "$@"
 exec "$ern" run "$@"
