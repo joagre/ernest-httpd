@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/dash
 # The visitor's shell, installed as /home/httpd/ernest-httpd/shell.sh
 # (docs/design.md §13): podman run with the arguments given, in a container
 # that ends with its terminal. podman run detaches from a container whose
@@ -9,6 +9,8 @@
 # wherever podman wrote one. The removal runs in a session of its own, so
 # that a kill of the wrapper's process group, the server's once
 # shell.hangup has passed, leaves it running; the wrapper waits for it.
+# It is dash's, Debian's /bin/sh, named so since the end reads the shell's
+# jobs in dash's format, `[1] + Running`, which bash writes otherwise.
 set -u
 # Under /run/user, which podman's namespaces share; /tmp they need not.
 dir=$(mktemp -d -p "/run/user/$(id -u)") || exit 1

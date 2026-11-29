@@ -66,7 +66,8 @@ make test       # in a checkout: every module's tests, the client's in Chromium,
                 # build of the program, then the documents' check;
                 # its tests serve the example's shell, which runs as you, for seconds at a time
 make run        # runs the example site through the launcher, bin/ernest_httpd, on
-                # examples/site/config.json; CONFIG=path make run serves another configuration
+                # examples/site/config.json; CONFIG=path make run serves another configuration,
+                # fetching no terminal
 make smoke      # the smoke test against the deployed site whose canonical host HOST
                 # names, make smoke HOST=ernest-lang.org, the checks its configuration,
                 # deploy/config.json, takes

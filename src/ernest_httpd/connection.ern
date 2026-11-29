@@ -154,7 +154,7 @@ fn answered(connection : Connection,
         Some(status) ->
             responded(connection,
                       Some(request),
-                      headed(request, Static.error(server.site, status, ms)),
+                      Static.withoutBodyForHead(Static.error(server.site, status, ms), request),
                       Close)
       | None ->
             match Hosts.decide(server.config, server.site, server.challenge, request, ms) {
@@ -214,7 +214,10 @@ fn upgraded(connection : Connection,
             let ms = connection.server.config.timeouts.file;
             let #(response, body) = Static.error(connection.server.site, status, ms);
             let refused = Http.Response(..response, headers = response.headers <> headers);
-            responded(connection, Some(request), headed(request, #(refused, body)), Close)
+            responded(connection,
+                      Some(request),
+                      Static.withoutBodyForHead(#(refused, body), request),
+                      Close)
         }
       | Right(Shell.Accepted(=response, =cookie)) ->
             responded(connection,
@@ -323,10 +326,6 @@ fn decimal(values : List(String)) : Optional(Int) =
 
 fn isDigits(value : String) : Bool =
     !String.isEmpty(value) && List.all(String.toList(value), Char.isAsciiDigit)
-
-// The refusal's response, its body dropped for a HEAD.
-fn headed(request : Http.Request, response : #(Http.Response, Bytes)) : #(Http.Response, Bytes) =
-    if request.method == "HEAD" then Static.withoutBody(response) else response
 
 // Whether the connection closes after the request's response: a 1.1
 // request that lists `close`, and a 1.0 one that does not list

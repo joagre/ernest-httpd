@@ -1123,76 +1123,86 @@ let closesIdle = Test.Case(name = "closes an unattached shell at the idle deadli
 // the session over, the first closed with 4002, is written
 // `{"attached": "joined"}` and then what follows; its stop closes it with
 // 4004; at the cap a resize of another cookie is told Unavailable and
-// closes with 4003, no text written.
+// closes with 4003, no text written. The sessions say the start and the
+// shell turned away.
 let carriesASession = Test.Case(name = "carries a session through the sessions", run = fn() = {
-    let sessions = Sessions.start(configured(1, 60000, 30000, 1024), deadlines(60000));
-    let carried = [header("Cookie", "__Host-shell=" <> cookie)];
-    let result = {
-        let first <-
-            opened(sessions,
-                   deadlines(60000),
-                   carried,
-                   Smoke.masked(page("{\"resize\": [24, 80]}"))
-                       <> Smoke.masked(WebSocket.Binary(String.toUtf8("hello\n"))));
-        let #(firstWord, first) = nextMessage(first);
-        let #(echoed, first) = typed(first, "hello\r\nhello\r\n", "");
-        let second <- opened(sessions, deadlines(60000), carried, <<>>);
-        let _ = sent(second, page("{\"resize\": [30, 100]}"));
-        let takenOver = messages(first, 2);
-        let firstEnd = ended();
-        let #(secondWord, second) = nextMessage(second);
-        let _ = sent(second, WebSocket.Binary(String.toUtf8("again\n")));
-        let #(again, second) = typed(second, "again\r\nagain\r\n", "");
-        let other <- opened(sessions, deadlines(60000), [], <<>>);
-        let _ = sent(other, page("{\"resize\": [24, 80]}"));
-        let unavailable = messages(other, 2);
-        let otherEnd = ended();
-        let _ = sent(second, page("{\"stop\": true}"));
-        let stop = messages(second, 2);
-        Right(#(firstWord,
-                echoed,
-                takenOver,
-                firstEnd,
-                secondWord,
-                again,
-                unavailable,
-                otherEnd,
-                stop,
-                ended()))
-    };
-    Test.equal(#(result, stopped(sessions)),
-               #(Right(#(attachedText("new"),
-                         "hello\r\nhello\r\n",
-                         ["Close(4002)", "closed"],
-                         "Returned",
-                         attachedText("joined"),
-                         "again\r\nagain\r\n",
-                         ["Close(4003)", "closed"],
-                         "Returned",
-                         ["Close(4004)", "closed"],
-                         "Returned")),
-                 true))
+    let #(outcome, captured) = Test.capture(fn() = {
+        let sessions = Sessions.start(configured(1, 60000, 30000, 1024), deadlines(60000));
+        let carried = [header("Cookie", "__Host-shell=" <> cookie)];
+        let result = {
+            let first <-
+                opened(sessions,
+                       deadlines(60000),
+                       carried,
+                       Smoke.masked(page("{\"resize\": [24, 80]}"))
+                           <> Smoke.masked(WebSocket.Binary(String.toUtf8("hello\n"))));
+            let #(firstWord, first) = nextMessage(first);
+            let #(echoed, first) = typed(first, "hello\r\nhello\r\n", "");
+            let second <- opened(sessions, deadlines(60000), carried, <<>>);
+            let _ = sent(second, page("{\"resize\": [30, 100]}"));
+            let takenOver = messages(first, 2);
+            let firstEnd = ended();
+            let #(secondWord, second) = nextMessage(second);
+            let _ = sent(second, WebSocket.Binary(String.toUtf8("again\n")));
+            let #(again, second) = typed(second, "again\r\nagain\r\n", "");
+            let other <- opened(sessions, deadlines(60000), [], <<>>);
+            let _ = sent(other, page("{\"resize\": [24, 80]}"));
+            let unavailable = messages(other, 2);
+            let otherEnd = ended();
+            let _ = sent(second, page("{\"stop\": true}"));
+            let stop = messages(second, 2);
+            Right(#(firstWord,
+                    echoed,
+                    takenOver,
+                    firstEnd,
+                    secondWord,
+                    again,
+                    unavailable,
+                    otherEnd,
+                    stop,
+                    ended()))
+        };
+        #(result, stopped(sessions))
+    });
+    Test.equal(#(outcome, String.fromUtf8(captured.stderr)),
+               #(#(Right(#(attachedText("new"),
+                           "hello\r\nhello\r\n",
+                           ["Close(4002)", "closed"],
+                           "Returned",
+                           attachedText("joined"),
+                           "again\r\nagain\r\n",
+                           ["Close(4003)", "closed"],
+                           "Returned",
+                           ["Close(4004)", "closed"],
+                           "Returned")),
+                   true),
+                 Some("a shell started, 1 running\n"
+                          <> "a shell was turned away by shell.most-at-once, 1 running\n")))
 })
 
 // design §11, §12: the session's warning is written as the text
 // `{"warning": seconds}`, read through Json, and its expiry closes the
 // shell with 4001; the shell, attached, is not closed by the rounds of the
-// idle deadline that pass meanwhile.
+// idle deadline that pass meanwhile. The sessions say the start.
 let warnsAndExpires = Test.Case(name = "writes the warning and closes at the expiry", run = fn() = {
-    let sessions = Sessions.start(configured(1, 2000, 1000, 1024), deadlines(200));
-    let result = {
-        let client <- opened(sessions, deadlines(200), [], <<>>);
-        let _ = sent(client, page("{\"resize\": [24, 80]}"));
-        let #(attached, client) = nextMessage(client);
-        let #(warning, client) = nextMessage(client);
-        Right(#(attached, warning, messages(client, 2), ended()))
-    };
+    let #(outcome, captured) = Test.capture(fn() = {
+        let sessions = Sessions.start(configured(1, 2000, 1000, 1024), deadlines(200));
+        let result = {
+            let client <- opened(sessions, deadlines(200), [], <<>>);
+            let _ = sent(client, page("{\"resize\": [24, 80]}"));
+            let #(attached, client) = nextMessage(client);
+            let #(warning, client) = nextMessage(client);
+            Right(#(attached, warning, messages(client, 2), ended()))
+        };
+        #(result, stopped(sessions))
+    });
     let expected =
         Io.show(WebSocket.Text(Json.format(Json.Object(Map.fromList([#("warning",
                                                                        Json.Integer(1))])))));
-    Test.equal(#(result, stopped(sessions)),
-               #(Right(#(attachedText("new"), expected, ["Close(4001)", "closed"], "Returned")),
-                 true))
+    Test.equal(#(outcome, String.fromUtf8(captured.stderr)),
+               #(#(Right(#(attachedText("new"), expected, ["Close(4001)", "closed"], "Returned")),
+                   true),
+                 Some("a shell started, 1 running\n")))
 })
 
 // The payload of the tests' pings, 125 bytes, the most a control frame

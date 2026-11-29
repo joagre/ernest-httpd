@@ -189,11 +189,8 @@ fn position(at : Json.Position) : String =
 fn byteText(byte : Int) : String =
     match Char.fromCodePoint(byte) {
         Some(char) when byte >= 32 && byte <= 126 -> Json.encode(Json.Text(Char.toString(char)))
-      | _ -> "the byte 0x" <> hexDigit(byte / 16) <> hexDigit(byte % 16)
+      | _ -> "the byte 0x" <> String.padStart(Int.toStringBase(byte, 16), 2, "0")
     }
-
-fn hexDigit(digit : Int) : String =
-    String.slice("0123456789ABCDEF", digit, digit + 1)
 
 /// The host an authority names, as `Uri.Authority` holds it: the text's
 /// host, its case kept, without its port and an IPv6 address without its

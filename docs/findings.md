@@ -12,7 +12,7 @@ The release review's findings, read at `7dab288` on 2026-11-29 as `docs/release.
 - **K4.** A `shell.command` that names no program is not refused at the start, and each start's line says `a shell started` before `cannot start`. Dropped: a start that fails is said at each start, design §12's *The program*, and a check at the server's start would make the start's lookup of `PATH` twice.
 - **K5.** The `ErnestHttpd.Session` page tells the attached shell the end after the program is killed, where design §12 and the code tell it first. Fixed: the page tells the attached shell first, as design §12 does.
 - **K6.** Step 11 quotes a shell check's failure as `WebSocket.Close`, where the smoke test writes `ErnestHttpd.WebSocket.Close`. Fixed.
-- **K7.** `CONFIG=path make run` fetches xterm.js for a configuration that is not the example's. To an agent: `RUN_NEEDS` fetches the terminal for the example's configuration alone.
+- **K7.** `CONFIG=path make run` fetches xterm.js for a configuration that is not the example's. Fixed: `RUN_NEEDS` names the terminal and the log's directory for the example's configuration alone.
 - **K8.** `VERSION` and `CHANGES.md` are still 0.1.0's at the commit read. The release's own steps.
 - **K9.** `README.md`'s comment on `make test` reads as cut off, "as you". Fixed.
 - **K10.** The `ErnestHttpd.Config` page puts `reason`'s text both before and after the file's path. Fixed.
@@ -33,19 +33,19 @@ The release review's findings, read at `7dab288` on 2026-11-29 as `docs/release.
 
 - **C1.** At an acceptor's early end the entry writes `a listener ended: Returned`, and the listener says nothing of the acceptor's reason. Dropped: the node writes every fault on standard error, the guide's `deployment.md`, so the acceptor's fault and its trace come before `a listener ended`.
 - **C2.** A request whose `Host` is empty, or a port alone, answers 421, where the reader holds 400 required. Dropped: an empty `Host` is a field value RFC 9110 §7.2 has a client send, and it names no host of the site's, so design §9's 421 holds.
-- **C3.** `deploy/shell.sh` reads `jobs` in dash's format, so under a `/bin/sh` that is bash, HUP and TERM never kill podman. To an agent: the wrapper names dash, Debian's `/bin/sh`, whose `jobs` it reads.
-- **C4.** A test passes with the sessions' pruning of old starts removed. To an agent: a test.
-- **C5.** A test passes with the access log's batching removed, one append a line. To an agent: a test.
-- **C6.** No test reads step 7's `shell` member against design §13. To an agent: a test.
-- **C7.** A hex digit is written three ways: a table in `Config`, `Bytes.toHex` in `Static` and `AccessLog`, and `Int.toStringBase` in `Remote`. To an agent.
-- **C8.** Five functions are written twice, `isControl`, `headed`, `lists`, a character's `\xHH` and a first character's test, and `headed` names nothing of its work. To an agent.
+- **C3.** `deploy/shell.sh` reads `jobs` in dash's format, so under a `/bin/sh` that is bash, HUP and TERM never kill podman. Fixed: the wrapper names `#!/bin/dash`, as design §13 now says, and the deployment's test holds that line.
+- **C4.** A test passes with the sessions' pruning of old starts removed. Fixed: `prunesTheStarts`, which fails with the pruning removed.
+- **C5.** A test passes with the access log's batching removed, one append a line. Fixed: `appendsWhatWaitsInOne`, which fails with one append a line.
+- **C6.** No test reads step 7's `shell` member against design §13. Fixed: the deployment's test parses step 7's member with `deploy/config.json` and holds design §13's *The shell's member*.
+- **C7.** A hex digit is written three ways: a table in `Config`, `Bytes.toHex` in `Static` and `AccessLog`, and `Int.toStringBase` in `Remote`. Fixed: every digit is `Int.toStringBase`'s.
+- **C8.** Five functions are written twice, `isControl`, `headed`, `lists`, a character's `\xHH` and a first character's test, and `headed` names nothing of its work. Fixed for `headed`, one copy as `Static.withoutBodyForHead`, design §5; dropped for the other four, whose two modules import neither each other nor a module where they belong.
 - **C9.** The tests' certificate, its key and `next` are copied between modules. Line 50 of `language_feedback.md`, Ernest's 308.
-- **C10.** `Smoke` builds `Config.Invalid` values that `Config` never makes, its rule's text holding `must`. To an agent: `Smoke` says its own refusals.
+- **C10.** `Smoke` builds `Config.Invalid` values that `Config` never makes, its rule's text holding `must`. Fixed: `Smoke` says its two refusals itself, as design §13 now quotes them.
 - **C11.** `Sessions`' header says a restart "never meets the cap", naming no cap, and a restart counts a start. Fixed.
 - **C12.** A comment of `Smoke`'s points at the log for a rule design §13 owns. Fixed.
-- **C13.** `Smoke.said` reads a piece of output by `String.fromUtf8`, so a piece that cuts a character shows as `?`. To an agent.
-- **C14.** `Shell`'s tests leave the sessions' lines in `make test`'s output. To an agent.
-- **C15.** `capsStarts` polls by `Test.until` until its window passes, where the window's end is a time it knows. To an agent.
+- **C13.** `Smoke.said` reads a piece of output by `String.fromUtf8`, so a piece that cuts a character shows as `?`. Fixed: `String.fromUtf8Piece`, the cut bytes carried.
+- **C14.** `Shell`'s tests leave the sessions' lines in `make test`'s output. Fixed: the two tests capture the lines and check them.
+- **C15.** `capsStarts` polls by `Test.until` until its window passes, where the window's end is a time it knows. Fixed: an alarm at the window's end, then one attach.
 - **C16.** `tools/docs.ern` names `template/log.md`, and two paths as literals beside its named ones. The template's: its issue 11.
 - **C17.** Ernest's: `Markdown.parse` gives no block its line, so `tools/docs.ern` reads Markdown itself. The template's line of its language feedback, Ernest's 320.
 - **C18.** Ernest's: `Bytes.toHex` writes lower case and `Int.toStringBase` upper, and each site that wants the other wraps it. Line 66 of `language_feedback.md`.

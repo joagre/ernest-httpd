@@ -291,8 +291,9 @@ fn stopped() : Unit receiving SessionsMsg =
 //
 
 // What a test's process takes: what a shell is told, by the shell's name;
-// and whether a stop the test made in a process of its own was answered.
-type Seen = Heard(shell : String, told : Session.Told) | Stopped(Bool)
+// whether a stop the test made in a process of its own was answered; and
+// the alarm at the end of a window of starts.
+type Seen = Heard(shell : String, told : Session.Told) | Stopped(Bool) | WindowPassed(Int)
 
 // Sessions of `cat` with the caps given, the starts' window in
 // milliseconds.
@@ -306,18 +307,30 @@ fn startedWith(command : List(String),
                perAddress : Int,
                count : Int,
                within : Int) : Sessions =
-    start(Config.Shell(path = "/shell",
-                       client = "/shell/client.js",
-                       origins = ["http://localhost"],
-                       =command,
-                       =mostAtOnce,
-                       =perAddress,
-                       starts = Config.Starts(=count, =within),
-                       lifetime = 60000,
-                       warning = 30000,
-                       messageLimit = 65536,
-                       =hangup),
-          Config.Timeouts(head = 5000, idle = 60000, write = 5000, file = 5000))
+    start(configured(command, hangup, mostAtOnce, perAddress, count, within), deadlines)
+
+// The shell of the command and the hangup given, with the caps given.
+fn configured(command : List(String),
+              hangup : Int,
+              mostAtOnce : Int,
+              perAddress : Int,
+              count : Int,
+              within : Int) : Config.Shell =
+    Config.Shell(path = "/shell",
+                 client = "/shell/client.js",
+                 origins = ["http://localhost"],
+                 =command,
+                 =mostAtOnce,
+                 =perAddress,
+                 starts = Config.Starts(=count, =within),
+                 lifetime = 60000,
+                 warning = 30000,
+                 messageLimit = 65536,
+                 =hangup)
+
+// The deadlines each test's session is started with.
+let deadlines : Config.Timeouts =
+    Config.Timeouts(head = 5000, idle = 60000, write = 5000, file = 5000)
 
 // The session the shell, which tells the test under the name, is attached
 // to with the cookie from the remote address, or None where it is told
@@ -495,39 +508,75 @@ let startsWithinTheCap = Test.Case(name = "starts a session within the cap", run
 // design §12: a remote address makes `starts.count` starts within
 // `starts.within` milliseconds, and its next attach is told Unavailable
 // until the window has passed the first, while another remote address
-// starts its own. The shell turned away says the address's starts.
+// starts its own. The first start is counted before its shell is told, so
+// that the window has passed it once an alarm set then for the window's
+// milliseconds has rung, and one attach after it starts a session. The
+// shell turned away says the address's starts.
 let capsStarts = Test.Case(name = "caps a remote address's starts within the window", run = fn() = {
     let #(outcome, captured) = Test.capture(fn() = {
         let sessions = started(10, 10, 2, 400);
-        let begun = Clock.monotonic();
         let one = attach(sessions, "one", "a", "192.0.2.1");
+        let _ = Clock.alarm(400, WindowPassed);
         let two = attach(sessions, "two", "b", "192.0.2.1");
         let refused = attach(sessions, "three", "c", "192.0.2.1");
         let other = attach(sessions, "other", "d", "192.0.2.2");
-        let later = Test.until(fn() = match attach(sessions, "later", "c", "192.0.2.1") {
-                                   "Attached(New)" -> Test.Passed
-                                 | told -> Test.Failed(told)
-                               },
-                               5000);
-        let waited = Clock.monotonic() - begun;
-        let stopped = stop(sessions);
-        #(one, two, refused, other, later, waited >= 400, stopped)
+        let passed = receive {
+            WindowPassed(_) -> true
+          | after 5000 -> false
+        };
+        let later = attach(sessions, "later", "c", "192.0.2.1");
+        #(one, two, refused, other, passed, later, stop(sessions))
     });
-    let refusal = "a shell was turned away by shell.starts, 2 started from its address";
-    Test.equal(#(outcome, polled(captured, 4, refusal)),
+    Test.equal(#(outcome, written(captured)),
                #(#("Attached(New)",
                    "Attached(New)",
                    "Unavailable",
                    "Attached(New)",
-                   Test.Passed,
                    true,
+                   "Attached(New)",
                    true),
-                 ["a shell started, 1 running",
-                  "a shell started, 2 running",
-                  refusal,
-                  "a shell started, 3 running",
-                  "a shell started, 4 running"]))
+                 "a shell started, 1 running\n"
+                     <> "a shell started, 2 running\n"
+                     <> "a shell was turned away by shell.starts, 2 started from its address\n"
+                     <> "a shell started, 3 running\n"
+                     <> "a shell started, 4 running\n"))
 })
+
+// design §12: each start counted drops every remote address's starts
+// older than the window, so that the starts held are those that count: a
+// start from one address, starts held for it and for two others, leaves
+// the address its new start alone, another address the one start of its
+// two within the window, and drops the third, none of whose starts is
+// within it. The start is the sessions' own, run in a process of its own
+// that then ends the session as the stop does.
+let prunesTheStarts =
+    Test.Case(name = "drops every address's starts older than the window", run = fn() = {
+        let now = Clock.monotonic();
+        let old = now - 120000;
+        let oneShell = shell("one");
+        let held =
+            Held(shell = configured(["cat"], 5000, 10, 10, 10, 60000),
+                 timeouts = deadlines,
+                 live = Map.empty,
+                 ending = Map.empty,
+                 waiting = Map.empty,
+                 startedFrom = Map.empty,
+                 starts = Map.fromList([#("192.0.2.1", [old]),
+                                        #("192.0.2.2", [old]),
+                                        #("192.0.2.3", [now - 1000, old])]));
+        let #(counted, captured) = Test.capture(fn() = Process.run(fn() = {
+            let size = Terminal.Size(rows = 24, columns = 80);
+            let held = admitted(held, "a", "192.0.2.1", size, oneShell);
+            Map.forEach(held.live, fn(_, session) = send(session, Session.End(1001)));
+            stopping(held);
+            List.sort(Map.toList(Map.map(held.starts, fn(_, times) = List.size(times))))
+        }));
+        Test.equal(#(counted, next("one"), next("one"), written(captured)),
+                   #(Right([#("192.0.2.1", 1), #("192.0.2.3", 1)]),
+                     "Attached(New)",
+                     "Ended(1001)",
+                     "a shell started, 1 running\n"))
+    })
 
 // design §12: with `per-address` 2, a counted address that started two
 // sessions is told Unavailable at a third start, while another address

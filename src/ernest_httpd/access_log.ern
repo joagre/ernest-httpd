@@ -173,7 +173,8 @@ fn escapedChar(char : Char) : String =
             Char.toString(char)
       | _ ->
             String.join(List.map(Bytes.toList(String.toUtf8(Char.toString(char))),
-                                 fn(byte) = "\\x" <> String.toAsciiUpper(Bytes.toHex(<<byte>>))),
+                                 fn(byte) =
+                                     "\\x" <> String.padStart(Int.toStringBase(byte, 16), 2, "0")),
                         "")
     }
 
@@ -259,6 +260,39 @@ let appendsBatches =
                 | Left(error) ->
                       Test.Failed("cannot prepare " <> scratch <> ": " <> Io.show(error))
               })
+
+// What a test's process takes: the log's process asking to go on, which
+// the test answers once the entries it sends wait in that process's
+// mailbox.
+type Gate = Go(Reply(Unit))
+
+// design §8, *Batches*: the messages waiting when the process takes one are
+// one batch, their lines in one Fs.append: three entries sent while the
+// log's process waits on the test, which answers it only after, are one
+// append, which fails, said in one line, where an append for each entry
+// would say three. The test's answer comes after the entries, as messages
+// from one process to another do (report §6.4).
+let appendsWhatWaitsInOne =
+    Test.Case(name = "appends the entries waiting in one append", run = fn() = {
+        let path = Path(scratch <> "/none/batch.log");
+        let #(flushed, captured) = Test.capture(fn() = {
+            let me = self();
+            let log = spawn(fn() = {
+                Address.callForever(me, Go);
+                logging(path, 5000)
+            });
+            send(log, entry(Some("GET /1 HTTP/1.1")));
+            send(log, entry(Some("GET /2 HTTP/1.1")));
+            send(log, entry(None));
+            receive {
+                Go(reply) -> answer(reply, Unit)
+              | after 5000 -> Unit
+            };
+            Address.call(log, Flush, 5000)
+        });
+        Test.equal(#(flushed, String.fromUtf8(captured.stderr)),
+                   #(Some(Unit), Some(Path.toString(path) <> ": Io.NotFound\n")))
+    })
 
 // design §8: an append that fails is said on standard error with the path
 // and the error and loses its lines, and a Flush after them is answered

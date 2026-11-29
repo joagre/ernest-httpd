@@ -131,7 +131,7 @@ export fn decide(config : Config.Config,
                  ms : Int) : Answer =
     match #(named(config, request), challenge) {
         #(Neither, _) ->
-            Answered(headed(request, Static.error(site, 421, ms)))
+            Answered(Static.withoutBodyForHead(Static.error(site, 421, ms), request))
       | #(_, Some(challengeSite)) ->
             Answered(match Optional.andThen(Static.pathAndQuery(request), challenged) {
                 Some(target) -> challengeResponse(challengeSite, request, target, ms)
@@ -160,7 +160,7 @@ fn challengeResponse(challengeSite : Static.Site,
                      ms : Int) : #(Http.Response, Bytes) = {
     let #(response, body) = Static.serve(challengeSite, Http.Request(..request, =target), ms);
     if response.status == 301 then
-        headed(request, Static.error(challengeSite, 404, ms))
+        Static.withoutBodyForHead(Static.error(challengeSite, 404, ms), request)
     else
         #(response, body)
 }
@@ -177,17 +177,15 @@ fn redirected(config : Config.Config,
             let location =
                 Http.Header(name = "Location",
                             value = "https://" <> config.canonicalHost <> written);
-            headed(request,
-                   #(Http.Response(version = Http.http11, status = 301, headers = [location]),
-                     <<>>))
+            Static.withoutBodyForHead(#(Http.Response(version = Http.http11,
+                                                      status = 301,
+                                                      headers = [location]),
+                                        <<>>),
+                                      request)
         }
       | None ->
-            headed(request, Static.error(site, 400, ms))
+            Static.withoutBodyForHead(Static.error(site, 400, ms), request)
     }
-
-// The response, its body dropped for a HEAD.
-fn headed(request : Http.Request, response : #(Http.Response, Bytes)) : #(Http.Response, Bytes) =
-    if request.method == "HEAD" then Static.withoutBody(response) else response
 
 //
 // Tests

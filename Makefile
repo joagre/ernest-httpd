@@ -69,10 +69,11 @@ EXAMPLE_SUFFIX =
 EXAMPLES_MADE = examples/build examples/site/root/xterm
 # The configuration make run serves.
 CONFIG     ?= examples/site/config.json
-# The arguments make run gives the launcher, and the targets it builds first:
-# the configuration, the site's terminal and its access log's directory.
+# The arguments make run gives the launcher, the configuration, and the
+# targets it builds first: for the example's configuration alone, the site's
+# terminal and its access log's directory.
 RUN_ARGS    = $(CONFIG)
-RUN_NEEDS   = xterm build/examples/site
+RUN_NEEDS   = $(if $(filter examples/site/config.json,$(CONFIG)),xterm build/examples/site)
 
 # The ern on PATH, or ERN=path/to/ern, whose directory then stands first on
 # PATH for every target, so that whatever names ern by its name, a test or an

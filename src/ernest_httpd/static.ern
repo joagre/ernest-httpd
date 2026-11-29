@@ -7,7 +7,8 @@
 /// its method and target; it adds `Date` and the configuration's headers to
 /// the response before it writes it. `error` is the response of a status
 /// the connection answers itself, `methodNotAllowed` the one of a method it
-/// does not serve, and `withoutBody` makes either a `HEAD`'s.
+/// does not serve, and `withoutBody` makes either a `HEAD`'s, which
+/// `withoutBodyForHead` does where the request is a `HEAD`.
 /// `pathAndQuery` reads a target as `serve` reads it, for what a
 /// request's host decides before the site serves it (design §9).
 ///
@@ -142,6 +143,25 @@ export fn withoutBody(#(response, body) : #(Http.Response, Bytes)) : #(Http.Resp
         #(Http.Response(..response, headers = response.headers <> [size]), <<>>)
     }
 
+/// The response to the request, made a `HEAD`'s by `withoutBody` where the
+/// request is a `HEAD`, and as it is for any other method: a response the
+/// connection or a host answers itself, before the site serves.
+///
+/// ### Examples
+///
+/// ```ernest
+/// let ok = #(Http.Response(version = Http.http11, status = 200, headers = []), <<104, 105>>);
+/// let head = Http.Request(method = "HEAD", target = "/", version = Http.http11, headers = []);
+/// let #(_, headBody) = ErnestHttpd.Static.withoutBodyForHead(ok, head);
+/// let #(_, getBody) =
+///     ErnestHttpd.Static.withoutBodyForHead(ok, Http.Request(..head, method = "GET"));
+/// #(headBody, getBody)
+/// // => #(<<>>, <<104, 105>>)
+/// ```
+export fn withoutBodyForHead(response : #(Http.Response, Bytes),
+                             request : Http.Request) : #(Http.Response, Bytes) =
+    if request.method == "HEAD" then withoutBody(response) else response
+
 fn get(site : Site, request : Http.Request, ms : Int) : #(Http.Response, Bytes) =
     match asked(site, request) {
         Left(status) ->
@@ -230,7 +250,8 @@ fn escaped(text : String) : String =
 fn escapedChar(char : Char) : String =
     if isBreaking(Char.toCodePoint(char)) then
         String.join(List.map(Bytes.toList(String.toUtf8(Char.toString(char))),
-                             fn(byte) = "\\x" <> String.toAsciiUpper(Bytes.toHex(<<byte>>))),
+                             fn(byte) =
+                                 "\\x" <> String.padStart(Int.toStringBase(byte, 16), 2, "0")),
                     "")
     else
         Char.toString(char)
