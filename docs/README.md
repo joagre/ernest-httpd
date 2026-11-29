@@ -11,7 +11,6 @@ What each document of this repository is. [`README.md`](../README.md) says what 
 - **[`full_review.md`](full_review.md)**: what a review of the whole repository runs, on the user's word alone.
 - **[`agents.md`](agents.md)**: how a session works with its agents: the brief, an agent's report, what is checked before and after, and the model each job gets.
 - **[`examples/README.md`](../examples/README.md)**: the example site, what it shows and how it is run.
-- **[`deploy/README.md`](../deploy/README.md)**: the deployment, the operator's steps in their order.
 - **[`SECURITY.md`](../SECURITY.md)**: how a security hole is reported.
 - **[`assets/README.md`](../assets/README.md)**: the repository's pictures, its icon and its social preview.
 - **`language_feedback.md`**, under `docs/` from its first line and gone when it is empty: what writing Ernest felt against the principles, a queue, carried to Ernest as `CLAUDE.md`'s *The work* says.

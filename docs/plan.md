@@ -7,15 +7,20 @@ What remains to be built, in order, and the milestones done. Why anything is the
 - **Live:** release 0.2.0 serves Ernest's site at https://ernest-lang.org, with the shell, on `ern 0.12.0`, since the switch on 2026-11-29 (the log's *The switch*). `ernest-epx` releases after it (the log's *0.12.0 tagged*).
 - **Next:** milestone 3, what the switch left.
 - **Ernest:** floor 0.12, built against Ernest's release `ern 0.12.0`, installed on 2026-11-29. Lines 35, 45, 50, 62, 63, 65 and 67 of the language feedback wait on Ernest, each with its answer beneath it.
-- **A date:** the shell's cap waits on its reading around 2027-01-28.
+- **The site's deployment** is Ernest's since 2026-11-30, its `site/deploy/` (the log's *The split*).
 
 ## Milestone 3: after the switch
 
 What the switch left, each a step with its log entry when built.
 
-**The split.** `deploy/README.md`, whose step 5 copies Ernest's site from its archive since the switch, moves with the rest of `deploy/` and design §13 to Ernest's repository, its MVP 4.5's item 184, after the launch (the log's *The site's source goes to Ernest* and *Step 5 takes Ernest's site*).
+**The split**, made on 2026-11-30 by Ernest's session, its MVP 4.5's item 184 (the log's *The split*): `deploy/` and design §13's paragraphs on the site's machine are Ernest's `site/deploy/` and its `docs/design/site.md`'s *The deployment*, and the shell's cap read is its plan's item 185. The server names no machine.
 
-**The next release.** It carries the shell's image writing each `ernest.conf` whole (the log's *The shell's nodes' ernest.conf written whole*). Its first step takes the template's newest tag, `v0.12.3` since 2026-11-29, from `v0.12.1`, the tag the log last names, which answers the template's issues 14, 10 and 11: design §13's *The installation* names `VERSION` beside `package.conf` first (the log's *The template's issue 10*), and `docs/known_issues.md`'s line on how the checker reads Markdown ends at Ernest's issue 20 where it names Ernest's feedback 320, as the tag's message says (the log's *The template's v0.12.3*).
+**The next release**, the server for anyone. Its first step takes the template's newest tag, `v0.12.3` since 2026-11-29, from `v0.12.1`, the tag the log last names, which answers the template's issues 14, 10 and 11: design §13's *The installation* names `VERSION` beside `package.conf` first (the log's *The template's issue 10*), and `docs/known_issues.md`'s line on how the checker reads Markdown ends at Ernest's issue 20 where it names Ernest's feedback 320, as the tag's message says (the log's *The template's v0.12.3*).
+
+Then what the split left, each this session's own:
+- what the README tells a stranger who runs the server under a service manager, the six facts of the server the moved paragraphs held: that it ends with status 143, that a reload reads the node's peers and nothing of the configuration, what a unit's stop must wait for, that ports under 1024 need a capability, that `podman run` leaves running a container whose terminal hangs up, and that the access log is rotated by rename. Ernest's session, deploying from the archive by that README, files what it leaves unsaid on this tracker;
+- whether `src/ernest_httpd/smoke_config.json` stays a fixture of `Smoke`'s tests or becomes an example of a configuration with TLS;
+- the release.
 
 ## Outside the milestones
 
@@ -27,15 +32,13 @@ What comes when its condition does.
 
 - **Line 45**, Ernest's 285: `Smoke` matches `Io`'s error for a certificate that does not verify.
 - **Line 50**, its 308: the certificate, its key and `next`, copied between the tests' modules, and `Smoke`'s exported test helpers become declarations only tests see.
-- **Line 62**, its issue 2: design §4's row of the key and `deploy/README.md`'s step 6 say that a key that is not the certificate's is refused at the start.
-- **Line 63**, its issue 3: step 5 quotes `ern config`'s new refusal.
+- **Line 62**, its issue 2: design §4's row of the key says that a key that is not the certificate's is refused at the start.
+- **Line 63**, its issue 3: the line drops with the release, the refusal it quoted standing in Ernest's `site/deploy/README.md` since the split.
 - **Line 67**, its issue 7: `Config`'s `isAsciiLetter` gives way to `Char`'s.
 
 **Ernest's site.** Design §11's messages stay as Ernest's site speaks them, and a change to them is told to Ernest's session before it is built.
 
 **The WebSocket.** When a second program asks for one, the user decides whether `web_socket.ern` becomes a package, of its own or under `Http`'s namespace in `ernest-http` (the log's *The WebSocket stays the program's*).
-
-**The shell's cap read.** Around 2027-01-28 the journal's lines of design §12's *The line* are read: the shells turned away at 40, whether 20 would have held, by the starts made while 20 or more ran, and the most at once. `shell.most-at-once` and the slice are sized again from them (the log's *The shell's cap at 40*).
 
 ## Milestones
 

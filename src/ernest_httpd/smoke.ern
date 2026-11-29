@@ -3,8 +3,8 @@
 /// passed (design §13).
 ///
 /// `main` takes the site's canonical host and the path of its
-/// configuration, `deploy/config.json` for the deployed site, and runs the
-/// checks the configuration takes against the host:
+/// configuration, the one the operator gives, as `make smoke HOST= CONFIG=`
+/// runs it, and runs the checks the configuration takes against the host:
 ///
 /// - over TLS on the port of its first `tls` listener, the far end's
 ///   certificate verified against the host's bundle,
@@ -65,10 +65,10 @@
 /// Against the deployed site, from a checkout or an unpacked release:
 ///
 /// ```sh
-/// make smoke HOST=ernest-lang.org
+/// make smoke HOST=ernest-lang.org CONFIG=path/to/config.json
 /// ```
 ///
-/// which runs `ern run build/ernest_httpd/smoke.erc ernest-lang.org deploy/config.json`.
+/// which runs `ern run build/ernest_httpd/smoke.erc ernest-lang.org path/to/config.json`.
 
 //
 // Types
@@ -899,7 +899,7 @@ let takesThePortsOfTheConfiguration =
     Test.Case(name = "takes the ports of the configuration", run = fn() = {
         let directory = "build/scratch/smoke-ports";
         let moved = directory <> "/moved.json";
-        let deployed = text("deploy/config.json");
+        let deployed = text("src/ernest_httpd/smoke_config.json");
         let movedText =
             String.replace(String.replace(deployed, "\"port\": 443", "\"port\": 8443"),
                            "\"port\": 80",
@@ -912,7 +912,7 @@ let takesThePortsOfTheConfiguration =
         let result = {
             let _ <- Fs.makeDir(Path(directory), 5000);
             let _ <- Fs.write(Path(moved), String.toUtf8(movedText), 5000);
-            Right(#(ports("deploy/config.json"), ports(moved)))
+            Right(#(ports("src/ernest_httpd/smoke_config.json"), ports(moved)))
         };
         Test.equal(#(result, origin("ernest-lang.org", 443), origin("ernest-lang.org", 8443)),
                    #(Right(#(Right(#("www.ernest-lang.org", 443, 80)),
@@ -939,7 +939,7 @@ let refusesTheCommandLine = Test.Case(name = "refuses a command line it cannot t
     let missing = directory <> "/missing.json";
     let empty = directory <> "/empty.json";
     let unredirected = directory <> "/unredirected.json";
-    let deployed = text("deploy/config.json");
+    let deployed = text("src/ernest_httpd/smoke_config.json");
     let hosts = "[\"www.ernest-lang.org\", \"ernest-lang.se\", \"www.ernest-lang.se\"]";
     let result = {
         let _ <- Fs.makeDir(Path(directory), 5000);
@@ -951,7 +951,9 @@ let refusesTheCommandLine = Test.Case(name = "refuses a command line it cannot t
         Right(#(String.contains(deployed, hosts),
                 ranSmoke([[],
                           ["ernest-lang.org"],
-                          ["ernest-lang.org", "deploy/config.json", "www.ernest-lang.org"],
+                          ["ernest-lang.org",
+                           "src/ernest_httpd/smoke_config.json",
+                           "www.ernest-lang.org"],
                           ["ernest-lang.org", missing],
                           ["ernest-lang.org", empty],
                           ["ernest-lang.org", unredirected],
@@ -1008,286 +1010,3 @@ fn text(path : String) : String =
         Right(bytes) -> Optional.withDefault(String.fromUtf8(bytes), "")
       | Left(_) -> ""
     }
-
-// The lines of the file's text that it lacks, each with the file's path.
-fn lacked(path : String, wanted : List(String)) : List(String) = {
-    let lines = List.map(String.lines(text(path)), String.trim);
-    List.filterMap(wanted,
-                   fn(line) =
-                       if List.contains(lines, line) then None else Some(path <> " lacks " <> line))
-}
-
-// The seconds of the unit's TimeoutStopSec, where it has one.
-fn stopSeconds(unit : String) : Optional(Int) =
-    List.map(String.lines(unit), String.trim)
-        |> List.filterMap(fn(line) = String.stripPrefix(line, "TimeoutStopSec="))
-        |> List.filterMap(String.toInt)
-        |> List.get(0)
-
-// The OTP release the Containerfile's FROM names: the Erlang image's tag
-// before `-slim`, its trailing zero parts dropped as OTP's own version
-// drops them, down to its major and minor, so that the image's 29.1.2.0 is
-// OTP's 29.1.2; None where it names no such image.
-fn imageRelease(containerfile : String) : Optional(String) =
-    List.map(String.lines(containerfile), String.trim)
-        |> List.filterMap(fn(line) = String.stripPrefix(line, "FROM docker.io/library/erlang:"))
-        |> List.get(0)
-        |> Optional.andThen(fn(tag) = String.stripSuffix(tag, "-slim"))
-        |> Optional.map(fn(tag) =
-                            String.join(List.reverse(withoutZeros(List.reverse(String.split(tag,
-                                                                                            ".")))),
-                                        "."))
-
-// A version's parts, last first, without the zeros that end it, two parts
-// kept.
-fn withoutZeros(reversed : List(String)) : List(String) =
-    match reversed {
-        "0" :: rest when List.size(rest) >= 2 -> withoutZeros(rest)
-      | _ -> reversed
-    }
-
-// What the member shell that deploy/README.md's *The shell* writes holds
-// against design §13's *The shell's member*, read by Config.parse with
-// deploy/config.json, each field that differs named: the paths of the
-// WebSocket and the client, the origin of the canonical host, the shell's
-// command, the wrapper's path and podman's arguments, and the caps and the
-// deadlines.
-fn shellMember(home : String) : List(String) = {
-    let readme = "deploy/README.md";
-    let arguments =
-        "-it --rm --network none --read-only --cap-drop=ALL --security-opt=no-new-privileges "
-            <> "--userns=nomap --log-driver=none --memory 128m --memory-swap 128m "
-            <> "--pids-limit 128 --cgroup-parent=ernest-shell.slice "
-            <> "--mount type=tmpfs,destination=/home/shell,tmpfs-size=64m,U=true ernest-shell";
-    let command = (home <> "/shell.sh") :: String.split(arguments, " ");
-    match Config.parse(withShell(text("deploy/config.json"), text(readme))) {
-        Right(Config.Config(shell = Some(shell))) ->
-            List.filterMap([#("path", shell.path == "/shell/session"),
-                            #("client", shell.client == "/shell/client.js"),
-                            #("origins", shell.origins == ["https://ernest-lang.org"]),
-                            #("command", shell.command == command),
-                            #("most-at-once", shell.mostAtOnce == 40),
-                            #("per-address", shell.perAddress == 2),
-                            #("starts",
-                              shell.starts == Config.Starts(count = 10, within = 3600000)),
-                            #("lifetime", shell.lifetime == 300000),
-                            #("warning", shell.warning == 60000),
-                            #("message-limit", shell.messageLimit == 65536),
-                            #("hangup", shell.hangup == 5000)],
-                           fn(#(field, holds)) =
-                               if holds then
-                                   None
-                               else
-                                   Some(readme <> "'s shell." <> field <> " is not design §13's"))
-      | Right(_) ->
-            [readme <> " writes no member shell"]
-      | Left(error) ->
-            [readme <> "'s member shell in deploy/config.json: " <> Config.reason(error)]
-    }
-}
-
-// The configuration's text with the member that the first json block of
-// the README holds put in before the configuration's last brace, a comma
-// before it.
-fn withShell(config : String, readme : String) : String = {
-    let #(_, fenced) = List.splitWhile(String.lines(readme), fn(line) = line != "```json");
-    let #(member, _) = List.splitWhile(List.drop(fenced, 1), fn(line) = line != "```");
-    let head = Optional.withDefault(String.stripSuffix(String.trimEnd(config), "}"), config);
-    String.trimEnd(head) <> ",\n" <> String.join(member, "\n") <> "\n}\n"
-}
-
-// The lines of deploy/README.md's Erlang/OTP that fetch and build the OTP
-// release the Containerfile's image runs, each it lacks named.
-fn otpBuilt() : List(String) =
-    match imageRelease(text("deploy/Containerfile")) {
-        Some(release) ->
-            lacked("deploy/README.md",
-                   ["$ curl -fLO https://github.com/erlang/otp/releases/download/OTP-"
-                        <> release
-                        <> "/otp_src_"
-                        <> release
-                        <> ".tar.gz",
-                    "$ tar -xzf otp_src_" <> release <> ".tar.gz && cd otp_src_" <> release])
-      | None ->
-            ["deploy/Containerfile lacks a FROM of docker.io/library/erlang:VERSION-slim"]
-    }
-
-// What the deployed configuration holds against design §13, each field
-// that differs named: a tls listener on 443 and a redirect listener on 80
-// on each of 0.0.0.0 and ::, the tls ones naming node/'s certificate and
-// key and the redirect ones acme/; the root site/; the canonical host; the
-// three headers, the policy's connect-src naming wss:// and the canonical
-// host; the access log log/access.log; the caps design §13 sizes, 80
-// connections a listener and 16 an address; the idle deadline of
-// 15000 milliseconds; and no shell.
-fn differences(config : Config.Config, home : String) : List(String) = {
-    let node = home <> "/node";
-    let tls =
-        Config.Tls(certificate = Path(node <> "/fullchain.pem"),
-                   key = Path(node <> "/privkey.pem"));
-    let redirect = Config.Redirect(acmeChallenge = Path(home <> "/acme"));
-    let listeners =
-        [Config.Listener(kind = tls, address = "0.0.0.0", port = 443),
-         Config.Listener(kind = tls, address = "::", port = 443),
-         Config.Listener(kind = redirect, address = "0.0.0.0", port = 80),
-         Config.Listener(kind = redirect, address = "::", port = 80)];
-    let policy =
-        "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' wss://"
-            <> config.canonicalHost;
-    let headers =
-        [Http.Header(name = "Content-Security-Policy", value = policy),
-         Http.Header(name = "Strict-Transport-Security", value = "max-age=31536000"),
-         Http.Header(name = "X-Content-Type-Options", value = "nosniff")];
-    let limits = config.limits;
-    List.filterMap([#("listeners", config.listeners == listeners),
-                    #("root", config.root == Path(home <> "/site")),
-                    #("canonical-host", config.canonicalHost == "ernest-lang.org"),
-                    #("headers", config.headers == headers),
-                    #("access-log", config.accessLog == Path(home <> "/log/access.log")),
-                    #("limits", limits.connections == 80 && limits.connectionsPerAddress == 16),
-                    #("timeouts.idle", config.timeouts.idle == 15000),
-                    #("shell", config.shell == None)],
-                   fn(#(field, holds)) =
-                       if holds then
-                           None
-                       else
-                           Some("deploy/config.json's " <> field <> " is not design §13's"))
-}
-
-// design §13: the files of deploy/ as they are installed: config.json passes
-// Config.parse, every rule but the file system's, and holds what the design
-// says, its listeners, root, canonical host, headers, log, caps and idle
-// deadline, and no shell; with the member shell that deploy/README.md's
-// *The shell* writes put in it, it passes Config.parse too, and the member
-// holds design §13's *The shell's member*, its command the shell's command;
-// the unit holds each line the design names, Type=exec, User=httpd, the
-// working directory, the PATH with the prefix's bin first, the installed
-// launcher's ExecStart with node/ and its config.json, the migrate in
-// ExecStartPre, the removal of every container of the user's in
-// ExecStopPost, the prefix's ern in ExecReload, Restart=on-failure,
-// KillMode=mixed, AmbientCapabilities=CAP_NET_BIND_SERVICE,
-// ProtectSystem=strict, PrivateTmp=yes and the ReadWritePaths, and a
-// TimeoutStopSec above timeouts.write and timeouts.file of config.json,
-// where it has a shell, shell.hangup, and the 85 seconds for which a silent
-// peer holds the node's end together; the shell's wrapper makes its
-// directory under /run/user, names dash, whose jobs it reads, traps HUP and
-// TERM, runs podman run with --cidfile, kills podman with kill -KILL and
-// waits for it, and removes the container by its id with podman rm -f -t 0,
-// and the id's directory, in a session of its own, setsid -w, its standard
-// streams /dev/null and the terminal's copy closed; the shell's slice holds
-// CPUQuota=300%; the shell's start copies a and foo into the home, keeping
-// their modes, starts foo as a bare node and reads its lines through a fifo
-// until it listens, says `foo did not start` where it ends first, and then
-// runs ern shell on a in its place; the image makes the share directory the
-// user's, installs the start, makes the two nodes listing each other, foo on
-// 127.0.0.1:8655, writes each ernest.conf whole with the limits, and runs the
-// start as its command, from the Erlang image of the OTP release that
-// deploy/README.md's Erlang/OTP fetches and builds; the deploy hook copies
-// fullchain.pem and privkey.pem into node/, owned by httpd, the key's mode
-// 0600, and restarts the unit; and logrotate rotates log/'s access.log as
-// httpd. A line that is missing is named.
-let holdsTheDeployment = Test.Case(name = "holds the files of deploy/", run = fn() = {
-    let unit = "deploy/ernest-httpd.service";
-    let parsed = Config.parse(text("deploy/config.json"));
-    let home = "/home/httpd/ernest-httpd";
-    let stop = match #(parsed, stopSeconds(text(unit))) {
-        #(Right(config), Some(seconds)) -> {
-            // the design's deployed configuration has no shell; the rule
-            // counts shell.hangup where one has
-            let timeouts = config.timeouts;
-            let hangup =
-                Optional.withDefault(Optional.map(config.shell, fn(shell) = shell.hangup), 0);
-            // a peer that has fallen silent holds the node's end for at most
-            // 85 seconds, output waiting for it, and 75 where none does
-            // (report §8.7)
-            let needed = timeouts.write + timeouts.file + hangup + 85000;
-            let above = if seconds * 1000 > needed then
-                []
-            else
-                [unit
-                     <> "'s TimeoutStopSec is not above timeouts.write, timeouts.file, shell.hangup and a silent peer's 85 seconds together"];
-            differences(config, home) <> above
-        }
-      | #(_, None) ->
-            [unit <> " lacks TimeoutStopSec"]
-      | #(Left(error), _) ->
-            ["deploy/config.json: " <> Config.reason(error)]
-    };
-    let prefix = "/home/httpd/opt/local";
-    let node = home <> "/node";
-    let live = "/etc/letsencrypt/live/ernest-lang.org";
-    Test.equal(lacked(unit,
-                      ["Type=exec",
-                       "User=httpd",
-                       "WorkingDirectory=/home/httpd",
-                       "Environment=PATH=" <> prefix <> "/bin:/usr/local/bin:/usr/bin:/bin",
-                       "ExecStartPre=/usr/bin/podman system migrate",
-                       "ExecStart="
-                           <> prefix
-                           <> "/bin/ernest_httpd --config-dir "
-                           <> node
-                           <> " "
-                           <> node
-                           <> "/config.json",
-                       "ExecStopPost=/usr/bin/podman rm --all --force --time 0",
-                       "ExecReload=" <> prefix <> "/bin/ern reload --config-dir " <> node,
-                       "Restart=on-failure",
-                       "KillMode=mixed",
-                       "AmbientCapabilities=CAP_NET_BIND_SERVICE",
-                       "ProtectSystem=strict",
-                       "PrivateTmp=yes",
-                       "ReadWritePaths="
-                           <> home
-                           <> "/log "
-                           <> node
-                           <> " /home/httpd/.local/share/containers /run/user"])
-                   <> stop
-                   <> shellMember(home)
-                   <> lacked("deploy/certbot-deploy.sh",
-                             ["install -o httpd -g httpd -m 0644 "
-                                  <> live
-                                  <> "/fullchain.pem "
-                                  <> node
-                                  <> "/fullchain.pem",
-                              "install -o httpd -g httpd -m 0600 "
-                                  <> live
-                                  <> "/privkey.pem "
-                                  <> node
-                                  <> "/privkey.pem",
-                              "systemctl restart ernest-httpd.service"])
-                   <> lacked("deploy/shell.sh",
-                             ["#!/bin/dash",
-                              "dir=$(mktemp -d -p \"/run/user/$(id -u)\") || exit 1",
-                              "trap 'end 129' HUP",
-                              "trap 'end 143' TERM",
-                              "podman run --cidfile \"$dir/cid\" \"$@\" <&3 &",
-                              "kill -KILL \"$!\"",
-                              "wait \"$!\" 2> /dev/null",
-                              "setsid -w sh -c 'podman rm -f -t 0 --cidfile \"$1/cid\"; rm -rf \"$1\"' sh \"$dir\" \\",
-                              "< /dev/null > /dev/null 2>&1 3<&-"])
-                   <> lacked("deploy/ernest-shell.slice", ["[Slice]", "CPUQuota=300%"])
-                   <> lacked("deploy/shell-start.sh",
-                             ["share=/usr/local/share/ernest-shell",
-                              "cp -Rp \"$share/a\" \"$share/foo\" \"$HOME/\" || exit 1",
-                              "mkfifo -m 0600 \"$fifo\" || exit 1",
-                              "ern run --config-dir \"$HOME/foo\" 2>&1 | {",
-                              "no*\"listening on\"*)",
-                              "[ \"$told\" = yes ] || echo ended > \"$fifo\"",
-                              "read -r said < \"$fifo\"",
-                              "echo \"foo did not start\" >&2",
-                              "exec ern shell --config-dir \"$HOME/a\""])
-                   <> lacked("deploy/Containerfile",
-                             ["&& install -d -o shell -g shell -m 0755 /usr/local/share/ernest-shell",
-                              "COPY --chmod=0755 shell-start.sh /usr/local/bin/shell-start",
-                              "USER shell",
-                              "&& ern config --config-dir a > /dev/null \\",
-                              "&& ern config --config-dir foo --listen 127.0.0.1:8655 > /dev/null \\",
-                              "&& echo '{\"limits\": {\"processes\": 65536, \"ports\": 4096}, \"peers\": [], \"services\": {}}' > a/ernest.conf \\",
-                              "&& echo '{\"limits\": {\"processes\": 65536, \"ports\": 4096}, \"listen\": \"127.0.0.1:8655\", \"peers\": [], \"services\": {}}' > foo/ernest.conf \\",
-                              "&& ern config --config-dir a --peer-dir foo \\",
-                              "&& ern config --config-dir foo --peer-dir a",
-                              "CMD [\"shell-start\"]"])
-                   <> otpBuilt()
-                   <> lacked("deploy/logrotate", [home <> "/log/access.log {", "su httpd httpd"]),
-               [])
-})

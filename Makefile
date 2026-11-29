@@ -16,8 +16,9 @@
 #                 RUN_ARGS names, after the targets RUN_NEEDS names, none by
 #                 default
 #   make smoke    the smoke test against the deployed site whose canonical
-#                 host HOST names, make smoke HOST=ernest-lang.org, the
-#                 checks deploy/config.json takes
+#                 host HOST names, the checks its configuration, which
+#                 CONFIG names, takes: make smoke HOST=ernest-lang.org
+#                 CONFIG=path/to/config.json
 #   make lib      fills lib/: each package package.conf names unpacked there
 #                 from its archive by ern unpack, and then, in a checkout and
 #                 wherever erl/ stands, each Erlang application under erl/
@@ -245,11 +246,13 @@ build/examples/site:
 
 # The smoke test, design §13: Smoke's own compiled form run with the host
 # and the deployed configuration as its arguments, since ern run's --main
-# names a function of the file's own module alone. A missing HOST is
-# refused before the build.
-smoke: $(if $(HOST),all)
-	@test -n "$(HOST)" || { echo "HOST is required: make smoke HOST=ernest-lang.org"; exit 1; }
-	$(ERN) run $(RUN_LIBS) build/ernest_httpd/smoke.erc $(HOST) deploy/config.json
+# names a function of the file's own module alone. A missing HOST, or a
+# CONFIG not given, empty or make run's default, is refused before the
+# build.
+smoke: $(if $(and $(HOST),$(CONFIG),$(filter-out file,$(origin CONFIG))),all)
+	@test -n "$(HOST)" || { echo "HOST is required: make smoke HOST=ernest-lang.org CONFIG=path/to/config.json"; exit 1; }
+	@test -n "$(CONFIG)" && test "$(origin CONFIG)" != file || { echo "CONFIG is required: make smoke HOST=ernest-lang.org CONFIG=path/to/config.json"; exit 1; }
+	$(ERN) run $(RUN_LIBS) build/ernest_httpd/smoke.erc $(HOST) $(CONFIG)
 
 # The module pages, a CommonMark document for each module under build/doc/
 # at its module's path and their index, build/doc/index.md, and then the

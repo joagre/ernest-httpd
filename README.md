@@ -69,8 +69,8 @@ make run        # runs the example site through the launcher, bin/ernest_httpd, 
                 # examples/site/config.json; CONFIG=path make run serves another configuration,
                 # fetching no xterm.js and making no log directory
 make smoke      # the smoke test against the deployed site whose canonical host HOST
-                # names, make smoke HOST=ernest-lang.org, the checks its configuration,
-                # deploy/config.json, takes
+                # names, the checks its configuration, which CONFIG names, takes:
+                # make smoke HOST=ernest-lang.org CONFIG=...
 make release    # the archive, build/ernest_httpd-VERSION.tar.gz, and its checksum beside it,
                 # built with a release's ern, whose version text has no + and no -dev,
                 # from committed files alone
@@ -95,7 +95,7 @@ The configuration is one JSON file, whose relative paths name files under the wo
 
 `make run` serves the example site under `examples/site/`, its pages and its shell, on localhost; [`examples/README.md`](examples/README.md) says what it shows and how to try it.
 
-The server runs on its machine as [`deploy/README.md`](deploy/README.md) says, step by step, from the machine to `make smoke HOST=ernest-lang.org` passing, with the files of `deploy/` it installs; the smoke test reads `deploy/config.json` and checks the shell where it has one.
+ernest-lang.org's deployment, in Ernest's repository, is one worked deployment of the server: its steps and files at https://github.com/joagre/ernest/tree/main/site/deploy, and its design in https://github.com/joagre/ernest/blob/main/docs/design/site.md, *The deployment*.
 
 ## The documents
 

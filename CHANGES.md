@@ -8,15 +8,15 @@ The second release, built and installed with `ern 0.12.0`, from Ernest's archive
 
 **Moving from 0.1.0.** What an operator or a program of 0.1.0 changes:
 
-- Ernest is installed anew, `ern 0.12.0`, the release `package.conf` names, from its archive under the server's prefix and the operator's own, since a node runs only what its own `ern` compiled: `deploy/README.md`, *Ernest and the server* and *Looking in*.
+- Ernest is installed anew, `ern 0.12.0`, the release `package.conf` names, from its archive under the server's prefix and the operator's own, since a node runs only what its own `ern` compiled: https://github.com/joagre/ernest-httpd/blob/v0.2.0/deploy/README.md, *Ernest and the server* and *Looking in*.
 - `make install PREFIX=` from this release's unpacked archive replaces an installation of 0.1.0 directly, whole, with no `make uninstall` before it: design §13.
-- A configuration directory made before Ernest 0.11, the server's `node/` and the operator's own among them, loses the node's own `public-key` from its `ernest.conf`, which `ern 0.12.0` refuses as an unknown field, a peer's staying: `deploy/README.md`, *The directories*.
+- A configuration directory made before Ernest 0.11, the server's `node/` and the operator's own among them, loses the node's own `public-key` from its `ernest.conf`, which `ern 0.12.0` refuses as an unknown field, a peer's staying: https://github.com/joagre/ernest-httpd/blob/v0.2.0/deploy/README.md, *The directories*.
 - A `shell` member gains two required fields, `client` and `per-address`, and its `warning` must be a multiple of 1000 and at most half the `lifetime`, where it was only below it: §4.
 - `shell.path` holds only a path's ASCII characters, and `shell.origins` is not empty, each an origin as a browser writes it: `http://` or `https://`, a host in lower case, no port that is its scheme's own, and nothing after: §4.
 - `canonical-host` and each of `redirect-hosts` must be a host, with or without a port, and `headers` refuses nine more names the server writes itself, `Cache-Control`, `Content-Type` and `Set-Cookie` among them: §4.
 - A member named twice in one object, an `access-log` that names a directory, a certificate the server cannot read and a key its own user cannot read are each refused: §4.
-- An operator whose configuration has a `shell` builds the image again with `deploy/shell-start.sh` beside the `Containerfile`, installs `deploy/shell.sh` again and `deploy/ernest-shell.slice`, and writes the command's new arguments: `deploy/README.md`, *The shell*, and §13.
-- The unit, `deploy/ernest-httpd.service`, is installed again: its `ExecStopPost` removes every container of the user's once the server has stopped, and its `TimeoutStopSec` also covers `timeouts.file` and the 85 seconds a silent peer holds the node's end: §13.
+- An operator whose configuration has a `shell` builds the image again with https://github.com/joagre/ernest-httpd/blob/v0.2.0/deploy/shell-start.sh beside the `Containerfile`, installs https://github.com/joagre/ernest-httpd/blob/v0.2.0/deploy/shell.sh again and https://github.com/joagre/ernest-httpd/blob/v0.2.0/deploy/ernest-shell.slice, and writes the command's new arguments: https://github.com/joagre/ernest-httpd/blob/v0.2.0/deploy/README.md, *The shell*, and §13.
+- The unit, https://github.com/joagre/ernest-httpd/blob/v0.2.0/deploy/ernest-httpd.service, is installed again: its `ExecStopPost` removes every container of the user's once the server has stopped, and its `TimeoutStopSec` also covers `timeouts.file` and the 85 seconds a silent peer holds the node's end: §13.
 - A program that calls the modules names each under `ErnestHttpd`, `ErnestHttpd.Config`, their files now under `src/ernest_httpd/`: §3.
 - A page that speaks the shell's protocol itself is sent a text message it did not have, `{"attached": "new"}` or `{"attached": "joined"}`, before any output, and takes it, drops it, or imports the client in its place: §11, §14.
 
@@ -69,7 +69,7 @@ The first release: the HTTP/1.1 server of ernest-lang.org, an Ernest program bui
 - The hosts, the canonical host's 301 and 421, and the redirect listener on 80 with the challenge directory: §9.
 - The WebSocket's frames, client and server side: §10.
 - The shell page's protocol over the WebSocket, and the sessions behind it with their program, lifetime and caps: §11, §12.
-- The deployment, `deploy/` as installed, `make install`, `make uninstall`, `make smoke` and the operator's steps: §13 and `deploy/README.md`.
+- The deployment, `deploy/` as installed, `make install`, `make uninstall`, `make smoke` and the operator's steps: §13 and https://github.com/joagre/ernest-httpd/blob/v0.1.0/deploy/README.md.
 - The example site `make run` serves, with its shell page: `examples/README.md`.
 
 The design is `docs/design.md` whole, there being no earlier tag to diff against.
