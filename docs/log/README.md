@@ -4,7 +4,7 @@ The dated rationale for the design and the plan, newest last, and what was rejec
 
 ## Index
 
-**2026-11-29.** [0.12.0 tagged](2026-11-29.md#0120-tagged)
+**2026-11-29.** [0.12.0 tagged](2026-11-29.md#0120-tagged); [The template's v0.12.1](2026-11-29.md#the-templates-v0121)
 
 **2026-11-28.** [The launch on 0.12.0](2026-11-28.md#the-launch-on-0120); [The sweep on 0.11.0](2026-11-28.md#the-sweep-on-0110); [Milestone 2, item 18: the path](2026-11-28.md#milestone-2-item-18-the-path); [The lines and the known issues read](2026-11-28.md#the-lines-and-the-known-issues-read); [The candidate after item 6](2026-11-28.md#the-candidate-after-item-6); [The rehearsal on 0.11.0](2026-11-28.md#the-rehearsal-on-0110); [A node directory from before 0.11](2026-11-28.md#a-node-directory-from-before-011); [The operator's attach on 0.11.0](2026-11-28.md#the-operators-attach-on-0110); [Ernest's verdicts on c4553aa8](2026-11-28.md#ernests-verdicts-on-c4553aa8); [All three on 0.12.0](2026-11-28.md#all-three-on-0120); [The floor at 0.12](2026-11-28.md#the-floor-at-012); [The WebSocket stays the program's](2026-11-28.md#the-websocket-stays-the-programs); [The rehearsal on 0.12.0+99ee3c62](2026-11-28.md#the-rehearsal-on-012099ee3c62); [The shell's line](2026-11-28.md#the-shells-line); [Milestone 2, item 20: the shell's line](2026-11-28.md#milestone-2-item-20-the-shells-line); [The shell's cap at 40](2026-11-28.md#the-shells-cap-at-40)
 
