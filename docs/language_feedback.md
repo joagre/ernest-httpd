@@ -6,7 +6,7 @@ The lines are numbered on from the thirty-four of the rounds before, all answere
 
 Line 35 was found on 2026-11-21 against `ern 0.10.0`, while Ernest's close that waits for its bytes was read against the program's closes. Lines 45 and 50 were found on 2026-11-23 against `ern 0.11.0+93a13b13`, by the full review's readers at `f6bf173`, each naming the review's finding it comes from. Lines 62 to 72 were found on 2026-11-29 against `ern 0.12.0`, by the release review's readers at `7dab288` and its round at `2090d39`, and filed the same day on Ernest's tracker by its Feedback form, issues 2 to 12, each holding its line whole with its program.
 
-Ernest answered lines 35 to 60 on 2026-11-26 with `ern 0.11.0+ab68ef61`; the lines it built, and those it declined for reasons agreed with, are gone (the log's *Ernest's answers to lines 35 to 60*), and each that stays has its answer beneath it. Lines 36, 37 and 61, built for 0.12.0, went at the floor's rise to `ern 0.12.0+99ee3c62`, and line 57, declined for a reason agreed with, the same day (the log's *Ernest's verdicts on c4553aa8*, *The floor at 0.12* and *The WebSocket stays the program's*).
+Ernest answered lines 35 to 60 on 2026-11-26 with `ern 0.11.0+ab68ef61`; the lines it built, and those it declined for reasons agreed with, are gone (the log's *Ernest's answers to lines 35 to 60*), and each that stays has its answer beneath it. Lines 36, 37 and 61, built for 0.12.0, went at the floor's rise to `ern 0.12.0+99ee3c62`, and line 57, declined for a reason agreed with, the same day (the log's *Ernest's verdicts on c4553aa8*, *The floor at 0.12* and *The WebSocket stays the program's*). Ernest answered issues 2 to 12 on 2026-11-29: lines 64, 66 and 68 to 72, declined for reasons agreed with, are gone, lines 63 and 65 keep the half it took, and each line that stays has its answer beneath it (the log's *Ernest's verdicts on issues 2 to 12*).
 
 35. **Nothing ends a socket and drops what its host holds: after a close or a kill the bytes go on to a far end the program has given up.** E.18 has the bytes a socket has taken sent "while the far end takes them", however the socket ends, and dropped 5 seconds after the far end's last take or 3 minutes after the end. `Tcp` has no function that ends a socket without them.
 
@@ -30,22 +30,16 @@ Ernest answered lines 35 to 60 on 2026-11-26 with `ern 0.11.0+ab68ef61`; the lin
 
 62. **`Tcp.listenTls` takes a key that is not the certificate's, and every handshake then fails.** Filed as Ernest's issue 2.
 
-63. **`ern config` names a directory from the working directory, and refuses `--listen` as "not given".** Filed as Ernest's issue 3.
+    Taken, for after the launch: `listenTls` will refuse the key, Ernest's MVP 4.5's item 180.
 
-64. **Through a program's launcher, `ern run`'s refusals name `ern run`.** Filed as Ernest's issue 4.
+63. **`ern config` refuses `--listen` as "not given".** Filed as Ernest's issue 3.
 
-65. **A string holding `#{...}` compiles and prints as written, and the guide's passage on strings names `toString` alone.** Filed as Ernest's issue 5.
+    Taken: the refusal reads `--listen is not taken for a directory that exists`, in Ernest's next release.
 
-66. **`Bytes.toHex` writes lower case and `Int.toStringBase` upper.** Filed as Ernest's issue 6.
+65. **The guide's passage on strings names `toString` alone.** Filed as Ernest's issue 5.
+
+    Taken: the passage names `Io.show`, in Ernest's next release.
 
 67. **`Char` has no test of an ASCII letter.** Filed as Ernest's issue 7.
 
-68. **`ern config` cannot write a node's `limits`.** Filed as Ernest's issue 8.
-
-69. **`Os.Command` sets no limit of open files.** Filed as Ernest's issue 9.
-
-70. **An `Address` has no `==`.** Filed as Ernest's issue 10.
-
-71. **`Os.Output` admits `Stderr` where a terminal never gives it.** Filed as Ernest's issue 11.
-
-72. **`Http.Header` has its named form alone.** Filed as Ernest's issue 12.
+    Planned, for after the launch, with Ernest's feedback 288, its MVP 4.5's item 176.
