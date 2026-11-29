@@ -64,7 +64,7 @@ It needs [Ernest](https://ernest-lang.org) on your `PATH`, the release `package.
 make            # builds the program
 make test       # in a checkout: every module's tests, the client's in Chromium, a dependent's
                 # build of the program, then the documents' check;
-                # its tests serve the shell of the example for seconds at a time, as you
+                # its tests serve the example's shell, which runs as you, for seconds at a time
 make run        # runs the example site through the launcher, bin/ernest_httpd, on
                 # examples/site/config.json; CONFIG=path make run serves another configuration
 make smoke      # the smoke test against the deployed site whose canonical host HOST
@@ -82,7 +82,7 @@ The program loads nothing beyond Ernest's standard library: `package.conf` names
 
 ## Running
 
-The launcher runs the server on a configuration, from the checkout and from an unpacked release alike:
+The launcher runs the server on a configuration, from the checkout once `make` has built it and from an unpacked release alike:
 
 ```
 bin/ernest_httpd [--config-dir dir] config.json
@@ -90,7 +90,7 @@ bin/ernest_httpd [--config-dir dir] config.json
 
 Once `make install` has put it under a prefix, the installed `ernest_httpd` runs the same way, by its path or by a link to it. An installed program runs under the `ern` that built it, and once that `ern` changes, `make install` from the program's archive builds it again. `--config-dir dir` makes the run a node, as *Running Ernest*, the deployment guide of the installation, says.
 
-The configuration is one JSON file, whose relative paths name files under the working directory. Every field of it but `shell` is required, an empty one written empty, `"content-types": {}`; the design's §4, [`docs/design.md`](docs/design.md), installed with this README under the prefix's share/doc, is its reference, each member as the file spells it with its rule, and `examples/site/config.json` is one that `make run` serves, its access log's directory made first.
+The configuration is one JSON file, whose relative paths name files under the working directory. Every field of it but `shell` is required, an empty one written empty, `"content-types": {}`; the design's §4, [`docs/design.md`](docs/design.md), installed with this README under the prefix's share/doc, is its reference, each member as the file spells it with its rule, and `examples/site/config.json` is one that `make run` serves, its access log's directory, `build/examples/site/`, made first, as `make run` makes it.
 
 `make run` serves the example site under `examples/site/`, its pages and its shell, on localhost; [`examples/README.md`](examples/README.md) says what it shows and how to try it.
 

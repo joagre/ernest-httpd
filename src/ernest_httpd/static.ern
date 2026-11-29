@@ -79,7 +79,9 @@ export fn site(root : Path, contentTypes : Map(String, String)) : Site =
 
 /// The response to the request and its body: the file the target names
 /// under the root, a redirect to a directory's path, or an error, each
-/// read of the file system bounded by `ms` milliseconds.
+/// read of the file system bounded by `ms` milliseconds. Links are
+/// followed, one that leads out of the root among them, and a segment that
+/// begins with `.` answers 404.
 ///
 /// `GET` and `HEAD` are served, and a `HEAD` answers the `GET`'s response
 /// with no body and, but for a 304, its body's size as `Content-Length`;
@@ -339,8 +341,9 @@ fn form(request : Http.Request) : Optional(Uri.Reference) =
 //
 
 /// The response of the status and its body, plain text naming the status
-/// and its phrase, `404 Not Found` and a line feed, `Http.reason`'s and
-/// 431's, `Request Header Fields Too Large`, which it names none.
+/// and its phrase, `404 Not Found` and a line feed: the phrase is
+/// `Http.reason`'s, and 431's, for which that names none, is
+/// `Request Header Fields Too Large`.
 ///
 /// A 404 answers the root's `404.html` instead, as HTML, where that is a
 /// regular file, and 500 where the file system refuses to read it, the path

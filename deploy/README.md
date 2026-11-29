@@ -86,7 +86,7 @@ $ sudo chown -R httpd:httpd /home/httpd/ernest-httpd/node
 $ sudo chown -R "$USER": ~/ops
 ```
 
-Each directory lists the other by its name, the server the peer `ops` and the operator `node`. A directory made before is refused, `ern config: /home/httpd/ernest-httpd/node exists`, and a peer listed before with the file's path and `a peer is named "node" already`; neither changes anything. A parent that is not there is refused, `no such directory`: the server's directory of the step's first command is made first.
+Each directory lists the other by its name, the server the peer `ops` and the operator `node`. A directory made before is refused where `--listen` is given, `ern config: --listen is not given for a directory that exists: ern config changes nothing in node`, and is left as it is where it is not, `~/ops`'s, its public key printed again; a peer listed before is refused with the file's path, `ern config: /home/httpd/ernest-httpd/node/ernest.conf: a peer is named "ops" already`. Neither refusal changes anything. A parent that is not there is refused, `ern config: /home/httpd/ernest-httpd: no such file or directory`: the server's directory of the step's first command is made first.
 
 A directory made by an `ern` before 0.11, the server's and the operator's of 0.1.0 among them, holds the node's own `public-key` in its `ernest.conf`, which an `ern` of 0.11 or later refuses, naming the file from the working directory: the server at step 8 says `ern run: ernest-httpd/node/ernest.conf: the file has the unknown field public-key`, and the operator's shell at step 12 says `ern shell: ops/ernest.conf: the file has the unknown field public-key`. The line of `"public-key"` is removed from each of the two files, the server's as `httpd` and the operator's as the operator, and a peer's `public-key` under `peers` stays.
 
@@ -99,7 +99,7 @@ httpd$ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes
 httpd$ chmod 0600 ernest-httpd/node/privkey.pem
 ```
 
-The certificate is the server's own until certbot's first replaces it, in step 9: the server listens on 443 only with a certificate, and certbot's webroot asks the server, on 80, for the challenge. A key that others may read, or that its user may not, is refused at the server's start, in step 8, and so is a certificate the server's user cannot read.
+The certificate is the server's own until certbot's first replaces it, in step 9: the server listens on 443 only with a certificate, and certbot's webroot asks the server, on 80, for the challenge. A key that others may read, or that its user may not, is refused at the server's start, in step 8, and so is a certificate the server's user cannot read. A key that is not the certificate's is not refused: the server listens and every TLS handshake fails, saying nothing, so the key is the one made with the certificate.
 
 `limits.connections` is 80, counted by listener, and `limits.connections-per-address` 16, so that the two `tls` listeners' 160 connections whose clients read nothing, each holding five times the site's largest file over TLS, stay within 256 MiB while that file is at most 0.32 MiB; a site that gains a larger file sizes the two again by that rule. `timeouts.idle` is 15000, so that an idle connection gives back what it holds soon.
 
@@ -244,7 +244,7 @@ https://ernest-lang.org:443/shell/client.js answers 200 as text/javascript; char
 https://ernest-lang.org:443/shell/session runs 1 + 2 and closes with 4004 at a stop: ok
 ```
 
-A check that fails says what came, and `make smoke` then exits with an error: `failed: Io.Refused` where nothing listens; `failed: Io.Other("TLS client: ... Bad Certificate ...")` where the certificate is still step 6's or names another host; and for the shell, `failed: output "..." then WebSocket.Close(code = Some(4003), reason = "")` where no session is free, or the output podman wrote before the session closed where the container did not start.
+A check that fails says what came, and `make smoke` then exits with an error: `failed: Io.Refused` where nothing listens; `failed: Io.Other("TLS client: ... Bad Certificate ...")` where the certificate is still step 6's or names another host; and for the shell, `failed: output "..." then ErnestHttpd.WebSocket.Close(code = Some(4003), reason = "")` where no session is free, or the output podman wrote before the session closed where the container did not start.
 
 A visitor's session the server started, the shell of the site's page, holds the container's caps, which step 7's terminal does not show, since the server's unit starts that container. A line typed there reads its memory, its swap, its processes and the map of its users:
 

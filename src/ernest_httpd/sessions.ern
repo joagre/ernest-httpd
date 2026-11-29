@@ -27,7 +27,8 @@
 /// and an attach under its cookie meanwhile waits, held in order with any
 /// other under that cookie, until it has ended, and is then taken as any
 /// attach is, so that a visitor's restart starts its session in the place
-/// of the one ending and never meets the cap, nor runs two programs at once.
+/// of the one ending and never meets `most-at-once` or `per-address`, nor
+/// runs two programs at once; it counts a start, as any start does.
 ///
 /// `Stop` tells each attach waiting `Unavailable` and ends every session
 /// with 1001, which closes every shell attached, and answers once each has

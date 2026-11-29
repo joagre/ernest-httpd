@@ -4,43 +4,54 @@
 ///
 /// `main` takes the site's canonical host and the path of its
 /// configuration, `deploy/config.json` for the deployed site, and runs the
-/// checks the configuration takes against the host over TLS on the port of
-/// its first `tls` listener, the far end's certificate verified against the
-/// host's bundle, `/etc/ssl/certs/ca-certificates.crt`, and over plain HTTP
-/// on the port of its first `redirect` listener, the host dialed without a
-/// port it names, and the shell's where the configuration has a `shell`,
-/// at its path, from the origin a page of the site sends, `https://` and
-/// the canonical host's host, as `Config.host` reads it, in ASCII lower
-/// case and an IPv6 address in its brackets, with `:` and the port where
-/// it is not 443. It prints each check's line, the check's name and
-/// `: ok`, or `: failed: ` and what came, and exits with the status 0
-/// where every check passed and 1 otherwise. It refuses
-/// another count of arguments with `usage: smoke host config.json` on
-/// standard error and the status 2, and a configuration it cannot read,
-/// whose text `Config.parse` refuses, that has no redirect host, or that
-/// lacks a `tls` or a `redirect` listener, with `smoke: `, the path, `: `
-/// and `Config.reason` on standard error and the status 2, the last two as
-/// `redirect-hosts must not be empty: []` and
-/// `listeners must hold a tls listener and a redirect listener`; the rules
-/// of the file system's are not checked, since the files they name are the
-/// machine's.
+/// checks the configuration takes against the host:
+///
+/// - over TLS on the port of its first `tls` listener, the far end's
+///   certificate verified against the host's bundle,
+///   `/etc/ssl/certs/ca-certificates.crt`;
+/// - over plain HTTP on the port of its first `redirect` listener, the host
+///   dialed without a port it names;
+/// - and the shell's, where the configuration has a `shell`, at its path,
+///   from the origin a page of the site sends: `https://` and the canonical
+///   host's host, as `Config.host` reads it, in ASCII lower case and an IPv6
+///   address in its brackets, with `:` and the port where it is not 443.
+///
+/// It prints each check's line, the check's name and `: ok`, or
+/// `: failed: ` and what came, and exits with the status 0 where every
+/// check passed and 1 otherwise. It refuses, on standard error with the
+/// status 2:
+///
+/// - another count of arguments, with `usage: smoke host config.json`;
+/// - a configuration it cannot read, whose text `Config.parse` refuses, that
+///   has no redirect host, or that lacks a `tls` or a `redirect` listener,
+///   with `smoke: `, the path, `: ` and the reason, the last two as
+///   `redirect-hosts must not be empty: []` and
+///   `listeners must hold a tls listener and a redirect listener`.
+///
+/// The rules of the file system's are not checked, since the files they
+/// name are the machine's.
 ///
 /// `checks` runs the same checks against any site, over the scheme its port
 /// takes, `https` or `http`, dialing the host without a port it names and
-/// asking for it as it is given: `/` answered 200; `/` on the redirect port,
-/// and `/` for the redirect host it is given, the configuration's first,
-/// each answered 301 to `https://`, the canonical host it is given, the
-/// configuration's as it writes it, and `/`; `/` for a host that
-/// is neither, `elsewhere`, answered 421; and where it is given the shell's
-/// path and its client's, the client answered 200 as
-/// `text/javascript; charset=utf-8` (design §14), and the shell's path
-/// upgraded from the origin, a resize of 24 rows by 80
-/// columns attaching a new session, `{"attached": "new"}`, `1 + 2` and a
-/// line feed typed as keys answering output that holds `3 : Int` within
-/// 5000 milliseconds, its type dimmed as the shell writes it at a terminal
-/// or plain where `NO_COLOR` is set, and a stop closing with 4004. Each
-/// check opens a connection of its own, so that one that fails says what
-/// came and the next runs as any.
+/// asking for it as it is given:
+///
+/// - `/` answered 200;
+/// - `/` on the redirect port, and `/` for the redirect host it is given,
+///   the configuration's first, each answered 301 to `https://`, the
+///   canonical host it is given, the configuration's as it writes it, and
+///   `/`;
+/// - `/` for a host that is neither, `elsewhere`, answered 421;
+/// - and where it is given the shell's path and its client's, the client
+///   answered 200 as `text/javascript; charset=utf-8` (design §14), and the
+///   shell's path upgraded from the origin, a resize of 24 rows by 80
+///   columns attaching a new session, `{"attached": "new"}`, `1 + 2` and a
+///   line feed typed as keys answering output that holds `3 : Int` within
+///   5000 milliseconds, its type dimmed as the shell writes it at a
+///   terminal or plain where `NO_COLOR` is set, and a stop closing with
+///   4004.
+///
+/// Each check opens a connection of its own, so that one that fails says
+/// what came and the next runs as any.
 ///
 /// The checks' requests are the end-to-end tests' too: a GET's response,
 /// `get`; an upgrade's, `upgrade`; a message framed as a client frames it,
@@ -1051,8 +1062,8 @@ fn otpBuilt() : List(String) =
 // on each of 0.0.0.0 and ::, the tls ones naming node/'s certificate and
 // key and the redirect ones acme/; the root site/; the canonical host; the
 // three headers, the policy's connect-src naming wss:// and the canonical
-// host; the access log log/access.log; the caps the log's measurement
-// sized, 80 connections a listener and 16 an address; the idle deadline of
+// host; the access log log/access.log; the caps design §13 sizes, 80
+// connections a listener and 16 an address; the idle deadline of
 // 15000 milliseconds; and no shell.
 fn differences(config : Config.Config, home : String) : List(String) = {
     let node = home <> "/node";

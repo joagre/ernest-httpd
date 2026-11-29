@@ -9,7 +9,7 @@
 /// An error is a value: what kept the file from being read, a text that is
 /// not JSON, or the first field that breaks a rule, named from the file's
 /// top, `listeners[0].port`, with the value it refused. `reason` writes it
-/// for the operator, to stand after the file's path.
+/// for the operator, who reads it after the file's path.
 ///
 /// A host is read from an authority, `host`, and compared in ASCII case: a
 /// redirect host so compared with the canonical host is refused, and a
@@ -54,7 +54,8 @@ export type Config =
            accessLog : Path,
            shell : Optional(Shell))
 
-/// A listener: its kind, the address it binds and its port.
+/// A listener: its kind, the address it binds, or a name looked up as
+/// `Tcp.listen` looks one up, and its port.
 export type Listener = Listener(kind : Kind, address : String, port : Int)
 
 /// A listener's kind: plain HTTP, TLS with the certificate's and the key's
@@ -151,7 +152,7 @@ export fn parse(text : String) : Either(Error, Config) = {
                  =shell))
 }
 
-/// The error in prose, after which the operator reads the file's path:
+/// The error in prose, which the operator reads after the file's path:
 /// `cannot read the file: ` and the error, `is not JSON: ` and the error in
 /// words, where it stands and what was not expected or cannot be read,
 /// `names the member `, the name and ` twice`, the field, ` must `, the
