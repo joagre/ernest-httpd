@@ -36,9 +36,10 @@
 /// names it no more, and tells the attached shell the end's code; then it
 /// ends its writer, hangs its terminal up, reads on until its program exits
 /// or `hangup` milliseconds pass, kills the program where it has not
-/// exited, and tells every shell whose attach has reached it since the
-/// end's code. What the program started that outlives the hangup, in a
-/// process group of its own or ignoring `HUP`, it does not end.
+/// exited, with its process group, and tells the end's code to every shell
+/// whose attach has reached it since. What the program started outside
+/// that group, an interactive shell's jobs and what `setsid` starts among
+/// it, may outlive the session.
 ///
 /// A session that ends otherwise, by a fault or a kill, ends its program
 /// with it. Its reader and its writer each monitor it, and return at its

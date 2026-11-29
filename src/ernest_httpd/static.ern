@@ -82,7 +82,7 @@ export fn site(root : Path, contentTypes : Map(String, String)) : Site =
 /// under the root, a redirect to a directory's path, or an error, each
 /// read of the file system bounded by `ms` milliseconds. Links are
 /// followed, one that leads out of the root among them, and a segment that
-/// begins with `.` answers 404.
+/// begins with `.` answers 404, but for `.` and `..`, which answer 400.
 ///
 /// `GET` and `HEAD` are served, and a `HEAD` answers the `GET`'s response
 /// with no body and, but for a 304, its body's size as `Content-Length`;
@@ -144,8 +144,9 @@ export fn withoutBody(#(response, body) : #(Http.Response, Bytes)) : #(Http.Resp
     }
 
 /// The response to the request, made a `HEAD`'s by `withoutBody` where the
-/// request is a `HEAD`, and as it is for any other method: a response the
-/// connection or a host answers itself, before the site serves.
+/// request is a `HEAD`, and as it is for any other method. It is for a
+/// response the connection or a host answers itself, before the site
+/// serves.
 ///
 /// ### Examples
 ///
@@ -363,8 +364,7 @@ fn form(request : Http.Request) : Optional(Uri.Reference) =
 
 /// The response of the status and its body, plain text naming the status
 /// and its phrase, `404 Not Found` and a line feed: the phrase is
-/// `Http.reason`'s, and 431's, for which that names none, is
-/// `Request Header Fields Too Large`.
+/// `Http.reason`'s.
 ///
 /// A 404 answers the root's `404.html` instead, as HTML, where that is a
 /// regular file, and 500 where the file system refuses to read it, the path
@@ -395,12 +395,7 @@ export fn error(site : Site, status : Int, ms : Int) : #(Http.Response, Bytes) =
 // The status's response with its body plain text.
 fn plain(status : Int) : #(Http.Response, Bytes) =
     #(response(status, [header("Content-Type", "text/plain; charset=utf-8")]),
-      String.toUtf8(Int.toString(status) <> " " <> phrase(status) <> "\n"))
-
-// The status's phrase in an error's body: Http.reason's, RFC 9110's, and
-// 431's, RFC 6585's, which Http.reason names none.
-fn phrase(status : Int) : String =
-    if status == 431 then "Request Header Fields Too Large" else Http.reason(status)
+      String.toUtf8(Int.toString(status) <> " " <> Http.reason(status) <> "\n"))
 
 // A response of HTTP/1.1.
 fn response(status : Int, headers : List(Http.Header)) : Http.Response =
@@ -854,9 +849,8 @@ let answersRefused = Test.Case(name = "answers a file it cannot read with 500", 
                           <> ": Io.Denied\n")))
 })
 
-// design §5: error answers a status's plain text, its phrase Http.reason's
-// and 431's, which Http.reason names none, and the root's 404.html for a
-// 404.
+// design §5: error answers a status's plain text, its phrase Http.reason's,
+// 431's among them, and the root's 404.html for a 404.
 let writesErrors = Test.Case(name = "writes an error's response", run = fn() = match prepared() {
     Right(Unit) ->
         Test.equal([compared(error(bare, 400, 5000)),

@@ -623,11 +623,9 @@ fn plain(status : Int, last : List(Http.Header)) : Answer =
     Answer(=status, headers = first <> [textType] <> last, body = Some(errorText(status)))
 
 // An error's plain text, as Static.error writes it: the status, its phrase,
-// Http.reason's or 431's, which it names none, and a line feed.
-fn errorText(status : Int) : String = {
-    let phrase = if status == 431 then "Request Header Fields Too Large" else Http.reason(status);
-    Int.toString(status) <> " " <> phrase <> "\n"
-}
+// Http.reason's, and a line feed.
+fn errorText(status : Int) : String =
+    Int.toString(status) <> " " <> Http.reason(status) <> "\n"
 
 fn length(text : String) : Http.Header =
     header("Content-Length", Int.toString(String.size(text)))

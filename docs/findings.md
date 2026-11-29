@@ -1,6 +1,6 @@
 # Findings
 
-The release review's findings, read at `7dab288` on 2026-11-29 as `docs/release.md` has them, by K, the cold reader, and C, the code reader, with `ern 0.12.0`. Each line stands until a commit does it, drops it or plans it, which the commit messages say, and the file goes when every line is decided. Each reader's list stands below the lines, since a line is too short to fix from.
+The release review's findings, read at `7dab288` on 2026-11-29 as `docs/release.md` has them, by K, the cold reader, and C, the code reader, with `ern 0.12.0`, and the round's, K's over what the fixes wrote, read at `2090d39`. Each line stands until a commit does it, drops it or plans it, which the commit messages say, and the file goes when every line is decided. Each reader's list stands below the lines, since a line is too short to fix from.
 
 ## The lines
 
@@ -25,7 +25,7 @@ The release review's findings, read at `7dab288` on 2026-11-29 as `docs/release.
 - **K17.** A listener's `address` takes a name, which neither design §4 nor the `ErnestHttpd.Config` page says. Fixed: design §4 and the `Config` page say an address or a name.
 - **K18.** The `ErnestHttpd.Smoke` page's first two paragraphs are each one sentence of some twenty lines. Fixed: the two paragraphs are lists.
 - **K19.** Ernest's: a TLS failure's text carries the host's state and source line. Line 45 of `language_feedback.md`, Ernest's 285.
-- **K20.** Ernest's: `ern config` names a directory by its last segment, `ern config changes nothing in node`. Line 63 of `language_feedback.md`.
+- **K20.** Ernest's: `ern config` names a directory by its last segment, `ern config changes nothing in node`. Line 63 of `language_feedback.md`, which the round's E2 corrects: it names the directory from the working directory.
 - **K21.** Ernest's: through the launcher, `ern run`'s refusals name `ern run`, a command the user did not type. Line 64 of `language_feedback.md`.
 - **K22.** Ernest's: a string holding `#{...}` compiles and prints as written with no warning, and the guide's passage on strings names `toString` and not `Io.show`. Line 65 of `language_feedback.md`.
 
@@ -55,6 +55,20 @@ The release review's findings, read at `7dab288` on 2026-11-29 as `docs/release.
 - **C22.** Ernest's: an `Address` has no `==`, so twelve sites compare by `Process.fromAddress`. Line 70 of `language_feedback.md`.
 - **C23.** Ernest's: `Os.Output`'s `Stderr` cannot come under a terminal, and `Session` faults on it. Line 71 of `language_feedback.md`.
 - **C24.** Ernest's: `Http.Header` has its named form alone, so four modules write the same `header` wrapper. Line 72 of `language_feedback.md`.
+
+### The round, K over the fixes
+
+- **R1.** The `Session` page and `examples/README.md` say that what ignores `HUP` outlives the session, where only what left the program's process group does. Fixed: both say what is started outside that group, E.23's kill reaching the group.
+- **R2.** A copy of the example on other ports meets the access log's directory and a missing xterm.js before *disconnected*, since `make run` makes both for the example alone. Fixed: `examples/README.md` serves the copy once a first `make run` has made them.
+- **R3.** Step 5's quote of the `--listen` refusal ends `node`, where the step's absolute path is named whole. Fixed.
+- **R4.** The `Static.error` page says `Http.reason` names no phrase for 431, which 0.12.0's does. Fixed: the page and design §5 say `Http.reason`'s phrase, and the program's own phrase for 431 goes, by an agent.
+- **R5.** `Static.serve`'s page has every segment beginning with `.` answer 404, where `.` and `..` answer 400. Fixed.
+- **R6.** `README.md`'s "fetching no terminal" names neither xterm.js nor the log's directory. Fixed.
+- **R7.** `examples/README.md` calls `make run` a node and leaves out make's own `Terminated`. Fixed.
+- **R8.** The `Session` page's "since the end's code" reads as a time. Fixed.
+- **R9.** `Static.withoutBodyForHead`'s sentence ends in a phrase that is no clause. Fixed.
+- **E1.** Ernest's: `--listen is not given for a directory that exists` is written where `--listen` was given. Line 63 of `language_feedback.md`.
+- **E2.** Ernest's: `ern config` names a directory three ways by the working directory. Line 63 of `language_feedback.md`.
 
 ## The readers' lists
 
@@ -125,3 +139,19 @@ Mutations caught: AccessLog backslash escape, 1.0 keep-alive, Remote lower case,
 - C22 Address has no == (report §3.10): Process.fromAddress(...) == at 5 code sites (sessions.ern:219, 253; session.ern:370, 382, 405) and 7 test sites (shell.ern:1337-1347, session.ern:1292).
 - C23 Os.read's type admits Stderr under a terminal though E.23 says it never comes; session.ern:312-313 faults on a case the library rules out.
 - C24 Http.Header(name =, value =) has no shorter form; four modules define `fn header(name, value) = Http.Header(=name, =value)` (connection.ern:357, static.ern:385, shell.ern:216, hosts.ern:314 a test's), ~125 uses; client.ern and smoke.ern write the direct form.
+
+## The round, K over the fixes at 2090d39
+
+Read: the changed lines of `README.md` (67, 69-70, 86, 94), `examples/README.md` (19, 21, 23) and `deploy/README.md` (89, 102, 247), each in its paragraph, and on the pages under `build/doc/ernest_httpd/` the heads of Config, Static, Session, Sessions and Smoke, Config's `Listener` and `reason`, and Static's `serve`, `withoutBodyForHead` and `error`. Tried and kept: the launcher before and after `make`; a fresh `make run`; `CONFIG=` fetching nothing; `make test`; step 6's key that is not the certificate's, every handshake failing with standard error empty; step 11's text word for word; a listener named `localhost`; the restart waiting for its ending session, and the two refusals' lines; the stop's 4004 at once, and a program ignoring `HUP` killed at `hangup`; Smoke's seven refusals and its six checks. Not tried: ernest-lang.org, podman, a CA-signed certificate, and the race of an attach reaching an ending session.
+
+- R1 `session.ern:41` page and `examples/README.md:21`: "What the program started that outlives the hangup, in a process group of its own or ignoring `HUP`, it does not end." A child ignoring HUP (SigIgn in /proc) in the program's process group was gone within 0.5 s of the stop; in the example's `ern shell`, what `Os.run` starts has a process group of its own and was ended with the session too; only what left its group (`setsid`) survived. Shown: `"command": ["sh","-c","(trap '' HUP; exec sleep 3212) & sleep 3213 & setsid sleep 3211 & exec sleep 3215"]`, attach, `{"stop":true}`, `ps`: only `sleep 3211` left. Fix: "what has left the process group it was started in, as `setsid` does".
+- R2 `examples/README.md:23` with `README.md:69-70`: in a fresh checkout `CONFIG=copy.json make run` is refused for the access log's directory, then with it made the page stays *connecting*, `/xterm/xterm.js` 404; only after `make xterm` or a plain `make run` does it say *disconnected* with the 403. Fix: the copy served after a first plain `make run`.
+- R3 `deploy/README.md:89`: `changes nothing in node`; ern 0.12.0 writes the path given, cut only under the working directory, so the step's line ends `changes nothing in /home/httpd/ernest-httpd/node`.
+- R4 Static.error page: "431's, for which that names none"; under 0.12.0 `Http.reason(431)` is `"Request Header Fields Too Large"`. Fix: end at "the phrase is `Http.reason`'s".
+- R5 Static.serve page: `/sub/.` and `/sub/./a.b.txt` answered 400; `/.hidden`, `/sub/.b/c.txt`, `/..hidden`, `/%2Ehidden` 404. Fix: "but for `.` and `..`, which answer 400". A link out of the root served, a linked directory 301 then its index.
+- R6 `README.md:69-70` "fetching no terminal": nothing has said the example fetches xterm.js, and the log's directory goes unsaid. Fix: "fetching no xterm.js and making no directory for it".
+- R7 `examples/README.md:19` "the node then writing": `make run` gives no `--config-dir`, so no node; make then adds `make: *** [Makefile:239: run] Terminated` and exits 2. Fix: "the run then writing ..., and make then `Terminated`".
+- R8 Session page "tells every shell whose attach has reached it since the end's code" reads as a time. Fix: "tells the end's code to every shell whose attach has reached it since".
+- R9 Static.withoutBodyForHead: "...and as it is for any other method: a response the connection or a host answers itself, before the site serves." Fix: "It is for a response ...".
+- E1 Ernest's: `ern config: --listen is not given for a directory that exists` where `--listen` was given. Ask: "--listen cannot be given for a directory that exists".
+- E2 Ernest's: `ern config` names a file three ways by the working directory, `/abs/ops/ernest.conf`, `ops/ernest.conf`, `ernest.conf`. Ask: one rule the page states, or the path as given.
