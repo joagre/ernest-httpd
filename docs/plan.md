@@ -13,7 +13,7 @@ What remains to be built, in order, and the milestones done. Why anything is the
 
 What the switch left, each a step with its log entry when built.
 
-**The site's source and the one-page repository.** `deploy/README.md`'s step 5 copies `site/` from the one-page repository, https://github.com/joagre/ernest-lang.org, which no longer holds the site, since the switch copied the tree Ernest's `make site TAG=v0.12.0` wrote (the log's *The switch*). Both go to Ernest's repository: the step with `deploy/` and design §13 at the split, its MVP 4.5's item 184, after the launch, and the repository by its MVP 4.18's item 13, on the user's word once the announcement is out (the log's *The site's source goes to Ernest*).
+**The one-page repository and the split.** https://github.com/joagre/ernest-lang.org, which held the one page, is Ernest's MVP 4.18's item 13, archived on GitHub on the user's word once the announcement is out, its README saying where the site is built and served. `deploy/README.md`, whose step 5 copies Ernest's site from its archive since the switch, moves with the rest of `deploy/` and design §13 to Ernest's repository at the split, its MVP 4.5's item 184, after the launch (the log's *The site's source goes to Ernest* and *Step 5 takes Ernest's site*).
 
 **The next release.** It carries the shell's image writing each `ernest.conf` whole (the log's *The shell's nodes' ernest.conf written whole*), and its first step takes the template's newest tag, `v0.12.2` since 2026-11-29, which answers the template's issue 14.
 

@@ -6,7 +6,7 @@ A line whose prompt is `$` is typed by the operator, `sudo` before what the supe
 
 ## 1. The machine
 
-The machine runs Debian 13 with systemd, podman and certbot, `sudo apt install podman certbot git curl`, its ports 80 and 443 open, and the four names in DNS: `ernest-lang.org`, `www.ernest-lang.org`, `ernest-lang.se` and `www.ernest-lang.se`. The operator brings the server's release archive, `ernest_httpd-RELEASE.tar.gz`, which `make release` writes, and Ernest's, `ern-VERSION.tar.gz`, the one the release was built with, which its section of `CHANGES.md` names; below, `RELEASE` stands for the server's version, its archive's `VERSION`, and `VERSION` for Ernest's.
+The machine runs Debian 13 with systemd, podman and certbot, `sudo apt install podman certbot curl`, its ports 80 and 443 open, and the four names in DNS: `ernest-lang.org`, `www.ernest-lang.org`, `ernest-lang.se` and `www.ernest-lang.se`. The operator brings the server's release archive, `ernest_httpd-RELEASE.tar.gz`, which `make release` writes, Ernest's, `ern-VERSION.tar.gz`, the one the release was built with, which its section of `CHANGES.md` names, and the site's, `site-TAG.tar.gz`, an archive of the tree Ernest's `make site TAG=` writes, `tar -C build/site -czf site-TAG.tar.gz .` where it ran; below, `RELEASE` stands for the server's version, its archive's `VERSION`, `VERSION` for Ernest's, and `TAG` for the tag of Ernest's the site was written from.
 
 Each of the two ports has a listener on `0.0.0.0` and one on `::`, since a listener takes connections of its address's family alone, and the four names resolve to the machine's address of each family it serves.
 
@@ -17,7 +17,7 @@ The server runs as its own user, `httpd`, whose home, `/home/httpd`, holds every
 ```console
 $ sudo useradd --create-home --home-dir /home/httpd --shell /usr/sbin/nologin httpd
 $ grep httpd /etc/subuid /etc/subgid
-$ sudo install -o httpd -g httpd -m 0644 ern-VERSION.tar.gz ernest_httpd-RELEASE.tar.gz /home/httpd/
+$ sudo install -o httpd -g httpd -m 0644 ern-VERSION.tar.gz ernest_httpd-RELEASE.tar.gz site-TAG.tar.gz /home/httpd/
 ```
 
 `grep` prints a line of each file; where it prints none, `useradd` gave the user no range, and podman later says `potentially insufficient UIDs or GIDs available in user namespace`: give one of 65536 that no other line of the files holds, `sudo usermod --add-subuids 300000-365535 --add-subgids 300000-365535 httpd`. A user made before is refused, `useradd: user 'httpd' already exists`.
@@ -58,21 +58,17 @@ The server's `make install` puts the launcher in `/home/httpd/opt/local/bin/erne
 
 ## 5. The directories
 
-The server's directory, `/home/httpd/ernest-httpd`, holds the site, `site/`, the challenge's directory, `acme/`, which certbot writes into, and the access log's, `log/`; the site's files, `site/` of the site's own repository, https://github.com/joagre/ernest-lang.org, cloned beside it, are copied under `site/`:
+The server's directory, `/home/httpd/ernest-httpd`, holds the site, `site/`, the challenge's directory, `acme/`, which certbot writes into, and the access log's, `log/`; the site's files, step 1's archive of Ernest's site unpacked beside it, are copied under `site/`:
 
 ```console
 httpd$ mkdir -p ernest-httpd/site ernest-httpd/acme ernest-httpd/log
-httpd$ git clone https://github.com/joagre/ernest-lang.org
-httpd$ cp -R ernest-lang.org/site/. ernest-httpd/site/
+httpd$ mkdir site-TAG && tar -xzf site-TAG.tar.gz -C site-TAG
+httpd$ cp -R site-TAG/. ernest-httpd/site/
 ```
 
-A later change to the site is pulled and copied the same way, and the server serves it at the next request; `cp` replaces and adds, and a file the site's repository deleted is removed from `ernest-httpd/site/` by hand:
+A later site is unpacked from its own archive and copied the same way, and the server serves it at the next request. `cp` replaces and adds, so a file the new site no longer holds is removed from `ernest-httpd/site/` by hand: `diff -r site-TAG ernest-httpd/site` names each, `Only in ernest-httpd/site: style.css`, and prints nothing once the two are the same.
 
-```console
-httpd$ git -C ernest-lang.org pull && cp -R ernest-lang.org/site/. ernest-httpd/site/
-```
-
-A clone made before is refused, `fatal: destination path 'ernest-lang.org' already exists and is not an empty directory`, and changes nothing; a `git` that is not there says `git: command not found`, step 1's `apt install` not run.
+An archive that is not there is refused, `tar (child): site-TAG.tar.gz: Cannot open: No such file or directory`, and a directory made before, `mkdir: cannot create directory 'site-TAG': File exists`; neither changes `site/`.
 
 The node's directory, `node/`, listens on the loopback alone and lists one peer, the operator's directory, `~/ops`, which lists the server with its address. A configuration directory opens to its owner alone, so the superuser makes the two and lists each in the other, with the prefix's `ern`, and then gives each to its user:
 
