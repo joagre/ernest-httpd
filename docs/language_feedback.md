@@ -36,7 +36,7 @@ Ernest answered lines 35 to 60 on 2026-11-26 with `ern 0.11.0+ab68ef61`; the lin
 
 65. **A string holding `#{...}` compiles and prints as written, and the guide's passage on strings names `toString` alone.** Filed as Ernest's issue 5.
 
-66. **`Bytes.toHex` writes lower case and `Int.toStringBase` upper** Filed as Ernest's issue 6.
+66. **`Bytes.toHex` writes lower case and `Int.toStringBase` upper.** Filed as Ernest's issue 6.
 
 67. **`Char` has no test of an ASCII letter.** Filed as Ernest's issue 7.
 
@@ -44,8 +44,8 @@ Ernest answered lines 35 to 60 on 2026-11-26 with `ern 0.11.0+ab68ef61`; the lin
 
 69. **`Os.Command` sets no limit of open files.** Filed as Ernest's issue 9.
 
-70. **An `Address` has no `==`** Filed as Ernest's issue 10.
+70. **An `Address` has no `==`.** Filed as Ernest's issue 10.
 
 71. **`Os.Output` admits `Stderr` where a terminal never gives it.** Filed as Ernest's issue 11.
 
-72. **`Http.Header` has its named form alone** Filed as Ernest's issue 12.
+72. **`Http.Header` has its named form alone.** Filed as Ernest's issue 12.
