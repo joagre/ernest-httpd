@@ -6,7 +6,7 @@ What remains to be built, in order, and the milestones done. Why anything is the
 
 - **Live:** release 0.2.0 serves Ernest's site at https://ernest-lang.org, with the shell, on `ern 0.12.0`, since the switch on 2026-11-29 (the log's *The switch*). `ernest-epx` releases after it (the log's *0.12.0 tagged*).
 - **Next:** milestone 3, what the switch left.
-- **Ernest:** floor 0.12, built against Ernest's release `ern 0.12.0`, installed on 2026-11-29. Lines 35, 45, 50, 62, 63, 65 and 67 of the language feedback wait on Ernest, each with its answer beneath it.
+- **Ernest:** floor 0.12, built against Ernest's release `ern 0.12.0`, installed on 2026-11-29. Lines 35, 45, 50, 62, 63, 65 and 67 of the language feedback wait on Ernest, each with its answer beneath it, and line 73 on its answer.
 - **The site's deployment** is Ernest's since 2026-11-30, its `site/deploy/`, and the shell's cap read is its plan's item 185 (the log's *The split*).
 
 ## Milestone 3: after the switch
@@ -31,6 +31,7 @@ What comes when its condition does.
 - **Line 62**, its issue 2: design §4's row of the key says that a key that is not the certificate's is refused at the start.
 - **Line 63**, its issue 3: the line drops with the release, the refusal it quoted standing in Ernest's `site/deploy/README.md` since the split.
 - **Line 67**, its issue 7: `Config`'s `isAsciiLetter` gives way to `Char`'s.
+- **Line 73**, its issue 21: the launcher's test of a program not built takes what E.23 then says of `Os.workingDirectory`.
 
 **Ernest's site.** Design §11's messages stay as Ernest's site speaks them, and a change to them is told to Ernest's session before it is built.
 
