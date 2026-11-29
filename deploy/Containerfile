@@ -36,17 +36,15 @@ WORKDIR /home/shell
 
 # The two nodes, a, which only dials, and foo, listening on the loopback,
 # each listing the other, and each holding the limits that fit two in the
-# container's memory, written in at the object's opening line, the image
-# having sed and no JSON tool.
+# container's memory. ern config makes each node, its ernest.conf is then
+# written whole with the limits, and ern config --peer-dir keeps every
+# field it does not write.
 RUN cd /usr/local/share/ernest-shell \
  && ern config --config-dir a > /dev/null \
  && ern config --config-dir foo --listen 127.0.0.1:8655 > /dev/null \
+ && echo '{"limits": {"processes": 65536, "ports": 4096}, "peers": [], "services": {}}' > a/ernest.conf \
+ && echo '{"limits": {"processes": 65536, "ports": 4096}, "listen": "127.0.0.1:8655", "peers": [], "services": {}}' > foo/ernest.conf \
  && ern config --config-dir a --peer-dir foo \
- && ern config --config-dir foo --peer-dir a \
- && for node in a foo; do \
-        sed -i '1s/^{$/&\n  "limits": {"processes": 65536, "ports": 4096},/' "$node/ernest.conf" \
-     && grep -q '^  "limits": {"processes": 65536, "ports": 4096},$' "$node/ernest.conf" \
-     || exit 1; \
-    done
+ && ern config --config-dir foo --peer-dir a
 
 CMD ["shell-start"]

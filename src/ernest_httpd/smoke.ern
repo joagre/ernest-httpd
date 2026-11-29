@@ -1180,7 +1180,7 @@ fn differences(config : Config.Config, home : String) : List(String) = {
 // until it listens, says `foo did not start` where it ends first, and then
 // runs ern shell on a in its place; the image makes the share directory the
 // user's, installs the start, makes the two nodes listing each other, foo on
-// 127.0.0.1:8655, writes the limits into each ernest.conf, and runs the
+// 127.0.0.1:8655, writes each ernest.conf whole with the limits, and runs the
 // start as its command, from the Erlang image of the OTP release that
 // deploy/README.md's Erlang/OTP fetches and builds; the deploy hook copies
 // fullchain.pem and privkey.pem into node/, owned by httpd, the key's mode
@@ -1282,9 +1282,10 @@ let holdsTheDeployment = Test.Case(name = "holds the files of deploy/", run = fn
                               "USER shell",
                               "&& ern config --config-dir a > /dev/null \\",
                               "&& ern config --config-dir foo --listen 127.0.0.1:8655 > /dev/null \\",
+                              "&& echo '{\"limits\": {\"processes\": 65536, \"ports\": 4096}, \"peers\": [], \"services\": {}}' > a/ernest.conf \\",
+                              "&& echo '{\"limits\": {\"processes\": 65536, \"ports\": 4096}, \"listen\": \"127.0.0.1:8655\", \"peers\": [], \"services\": {}}' > foo/ernest.conf \\",
                               "&& ern config --config-dir a --peer-dir foo \\",
-                              "&& ern config --config-dir foo --peer-dir a \\",
-                              "sed -i '1s/^{$/&\\n  \"limits\": {\"processes\": 65536, \"ports\": 4096},/' \"$node/ernest.conf\" \\",
+                              "&& ern config --config-dir foo --peer-dir a",
                               "CMD [\"shell-start\"]"])
                    <> otpBuilt()
                    <> lacked("deploy/logrotate", [home <> "/log/access.log {", "su httpd httpd"]),
