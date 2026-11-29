@@ -6,7 +6,7 @@ Read *Where we are* first, then the milestone under way, its steps by what each 
 
 ## Where we are
 
-Release 0.1.0 serves the one page of https://ernest-lang.org on its machine, and release 0.2.0, tagged on 2026-11-29, waits for the switch. The repository stands on floor 0.12 and builds against Ernest's release `ern 0.12.0`, installed on 2026-11-29. Milestone 2 is under way: item 5, on Ernest's 0.12.0. Lines 35, 45 and 50 of the language feedback wait on Ernest, each with its answer beneath it; the shell's cap waits on its reading around 2027-01-28. Meanwhile the rehearsal's unit serves the shell client at https://ernest-lang.org:8443/, from the tree of `b9f7283` on `ern 0.12.0+99ee3c62` with item 15's container, with Ernest's side built and walked against it, which waits only on the launch's switch.
+Release 0.1.0 serves the one page of https://ernest-lang.org on its machine, and release 0.2.0, published on 2026-11-29, waits for the switch. The repository stands on floor 0.12 and builds against Ernest's release `ern 0.12.0`, installed on 2026-11-29. Milestone 2 is under way: item 5, on Ernest's 0.12.0. Lines 35, 45 and 50 of the language feedback wait on Ernest, each with its answer beneath it; the shell's cap waits on its reading around 2027-01-28. Meanwhile the rehearsal's unit serves the shell client at https://ernest-lang.org:8443/, from the tree of `b9f7283` on `ern 0.12.0+99ee3c62` with item 15's container, with Ernest's side built and walked against it, which waits only on the launch's switch.
 
 ## Milestone 2: after the first release
 
@@ -16,7 +16,7 @@ Done: items 1 to 4 and 6 to 20, item 5's rehearsal, the full review at `f6bf173`
 
 ### On Ernest's 0.12.0, its MVP 4.18
 
-**Item 5, the release and the switch.** Release 0.2.0, Ernest's MVP 4.18's item 3, is the tag `v0.2.0` on Ernest's 0.12.0, made by `docs/release.md`, with its note in `CHANGES.md` and its archive beside it (the log's *Release 0.2.0*). Its push, its release on GitHub and the issues of lines 62 to 72 of the language feedback wait for the user's word, and `ernest-epx` releases after it (the log's *0.12.0 tagged*).
+**Item 5, the release and the switch.** Release 0.2.0, Ernest's MVP 4.18's item 3, is the tag `v0.2.0` on Ernest's 0.12.0, made by `docs/release.md`, with its note in `CHANGES.md`, published on GitHub with its archive and its checksum (the log's *Release 0.2.0*). The issues of lines 62 to 72 of the language feedback wait for the user's word, and `ernest-epx` releases after it (the log's *0.12.0 tagged*).
 
 That release, with item 11's client, is installed in one switch on the path the rehearsal walked, its `make install` replacing 0.1.0's installation (the log's *The template's v0.12.1*), which makes true the README's sentences on the deployed shell, which its check reads (finding D3); `deploy/config.json` takes the member `shell` that design §13 gives, and `deploy/README.md`'s step 7 builds the image and installs the wrapper and the slice (the log's *The wrapper and the smoke test's configuration*). The unit is installed again from the release, for its stop time of 130 seconds and its `ExecStopPost` (the log's *The stop time at 85 seconds* and *The silent peer on 0.11*).
 
