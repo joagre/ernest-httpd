@@ -13,10 +13,9 @@ What remains to be built, in order, and the milestones done. Why anything is the
 
 What the switch left, each a step with its log entry when built.
 
-**The next release**, the server for anyone, in three steps, each this session's own:
-- what the README tells a stranger who runs the server under a service manager, the six facts of the server the moved paragraphs held: that it ends with status 143, that a reload reads the node's peers and nothing of the configuration, what a unit's stop must wait for, that ports under 1024 need a capability, that `podman run` leaves running a container whose terminal hangs up, and that the access log is rotated by rename. Ernest's session, deploying from the archive by that README, files what it leaves unsaid on this tracker;
+**The next release**, the server for anyone, in two steps, each this session's own:
 - whether `src/ernest_httpd/smoke_config.json` stays a fixture of `Smoke`'s tests or becomes an example of a configuration with TLS;
-- the release.
+- the release, after which Ernest's session, deploying from its archive by the README, files what it leaves unsaid on this tracker.
 
 ## Outside the milestones
 
