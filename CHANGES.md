@@ -2,6 +2,61 @@
 
 Each release's note, newest first, from the first release on; the release step writes a release's section before its tag and copies it to the release on GitHub, so that the note is written once (`docs/release.md`). In the repository, `docs/release.md` says what a section holds.
 
+## 0.2.0, 2026-11-29
+
+The second release, built and installed with `ern 0.12.0`, from Ernest's archive `ern-0.12.0.tar.gz`, where 0.1.0 was built with `ern 0.9`: a configuration, a deployment and a program of 0.1.0 each change, as below.
+
+**Moving from 0.1.0.** What an operator or a program of 0.1.0 changes:
+
+- Ernest is installed anew, `ern 0.12.0`, the release `package.conf` names, from its archive under the server's prefix and the operator's own, since a node runs only what its own `ern` compiled: `deploy/README.md`, *Ernest and the server* and *Looking in*.
+- `make install PREFIX=` from this release's unpacked archive replaces an installation of 0.1.0 directly, whole, with no `make uninstall` before it: design §13.
+- A configuration directory made before Ernest 0.11, the server's `node/` and the operator's own among them, loses the node's own `public-key` from its `ernest.conf`, which `ern 0.12.0` refuses as an unknown field, a peer's staying: `deploy/README.md`, *The directories*.
+- A `shell` member gains two required fields, `client` and `per-address`, and its `warning` must be a multiple of 1000 and at most half the `lifetime`, where it was only below it: §4.
+- `shell.path` holds only a path's ASCII characters, and `shell.origins` is not empty, each an origin as a browser writes it: `http://` or `https://`, a host in lower case, no port that is its scheme's own, and nothing after: §4.
+- `canonical-host` and each of `redirect-hosts` must be a host, with or without a port, and `headers` refuses nine more names the server writes itself, `Cache-Control`, `Content-Type` and `Set-Cookie` among them: §4.
+- A member named twice in one object, an `access-log` that names a directory, a certificate the server cannot read and a key its own user cannot read are each refused: §4.
+- An operator whose configuration has a `shell` builds the image again with `deploy/shell-start.sh` beside the `Containerfile`, installs `deploy/shell.sh` again and `deploy/ernest-shell.slice`, and writes the command's new arguments: `deploy/README.md`, *The shell*, and §13.
+- The unit, `deploy/ernest-httpd.service`, is installed again: its `ExecStopPost` removes every container of the user's once the server has stopped, and its `TimeoutStopSec` also covers `timeouts.file` and the 85 seconds a silent peer holds the node's end: §13.
+- A program that calls the modules names each under `ErnestHttpd`, `ErnestHttpd.Config`, their files now under `src/ernest_httpd/`: §3.
+- A page that speaks the shell's protocol itself is sent a text message it did not have, `{"attached": "new"}` or `{"attached": "joined"}`, before any output, and takes it, drops it, or imports the client in its place: §11, §14.
+
+The other changes, each where the design holds it:
+
+- The usage line is `usage: ernest_httpd [--config-dir dir] config.json`, and a word that begins with `-` is refused with it: §2.
+- A port below 1024 that the host denies says so, `Io.Denied: a port below 1024 needs CAP_NET_BIND_SERVICE`: §2.
+- A refusal says the value refused, the rule read after `must`, `listeners[0].port must be 0 to 65535: 70000`, and `Config.Invalid` carries the value: §4.
+- A text that is not JSON is refused in words, with its line and column, `is not JSON: line 1, column 2: "o" was not expected`: §4.
+- A target is read by Ernest's `Http.target` and placed under the root by `Http.filePath`: a `.` segment answers 400, where it was dropped, and so does an absolute-form target that names userinfo: §5.
+- A directory's 301 keeps the request's query in its `Location`: §5.
+- A 500's line on standard error writes the path's control characters, and those that turn or break a line, as `\xHH`: §5.
+- A request whose `Host` is no host, or names userinfo, answers 400: §6.
+- The caps count an IPv6 address by its first 64 bits, `2001:db8:0:1::/64`, the counted address, in `limits.connections-per-address` and in the shell's caps: §7, §12.
+- `WebSocket.decode` drops the messages its bytes completed before an error in them, where it answered them with the error: §10.
+- The shell's cookie is `__Host-shell`, set with `Path=/`, where it was `shell`, set with the shell's path: §11.
+- A shell reads its socket only as it handles what it read, and a session its program only as the page takes its output, so that a fast client and a slow page wait and nothing piles up: §11, §12.
+- A shell keeps one resize outstanding and tells the latest size alone, and an attach that nothing answers within the idle deadline closes with 1011: §11.
+- Keys that come while the program reads none are held up to `shell.message-limit` bytes, and a message of keys past that is dropped whole: §12.
+- `shell.per-address` caps the sessions started from one counted address, beside `shell.most-at-once` and `shell.starts`: §12.
+- A restart, a stop and an attach under one cookie, waits for the session that is ending, starts in its place, and never meets the cap: §12.
+- Each shell started or turned away writes a line on standard error, its count and no address, `a shell started, 3 running`, `a shell was turned away by shell.most-at-once, 6 running`: §12.
+- A session's program is given the server's `PATH` and `HOME` and no other variable: §12.
+- What a shell no longer attached sends its session, keys, a resize, an extension or a stop, is dropped: §12.
+- The launcher follows a symbolic link to itself, refuses a `--config-dir` with no directory with the status 2, and says an `ern` it cannot run with the status 127: §13.
+- `make` given an `ERN` that is a path stands that path's directory first on `PATH`, so that a test and the example's shell run the same `ern`: §13.
+- `make release` refuses an `ern` that is no release, and its archive carries `package.conf`, `docs/design.md` alone of the repository's own documents, and the icon and preview under `assets/`: §13.
+- `make install` builds first, and refuses a `PREFIX/lib/ernest_httpd/` that holds no installation of the program, before anything is changed: §13.
+- The shell's image starts two nodes, `foo`, listening on the loopback, and `a`, which the visitor's shell runs on, each listing the other, by its new command, `shell-start`: §13.
+- The shell's wrapper kills podman at `HUP` and at `TERM` and removes the container in a session of its own, so that a kill of the wrapper's process group leaves the removal running: §13.
+- The shell's command maps the container's users to the user's subordinate numbers alone, keeps no log, gives no swap, and stands each container in the shell's slice, which holds them together to three of four cores: §13.
+- The deployed `shell` member takes 40 sessions at once, sized to 8 GB of memory, and 2 from one address: §13.
+- The smoke test runs on the ports of the configuration's first `tls` and first `redirect` listener, checks the client and a new session's attach, and refuses a configuration with no redirect host or without either listener: §13.
+- The client, an ES module served at `shell.client` with `Cache-Control: no-store`: `start` answers a handle of `keys`, `resize`, `extend` and `stop` and tells `output`, `attached`, `warning` and `ended`, and `limits` holds the configuration's: §14.
+- `make test` runs the client in Chromium, `chromium` on `PATH`, and fails on a machine without it: §14.
+- The interfaces that changed with these: `Config.host` for `Config.withoutPort`, `Hosts.decide` for `Hosts.answer`, `Static.pathAndQuery` of a request, `Smoke.checks`' arguments, and the shell's and the sessions' messages: §4, §5, §9, §11 to §13.
+- The example site's shell page runs over the client, whose limits write the page's sentence on a session's life: `examples/README.md`.
+
+The design's diff is `git diff v0.1.0..v0.2.0 -- docs/design.md`.
+
 ## 0.1.0, 2026-11-02
 
 The first release: the HTTP/1.1 server of ernest-lang.org, an Ernest program built with `ern 0.9`, serving a static site over plain HTTP and TLS with a redirect listener and its hosts, a live shell over a WebSocket, an example site, and its deployment under systemd, serving https://ernest-lang.org. There is no previous release, so nothing changes for anyone.
