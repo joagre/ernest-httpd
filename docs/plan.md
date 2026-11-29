@@ -18,7 +18,7 @@ Done: items 1 to 4 and 6 to 20; item 5's rehearsal and its release, 0.2.0, Ernes
 
 ### On Ernest's 0.12.0, its MVP 4.18
 
-**Item 5, the switch.** Release 0.2.0, with item 11's client, goes in by one switch on the path the rehearsal walked, on a day the user sets when Ernest's MVP 4.18's item 4 opens: the one day both repositories change, Ernest's side going live with it.
+**Item 5, the switch.** Release 0.2.0, with item 11's client, goes in by one switch on the path the rehearsal walked, Ernest's MVP 4.18's item 4, open since 2026-11-29, on a day the user sets: the one day both repositories change, Ernest's side going live with it (the log's *Ernest's MVP 4.18's item 4 open*).
 
 - **The installation.** The release's `make install` replaces 0.1.0's (the log's *The template's v0.12.1*), and the unit is installed again from the release, for its stop time of 130 seconds and its `ExecStopPost` (the log's *The stop time at 85 seconds* and *The silent peer on 0.11*).
 - **The node's `ernest.conf`.** The server's node and the operator's directory drop the node's own `public-key`, which a node of 0.11 or later refuses as an unknown field, as `deploy/README.md`'s step 5 has it and as the rehearsal's did on 0.11.0.
