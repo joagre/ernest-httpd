@@ -15,7 +15,7 @@ What the switch left, each a step with its log entry when built.
 
 **The split.** `deploy/README.md`, whose step 5 copies Ernest's site from its archive since the switch, moves with the rest of `deploy/` and design §13 to Ernest's repository, its MVP 4.5's item 184, after the launch (the log's *The site's source goes to Ernest* and *Step 5 takes Ernest's site*).
 
-**The next release.** It carries the shell's image writing each `ernest.conf` whole (the log's *The shell's nodes' ernest.conf written whole*), and its first step takes the template's newest tag, `v0.12.2` since 2026-11-29, which answers the template's issue 14. Where the tag it takes installs `VERSION`, the template's issue 10 from finding K13, design §13's *The installation* names `VERSION` beside `package.conf` first (the log's *The template's issue 10*).
+**The next release.** It carries the shell's image writing each `ernest.conf` whole (the log's *The shell's nodes' ernest.conf written whole*). Its first step takes the template's newest tag, `v0.12.3` since 2026-11-29, from `v0.12.1`, the tag the log last names, which answers the template's issues 14, 10 and 11: design §13's *The installation* names `VERSION` beside `package.conf` first (the log's *The template's issue 10*), and `docs/known_issues.md`'s line on how the checker reads Markdown ends at Ernest's issue 20 where it names Ernest's feedback 320, as the tag's message says (the log's *The template's v0.12.3*).
 
 ## Outside the milestones
 
