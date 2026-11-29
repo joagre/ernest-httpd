@@ -887,9 +887,9 @@ let answersAnEndedProgram =
     })
 
 // design §13: the checks run on the ports of the configuration's first tls
-// listener and its first redirect listener, 443 and 80 for the deployed
-// one and 8443 and 8080 for the deployed one moved there, its first
-// redirect host the deployed one's in both; and the shell's from the origin
+// listener and its first redirect listener, 443 and 80 for the fixture,
+// `smoke_config.json`, and 8443 and 8080 for the fixture moved there, its
+// first redirect host the fixture's in both; and the shell's from the origin
 // a page on the tls port sends, the port written where it is not 443. A
 // regression test, written after `main` had run the checks on 443 and 80
 // whatever the configuration's listeners: it does not run the checks
@@ -929,7 +929,7 @@ type Ran = Ran(index : Int, outcome : Either(Io.Error, Os.Finished))
 // arguments than two, none, one and three, with the usage on standard
 // error, nothing on standard output, and the status 2; and a configuration
 // it cannot take, a file that is not there, one whose text breaks a rule,
-// `{}`, one with no redirect host, the deployed one's emptied, and one
+// `{}`, one with no redirect host, the fixture's emptied, and one
 // without a tls listener, the example site's, with `smoke: `, the path,
 // `: ` and the reason on standard error, nothing on standard output, and
 // the status 2, before any check runs; each is run by `ern run` on the

@@ -13,9 +13,7 @@ What remains to be built, in order, and the milestones done. Why anything is the
 
 What the switch left, each a step with its log entry when built.
 
-**The next release**, the server for anyone, in two steps, each this session's own:
-- whether `src/ernest_httpd/smoke_config.json` stays a fixture of `Smoke`'s tests or becomes an example of a configuration with TLS;
-- the release, after which Ernest's session, deploying from its archive by the README, files what it leaves unsaid on this tracker.
+**The next release**, the server for anyone, made as `docs/release.md` says. Ernest's session then deploys from its archive by the README and files what it leaves unsaid on this tracker.
 
 ## Outside the milestones
 
