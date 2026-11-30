@@ -7,7 +7,7 @@ ernest-httpd is a small web server written in [Ernest](https://github.com/joagre
 - It serves a directory of static files over HTTP/1.1 and TLS, with what one site needs of the protocol and nothing more: `GET` and `HEAD`, no request body, no ranges, no compression.
 - Where its configuration has a `shell`, it gives each visitor a shell. The terminal in the page opens a WebSocket, and the server runs a program under a terminal for that visitor and carries the keys and the output between the two. A visitor who reloads the page comes back to the same session. On ernest-lang.org the program is `ern shell` in a container.
 
-It serves the client as well, the JavaScript module a page imports to speak to its shell.
+With a `shell`, it serves the client as well, the JavaScript module a page imports to speak to its shell.
 
 Every part of the server is a process that owns one thing: a listener the connections of its socket, a connection its socket, a session one visitor's program and its deadline. Each has a mailbox whose type names every message it takes, so the compiler has checked each send between them.
 
@@ -40,7 +40,7 @@ fn waiting(acc : List(LogMsg)) : List(LogMsg) receiving LogMsg =
     }
 ```
 
-A connection sends it an `Entry` for each response it has written whole, once the socket's host has taken its last bytes, which may be before the client has them. The process takes one message and every other that waits, and appends their lines to the file in one write. So a busy server opens the file once for many lines, with no count and no timer to tune. `Flush` is the program's end, asking that every entry sent before it be written.
+A connection sends it an `Entry` for each response it has written whole, once the operating system has taken its last bytes, which may be before the client has them. The process takes one message and every other that waits, and appends their lines to the file in one write. So a busy server opens the file once for many lines, with no count and no timer to tune. `Flush` is the program's end, asking that every entry sent before it be written.
 
 To see the server at work, open [ernest-lang.org](https://ernest-lang.org) and press Try it. To run it on your own machine, with the Ernest that *Building* names on your `PATH`:
 
@@ -90,11 +90,13 @@ The launcher runs the server on a configuration, from the checkout once `make` h
 bin/ernest_httpd [--config-dir dir] config.json
 ```
 
-Once `make install` has put it under a prefix, the installed `ernest_httpd` runs the same way, by its path or by a link to it. It runs the `ern` on `PATH`, or the one `ERN=path/to/ern` names, and says `ernest_httpd: cannot run ern` with the status 127 where that one cannot be run. An installed program runs under the `ern` that built it, and once that `ern` changes, `make install` from the program's archive builds it again.
+Once `make install` has put it under a prefix, the installed `ernest_httpd` runs the same way, by its path or by a link to it. It runs the `ern` on `PATH`, or the one `ERN=path/to/ern` names, and ends with the status 127 where that one cannot be run, as *What it writes* says. An installed program runs under the `ern` that built it, and once that `ern` changes, `make install` from the program's archive builds it again.
 
-`--config-dir dir` makes the run a node, as *Running Ernest*, the deployment guide of the installation, says. The directory is made once, before the first run, by `ern config --config-dir dir --listen host:port`. As a node the server writes its process number to `ernest.pid` there, is stopped by `ern stop --config-dir dir`, reads the node's `ernest.conf` again at `ern reload --config-dir dir`, and takes an operator's shell attached to it, the guide's *Looking in*.
+`--config-dir dir` makes the run a node, as *Running Ernest*, the deployment guide of the installation, says. The directory is made once, before the first run, by `ern config --config-dir dir --listen host:port`, `host:port` the node's own address, which its peers and an operator's shell dial, on a port of its own and not one of the configuration's listeners'. As a node the server writes its process number to `ernest.pid` there, is stopped by `ern stop --config-dir dir`, reads the node's `ernest.conf` again at `ern reload --config-dir dir`, and takes an operator's shell attached to it, the guide's *Looking in*.
 
 The configuration is one JSON file, whose relative paths name files under the working directory. Every field of it but `shell` is required, an empty one written empty, `"content-types": {}`. The design's §4, [`docs/design.md`](docs/design.md), installed with this README under the prefix's share/doc, is its reference, each member as the file spells it with its rule. `examples/site/config.json` is one that `make run` serves, which first makes its access log's directory, `mkdir -p build/examples/site`, and fetches xterm.js, `make xterm`; the launcher run on it otherwise needs both done first.
+
+The site's files are read as they are served, one larger than 64 KiB a piece at a time by its path. So a file replaced while a client downloads it past its first 64 KiB is served as the old file's first bytes and the new file's after them, under the old size and a 200, and one removed then is cut.
 
 `make run` serves the example site under `examples/site/`, its pages and its shell, on localhost; [`examples/README.md`](examples/README.md) says what it shows and how to try it.
 
@@ -104,21 +106,22 @@ ernest-lang.org's deployment, in Ernest's repository, is one worked deployment o
 
 Standard output has the `listening on` lines, one for each listener, `listening on 127.0.0.1:8080 (plain)`. Standard error has the rest, a line each:
 
+- the launcher's, before the server starts: `ernest_httpd: cannot run ` and the `ern` it tried, with the status 127; `ernest_httpd: not built: make -C ` and the directory that builds it, with the status 1; and `ernest_httpd: --config-dir takes a directory: ernest_httpd --config-dir dir [argument]...`, with the status 2;
 - `usage: ernest_httpd [--config-dir dir] config.json`, with the status 2, and the configuration's path, `: ` and why it is refused, with the status 1;
 - `cannot listen on 127.0.0.1:8080: ` and the error, and `a listener ended: ` and the reason, each with the status 1;
 - `cannot accept: ` and the error, the listener trying again after the idle deadline;
-- a path, `: ` and the error, where a file of the site cannot be read, answered 500, or where the access log cannot be appended to, its lines lost;
-- `a shell started, N running`, or a shell turned away, `a shell was turned away by shell.most-at-once, N running`, `by shell.per-address, N running from its address` or `by shell.starts, N started from its address`;
-- `cannot start ern: ` and the error, where the shell's program does not start.
+- a path, `: ` and the error, where a file of the site cannot be read, answered 500, or a later piece of a file larger than 64 KiB, its download cut, the error `the file ended before its size` where the file has shrunk; or where the access log cannot be appended to, its lines lost;
+- `a shell started, N running`, written once the shell's limits admit it and before its program starts, or a shell turned away, `a shell was turned away by shell.most-at-once, N running`, `by shell.per-address, N running from its address` or `by shell.starts, N started from its address`;
+- `cannot start `, the program `shell.command` names, `: ` and the error, after its `a shell started` line, where the program does not start.
 
-The node's own lines, at its start and its end, are *Running Ernest*'s, its §7. The design's §2, §5, §7, §8 and §12 own the exact forms.
+Ernest writes lines of its own there, *Running Ernest*'s §7: two at every stop, as the end waits for the server and as the server answers, and, run as a node, the node's own `listening on` and its address at the start, with no kind after it. Where standard error is a file, Ernest's lines carry a time and the server's do not. The design's §2, §5, §6, §7, §8, §12 and §13 own the exact forms.
 
 ### Under a service manager
 
 The server runs in the foreground and is left to the operating system's service manager, as *Running Ernest*'s *Under a service manager* says of any node, with what a stop, a reload and the exit status mean there. What the server adds:
 
 - **The process.** The launcher becomes the server's process, Erlang's `beam.smp`, whose command line names `build/ernest_httpd.erc`: it is the service manager's main process and a shell's `$!`, `pgrep -f ernest_httpd.erc` finds it, and a node's number is also in its directory's `ernest.pid`.
-- **The stop.** At the termination signal the server ends its sessions, then its listeners, and writes what its access log holds, the design's §2, *The end*, and then ends by the signal, which systemd counts as a clean stop. It waits for no download: a response under way is written to its first 64 KiB and then cut, so a client has what it took and no more. Give the stop `timeouts.write` and `timeouts.file` together, with `shell.hangup` where the configuration has a `shell`; run as a node, add the time a silent peer holds a node's end, *Running Ernest*'s *A lost peer*. Send the signal to the server alone, systemd's `KillMode=mixed`, since the server hangs up each session's program itself.
+- **The stop.** At the termination signal the server ends its sessions, then its listeners, and writes what its access log holds, the design's §2, *The end*, and then ends by the signal, which systemd counts as a clean stop. It waits for no download: a response is written through its first 64 KiB, whole where it is no larger, and one past them is cut where it stands, the client then reading what the operating system already held for it. Give the stop `timeouts.write` and `timeouts.file` together, with `shell.hangup` where the configuration has a `shell`; run as a node, add the time a silent peer holds a node's end, *Running Ernest*'s *A lost peer*. Send the signal to the server alone, systemd's `KillMode=mixed`, since the server hangs up each session's program itself.
 - **A reload.** Run with `--config-dir`, the server is a node, and `ern reload` reads the node's `ernest.conf` again and nothing of the server's configuration, which only a restart reads. Run without it, a hangup ends the server as the termination signal does, so its unit has no reload.
 - **A port below 1024** needs `CAP_NET_BIND_SERVICE`, and a listen without it is refused with that name. Under systemd it is `AmbientCapabilities=CAP_NET_BIND_SERVICE`; without one, `setcap cap_net_bind_service=+ep` on the BEAM binary that `erl` runs, done again at each install of OTP.
 - **The access log** is appended to by its path, with no file held open, so it is rotated by rename, with no signal. A file is compressed a rotation after its rename, logrotate's `delaycompress`, so that an append that opened it as it was renamed is kept.

@@ -4,7 +4,14 @@ The release review's findings, read at `f488ca0` on 2026-11-30 as `docs/release.
 
 ## The lines
 
-None is open: each is done, dropped or planned, as the log's entries of 2026-11-30 say, and the round's lines come here.
+The review's own lines are each done, dropped or planned, as the log's entries of 2026-11-30 say.
+
+### K, the round at `05debc9`
+
+- **R5.** The Connection page reads as one write deadline for the whole response, where it holds for each write, a piece among them.
+- **R9.** The AccessLog page's "once the socket's host has taken its last bytes" is opaque; the README's half is done.
+- **R10.** The Session page's 4004 "at its program's exit" and 1011 "where the program's process ends" read as one event, and its line holding `Os.readForever` runs to 87 columns.
+- **R13.** The Config page's `reason` reads `it is not UTF-8` as a form of its own, where it stands in the error's place.
 
 ## The readers' lists
 
@@ -140,3 +147,43 @@ session.ern, sessions.ern, smoke.ern, client.ern, the launcher and the Makefile'
 ### Not run
 
 Smoke over TLS with a CA-signed certificate; the deployed site; make release, make install, make xterm; podman. Servers started stopped by PID (207481, 213661); first run backgrounded by mistake, found by port and stopped by PID. Ports 18180-18182. PID 213403, not from its clone, briefly listened on 18180, 18181, 18183 and ended on its own.
+
+## K, the round, at 05debc9 (2026-11-30, Fable 5.2 high)
+
+Over what the review's fixes wrote since `f488ca0`: the READMEs' changed passages and the module pages' changed doc blocks. Numbered as K numbered them, R1 to R13.
+
+### Defects
+
+1. A later piece that cannot be read cuts the download and leaves no trace. README.md:110; Connection page's second paragraph. 20 MB file, curl --limit-rate 300k, then rm / chmod 000 / truncate -s 100000 one second in: curl exit 18, 12987648 bytes missing; stderr and access log empty. Fix: write path and error on stderr when a later piece's read fails, or say it is cut in silence.
+2. `a shell started, 1 running` is written for a shell whose program never started. README.md:111-112. shell.command naming no program: stderr `a shell started, 1 running` then `cannot start /no/such/program: Io.NotFound`. Fix: write the line once started, or README says it marks a session admitted.
+
+### Clarity
+
+3. README.md:95 `--listen host:port` reads as the site's address. Fix: "the node's own address for its peers and an operator's shell, not one of the site's".
+4. README.md:121 the stop's sentence reads as every download cut at 64 KiB. Fix: "written through its first 64 KiB where it has not passed them, and is cut where it stands".
+5. Connection page: write deadline reads as bounding the whole response (it bounds each piece). Fix: "each piece written within the write deadline and read within the file deadline".
+6. README.md:114 "The node's own lines" are also a plain run's (the end's two lines at every stop, stamped in a file); and a node writes `listening on 127.0.0.1:18440` on stderr, like ours without the kind.
+7. README.md:112 `cannot start ern: ` is the example's program; the line names shell.command's first word. Fix: "`cannot start `, the command's program, `: ` and the error".
+8. README.md:93 `cannot run ern` only without ERN (with it: `ernest_httpd: cannot run /no/such/ern`); What it writes lists none of the launcher's lines (`--config-dir takes a directory` status 2, `not built: make -C ...` status 1).
+9. README.md:43 and AccessLog page: "the socket's host" opaque (README's "host" is HTTP's). Fix: "the operating system".
+10. Session page: 4004 at program's exit vs 1011 where the program's process ends read as one event; Os.readForever line unwrapped at 87 columns.
+11. examples/README.md:27-35: the tls object's place (one of `listeners`) unstated; no link to the design.
+12. README.md:10 "It serves the client as well" — without shell, /shell/client.js is 404. Fix: "With a `shell` it serves the client as well".
+13. Config page, reason: `it is not UTF-8` reads as a form of its own; it stands in the error's place.
+
+### Ernest's
+
+- TLS failure text raw (`Io.Other("TLS client: In state wait_cert_cr at ssl_handshake.erl:2314 ...")`) — line 45, Ernest's 285, already carried.
+- Met again, filed: constructors as errors (24), --config-dir refusal (26), stamped lines (27), beam.smp (25).
+
+### Checked sound
+
+Listener lines; failed listens; usage and refusals; new config rules; stderr lines (cannot accept, 500 path lines, turned-away lines); tls listener (key mode 0600/0400 taken, 0644/0640 refused); no shell 404s; node (ern config, pid, reload, stop); process (beam.smp, pgrep -f); make run and stop; copied config 403; ERN wrapper; make smoke args; make release / install; pieces at 65536/65537, HEAD, 304, 1.0, keep-alive; 200000-byte 404.html whole; module pages.
+
+### Not run
+
+Browser; operator's shell; `a listener ended`; a response caught before its first piece at the stop; Ctrl-C; make smoke against ernest-lang.org; make run on the example's own ports; systemd, setcap, logrotate.
+
+### Left in the clone
+
+round-K/build/ holds ernest_httpd-0.2.0.tar.gz and checksum from make release; round-K-scratch holds K's configurations, site, ws.py, a prefix, unpacked archive.

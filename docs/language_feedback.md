@@ -8,7 +8,7 @@ Line 35 was found on 2026-11-21 against `ern 0.10.0`, while Ernest's close that 
 
 Line 73 was found on 2026-11-30 against `ern 0.12.0`, by the launcher's test as the template's `v0.12.3` was taken, and filed the same day by the Feedback form, issue 21. Line 74 was found the same day against `ern 0.12.0`, as design §6 took a file in pieces, and filed so, issue 22. Line 75 was found the same day, as the pieces' tests closed a connection with a request unread, and filed by the Defect form, issue 23.
 
-Lines 76 to 81 were found the same day against `ern 0.12.0`, by the release review's readers at `f488ca0` and by the agent that built §12's reader, and filed the same day by the Feedback form, issues 24 to 29.
+Lines 76 to 81 were found the same day against `ern 0.12.0`, by the release review's readers at `f488ca0` and by the agent that built §12's reader, and filed the same day by the Feedback form, issues 24 to 29. Line 82 was found the same day against `ern 0.12.0`, as the session checked the round's finding of a later piece's read, and filed so, issue 30.
 
 Ernest answered lines 35 to 60 on 2026-11-26 with `ern 0.11.0+ab68ef61`; the lines it built, and those it declined for reasons agreed with, are gone (the log's *Ernest's answers to lines 35 to 60*), and each that stays has its answer beneath it. Lines 36, 37 and 61, built for 0.12.0, went at the floor's rise to `ern 0.12.0+99ee3c62`, and line 57, declined for a reason agreed with, the same day (the log's *Ernest's verdicts on c4553aa8*, *The floor at 0.12* and *The WebSocket stays the program's*). Ernest answered issues 2 to 12 on 2026-11-29: lines 64, 66 and 68 to 72, declined for reasons agreed with, are gone, lines 63 and 65 keep the half it took, and each line that stays has its answer beneath it (the log's *Ernest's verdicts on issues 2 to 12*).
 
@@ -65,3 +65,5 @@ Ernest answered lines 35 to 60 on 2026-11-26 with `ern 0.11.0+ab68ef61`; the lin
 80. **An empty path is answered `NotFound` by `Fs` and `Invalid` by `Os`, and E.17 says neither.** Filed as Ernest's issue 28.
 
 81. **E.23 says `readForever` answers as `read` does but for `Left(Timeout)`, and not which `Left` is left.** Filed as Ernest's issue 29.
+
+82. **`Fs` reads no file kept open, so a file read in ranges is two files where another is renamed over it between them.** Filed as Ernest's issue 30.

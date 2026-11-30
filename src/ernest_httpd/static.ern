@@ -289,12 +289,30 @@ fn contentType(site : Site, path : Path) : String =
         |> Optional.withDefault("application/octet-stream")
 
 // A file the file system refused to describe or to read, or did not answer
-// in time: said on standard error, the path's characters that would break
-// or turn the line written as their bytes, and answered 500.
+// in time: said on standard error as pathLine writes it, and answered 500.
 fn refused(path : Path, cause : Io.Error) : #(Http.Response, Body) = {
-    Io.printlnError(escaped(Path.toString(path)) <> ": " <> Io.show(cause));
+    Io.printlnError(pathLine(path, Io.show(cause)));
     plain(500)
 }
+
+/// The line a file's failure is said in on standard error: the path, `: `
+/// and the text. The path's control characters, U+0000 to U+001F and
+/// U+007F to U+009F, and its characters that turn or break a line, the
+/// marks and the embeddings, overrides and isolates of bidirectional text
+/// and the line and paragraph separators, are each written as their bytes
+/// in UTF-8, `\xHH`, as `ern` writes a path in a refusal, so that a file's
+/// name cannot forge or reorder a line. `serve` and `error` say a file the
+/// file system refuses in it, and the connection a later piece it cannot
+/// read whole (design §6).
+///
+/// ### Examples
+///
+/// ```ernest
+/// ErnestHttpd.Static.pathLine(Path("site/a\nb.txt"), "Io.Denied")
+/// // => "site/a\\x0Ab.txt: Io.Denied"
+/// ```
+export fn pathLine(path : Path, text : String) : String =
+    escaped(Path.toString(path)) <> ": " <> text
 
 // The text with each control character, U+0000 to U+001F and U+007F to
 // U+009F, and each character that turns or breaks a line written as its
@@ -1033,3 +1051,13 @@ let escapesRefusedPaths = Test.Case(name = "escapes the path a refusal writes", 
                           <> "/\\xC2\\x9B31m\\xE2\\x80\\xAEtxt.exe\\xE2\\x80\\xA8forged: line"
                           <> "\\x1B\\x7F\\\u{E9}\\xE2\\x81\\xA9: Io.Denied\n")))
 })
+
+// design §5: pathLine writes the path, `: ` and the text, the path's
+// characters that break or turn a line, U+000A and U+202E among them, each
+// as its bytes in UTF-8, `\xHH`, and the text as it is.
+let writesPathLines =
+    Test.Case(name = "writes the line of a file's failure",
+              run = fn() =
+                  Test.equal(pathLine(Path("site/a\n\u{202E}b.txt"),
+                                      "the file ended before its size"),
+                             "site/a\\x0A\\xE2\\x80\\xAEb.txt: the file ended before its size"))

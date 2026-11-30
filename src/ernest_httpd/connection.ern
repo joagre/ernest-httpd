@@ -12,7 +12,10 @@
 /// file larger than a piece with its first piece and then a piece at a
 /// time, each read within the file deadline; the connection is kept for
 /// the next request, the bytes after the head carried over, or closed, as
-/// HTTP/1.1 and HTTP/1.0 have it.
+/// HTTP/1.1 and HTTP/1.0 have it. A piece whose read fails, or finds the
+/// file ended before its size, closes the connection, and is said on
+/// standard error, the file's path and the error, as `Static.pathLine`
+/// writes them.
 ///
 /// A request on the shell's path is answered as `Shell.handshake` says: a
 /// refusal closes the connection, and after the 101 the connection is the
@@ -314,18 +317,35 @@ fn sent(connection : Connection, response : Http.Response, body : Static.Body) :
 // The file's pieces after the bytes written, each read at the bytes
 // written within the file deadline and written within the write deadline,
 // until the size is written; None where a read fails or answers fewer
-// bytes than it asks for, the file having ended before its size, or where
-// a write fails or does not end in time.
+// bytes than it asks for, the file having ended before its size, each said
+// on standard error as Static.pathLine writes it, or where a write fails
+// or does not end in time.
 fn piecesSent(connection : Connection, path : Path, size : Int, written : Int) : Optional(Unit) =
     if written >= size then
         Some(Unit)
     else {
         let timeouts = connection.server.config.timeouts;
         let count = Int.min(Static.piece, size - written);
-        let bytes <- Either.toOptional(Fs.readRange(path, written, count, timeouts.file));
-        let _ <- if Bytes.size(bytes) == count then Some(Unit) else None;
+        let bytes <- readPiece(path, written, count, timeouts.file);
         let _ <- Either.toOptional(writePiece(connection.socket, bytes, timeouts.write));
         piecesSent(connection, path, size, written + count)
+    }
+
+// A piece of the file, the count of its bytes at the offset, read within
+// the milliseconds; None where the read fails or answers fewer bytes, said
+// on standard error.
+fn readPiece(path : Path, offset : Int, count : Int, ms : Int) : Optional(Bytes) =
+    match Fs.readRange(path, offset, count, ms) {
+        Right(bytes) when Bytes.size(bytes) == count ->
+            Some(bytes)
+      | Right(_) -> {
+            Io.printlnError(Static.pathLine(path, "the file ended before its size"));
+            None
+        }
+      | Left(error) -> {
+            Io.printlnError(Static.pathLine(path, Io.show(error)));
+            None
+        }
     }
 
 // A later piece of a body Content-Length frames, written within the
@@ -1504,25 +1524,33 @@ fn changedWhileWritten(content : Bytes,
 
 // design §6: a piece's read that answers fewer bytes than the size leaves,
 // or that fails, closes the connection after what it wrote, told to
-// neither the log nor the listener after Writing: the long file is cut to
-// its first piece, so that each read the connection makes after the cut
-// answers none, or its mode is made 0, so that each read is refused, while
-// the connection's writes wait on a client that has read its first piece;
-// the client then reads on, whole pieces of the file, read before the
-// change, fewer than all, and the close, and the connection returns.
+// neither the log nor the listener after Writing, and said on standard
+// error as Static.pathLine writes it: the long file is cut to its first
+// piece, so that each read the connection makes after the cut answers
+// none, said as the file ended before its size, or its mode is made 0, so
+// that each read is refused, said as Io.Denied, while the connection's
+// writes wait on a client that has read its first piece; the client then
+// reads on, whole pieces of the file, read before the change, fewer than
+// all, and the close, and the connection returns.
 let closesWhereAPieceIsShort =
     Test.Case(name = "closes where a file's piece is not read whole", run = fn() = {
         let content = patterned(longSize);
         let path = Path(scratch <> "/site/long.bin");
         let _ = Fs.setMode(path, 0o600, 5000);
-        let cut =
-            changedWhileWritten(content,
-                                fn() = siteFile("long.bin", Bytes.slice(content, 0, Static.piece)));
-        let refused =
-            changedWhileWritten(content, fn() = Either.mapLeft(Fs.setMode(path, 0, 5000), Io.show));
+        let truncate = fn() = siteFile("long.bin", Bytes.slice(content, 0, Static.piece));
+        let lock = fn() = Either.mapLeft(Fs.setMode(path, 0, 5000), Io.show);
+        let #(cut, whileCut) = Test.capture(fn() = changedWhileWritten(content, truncate));
+        let #(refused, whileRefused) = Test.capture(fn() = changedWhileWritten(content, lock));
         let _ = Fs.setMode(path, 0o600, 5000);
         let closed = Right(#(["RequestRead", "Writing"], "Returned", "cut after whole pieces"));
-        Test.equal(#(cut, refused), #(closed, closed))
+        Test.equal(#(cut,
+                     String.fromUtf8(whileCut.stderr),
+                     refused,
+                     String.fromUtf8(whileRefused.stderr)),
+                   #(closed,
+                     Some(Path.toString(path) <> ": the file ended before its size\n"),
+                     closed,
+                     Some(Path.toString(path) <> ": Io.Denied\n")))
     })
 
 // What a client of a TLS listener that wrote plain text reads first: `no
