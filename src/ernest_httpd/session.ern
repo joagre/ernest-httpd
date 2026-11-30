@@ -4,43 +4,43 @@
 ///
 /// `serve` is the session's whole life, in a process the sessions spawn. It
 /// starts the shell's command under a terminal of the page's size, with the
-/// server's `PATH` and `HOME` and no other variable, reads
-/// the terminal through a reader of its own, which alone calls
-/// `Os.readForever`, and writes the visitor's keys to it through a writer of its own, which
-/// alone calls `Os.write`. The reader reads once for each `Read` the
-/// session sends: at an attach, and then once the attached shell has
-/// written the last piece of output, its `Written`, so that a page that
-/// takes its output slowly, or no page, holds the program back as a full
-/// terminal does, and the piece a read answered after a detach is held for
-/// the next shell. Keys that come while a write is under way are held,
-/// joined, up to `message-limit` bytes, and keys that would pass them
-/// dropped whole, so that the session never waits on a program that reads
-/// nothing; a write past its deadline is waited out before the next, so
-/// that the program's input holds one write at most. One shell is attached
-/// at a time: an attach takes the session over, and the shell attached
-/// before is told `Ended(4002)`. Each shell attached is told so, `New`
-/// where it is the first since the session's start and `Joined` after it.
-/// What a shell sends the session, its keys, a resize, an extension, its
-/// stop and its word that a piece is written, carries the shell, and the
-/// session drops it from a shell not attached, so that a shell taken over
-/// reaches the session no more. A resize is answered `Resized`, so that the
-/// shell keeps one outstanding and the session's mailbox holds one at most.
+/// server's `PATH` and `HOME` and no other variable, reads the terminal
+/// through a reader of its own, which alone calls `Os.readForever`, and
+/// writes the visitor's keys to it through a writer of its own, which alone
+/// calls `Os.write`. The reader reads once for each `Read` the session
+/// sends: at an attach, and then once the attached shell has written the
+/// last piece of output, its `Written`, so that a page that takes its output
+/// slowly, or no page, holds the program back as a full terminal does, and
+/// the piece a read answered after a detach is held for the next shell. Keys
+/// that come while a write is under way are held, joined, up to
+/// `message-limit` bytes, and keys that would pass them dropped whole, so
+/// that the session never waits on a program that reads nothing; a write
+/// past its deadline is waited out before the next, so that the program's
+/// input holds one write at most. One shell is attached at a time: an attach
+/// takes the session over, and the shell attached before is told
+/// `Ended(4002)`. Each shell attached is told so, `New` where it is the
+/// first since the session's start and `Joined` after it. What a shell sends
+/// the session, its keys, a resize, an extension, its stop and its word that
+/// a piece is written, carries the shell, and the session drops it from a
+/// shell not attached, so that a shell taken over reaches the session no
+/// more. A resize is answered `Resized`, so that the shell keeps one
+/// outstanding and the session's mailbox holds one at most.
 ///
 /// The session lives `lifetime` milliseconds from its start, its last key or
 /// its last `Extend`, kept by one alarm at a time, and the attached shell is
 /// told `Warning` `warning` milliseconds before the end. It ends with a
 /// close code: 4001 at its deadline, 4004 at its program's exit or the
 /// visitor's `Stop`, 4003 where its program cannot start, 1011 where its
-/// reader or its writer ends first, as the reader does where the program's
-/// process ends, its read faulting, and the code an `End` gives. As its end
-/// begins it calls the sessions, `Ending`, which answer once its cookie
-/// names it no more, and tells the attached shell the end's code; then it
-/// ends its writer, hangs its terminal up, reads on until its program exits
-/// or `hangup` milliseconds pass, kills the program where it has not
-/// exited, with its process group, and tells the end's code to every shell
-/// whose attach has reached it since. What the program started outside
-/// that group, an interactive shell's jobs and what `setsid` starts among
-/// it, may outlive the session.
+/// reader or its writer ends first, as the reader does, its read faulting,
+/// where the running program's process is ended without the program's exit,
+/// and the code an `End` gives. As its end begins it calls the sessions,
+/// `Ending`, which answer once its cookie names it no more, and tells the
+/// attached shell the end's code; then it ends its writer, hangs its
+/// terminal up, reads on until its program exits or `hangup` milliseconds
+/// pass, kills the program where it has not exited, with its process group,
+/// and tells the end's code to every shell whose attach has reached it
+/// since. What the program started outside that group, an interactive
+/// shell's jobs and what `setsid` starts among it, may outlive the session.
 ///
 /// A session that ends otherwise, by a fault or a kill, ends its program
 /// with it. Its reader and its writer each monitor it, and return at its

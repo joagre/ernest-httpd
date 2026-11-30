@@ -36,7 +36,7 @@ What comes when its condition does.
 - **Line 78**, its issue 26: the README's node paragraph is read against the refusal's new words.
 - **Line 79**, its issue 27: the lines the server writes on standard error are written by the stamping function `Io` then gives.
 - **Line 80**, its issue 28: `access-log`'s `not be empty` and the tests of an empty path take what E.17 then says.
-- **Line 81**, its issue 29: the session's clauses for a `Left` of `readForever` stay or go as E.23 then lists.
+- **Line 81**, its issue 29: E.23 lists no `Left` of `readForever`, so the session's clause for one faults, as a shape the library rules out, or goes where the type then holds none.
 - **Line 82**, its issue 30: the connection reads a file's later pieces through the file it opened, and the known issue of a file replaced during its download goes.
 
 **Ernest's site.** Design §11's messages stay as Ernest's site speaks them, and a change to them is told to Ernest's session before it is built.

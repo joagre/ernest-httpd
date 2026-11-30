@@ -3,10 +3,10 @@
 /// batches (design §8).
 ///
 /// The program starts it once, with `start`, and each connection sends it an
-/// `Entry` for each response written whole, once the socket's host has taken
-/// its last bytes, which may be before the client has them. The process holds
-/// no file open: each batch is one `Fs.append`, which opens the file by its
-/// path, so that a file renamed by a rotation is begun anew at the next
+/// `Entry` for each response written whole, once the operating system has
+/// taken its last bytes, which may be before the client has them. The process
+/// holds no file open: each batch is one `Fs.append`, which opens the file by
+/// its path, so that a file renamed by a rotation is begun anew at the next
 /// batch. A batch is every message waiting when the process takes one, so
 /// that a busy server opens the file once for many lines; nothing but what
 /// has arrived decides it.

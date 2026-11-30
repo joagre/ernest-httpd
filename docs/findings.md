@@ -6,12 +6,7 @@ The release review's findings, read at `f488ca0` on 2026-11-30 as `docs/release.
 
 The review's own lines are each done, dropped or planned, as the log's entries of 2026-11-30 say.
 
-### K, the round at `05debc9`
-
-- **R5.** The Connection page reads as one write deadline for the whole response, where it holds for each write, a piece among them.
-- **R9.** The AccessLog page's "once the socket's host has taken its last bytes" is opaque; the README's half is done.
-- **R10.** The Session page's 4004 "at its program's exit" and 1011 "where the program's process ends" read as one event, and its line holding `Os.readForever` runs to 87 columns.
-- **R13.** The Config page's `reason` reads `it is not UTF-8` as a form of its own, where it stands in the error's place.
+The round's R5, R9, R10 and R13 are done, as the log's *The round's sentences* says, and the second round's lines come here.
 
 ## The readers' lists
 

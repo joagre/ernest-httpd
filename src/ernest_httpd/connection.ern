@@ -8,14 +8,14 @@
 /// served, or by the shell where the server has sessions and the target's
 /// path is the shell's, and by the client, `Client.serve`, where it is the
 /// client's (design §14). Every response carries `Date` and the
-/// configuration's headers, and is written within the write deadline, a
-/// file larger than a piece with its first piece and then a piece at a
-/// time, each read within the file deadline; the connection is kept for
-/// the next request, the bytes after the head carried over, or closed, as
-/// HTTP/1.1 and HTTP/1.0 have it. A piece whose read fails, or finds the
-/// file ended before its size, closes the connection, and is said on
-/// standard error, the file's path and the error, as `Static.pathLine`
-/// writes them.
+/// configuration's headers, and is written whole within the write deadline,
+/// or, for a file larger than a piece, its head with its first piece and
+/// then each later piece, each within the write deadline and read within the
+/// file deadline; the connection is kept for the next request, the bytes
+/// after the head carried over, or closed, as HTTP/1.1 and HTTP/1.0 have it.
+/// A piece whose read fails, or finds the file ended before its size, closes
+/// the connection, and is said on standard error, the file's path and the
+/// error, as `Static.pathLine` writes them.
 ///
 /// A request on the shell's path is answered as `Shell.handshake` says: a
 /// refusal closes the connection, and after the 101 the connection is the
