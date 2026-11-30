@@ -6,19 +6,13 @@ The release review's findings, read at `f488ca0` on 2026-11-30 as `docs/release.
 
 ### K, the cold reader
 
-- **K3.** The access log writes a response's line once the host has taken it, before its client has it, where the README and the `AccessLog` page say "written".
+- **K3.** The `AccessLog` page says "the time it was written" of an entry, which is made once the host has taken the response's last bytes; the README now says so.
 - **K4.** `a shell started, 1 running` is written before a program that cannot start says `cannot start ern: Io.NotFound`.
-- **K5.** The server's process is `beam.smp`, which `pgrep ernest_httpd` does not find, and a run with no `--config-dir` has no pid file; the README says to signal it and not how to find it.
-- **K6.** The README leaves `--config-dir` to Ernest's guide: not that `ern config` makes the directory first, nor what the server gains as a node.
 - **K7.** As a node, the node's `listening on` line on standard error and the server's on standard output have one form.
 - **K8.** The lines the server writes on standard error are listed nowhere a user reads.
 - **K9.** Operator messages show Ernest's constructors, `Io.Other("address already in use")` and `Io.NotFound`.
-- **K10.** `README.md`'s paragraph on the configuration is one sentence of five facts, and gives neither the access log's directory nor `make xterm` as a command for an unpacked archive.
-- **K11.** `README.md`'s "A file not called `ern` is not reached this way" took three readings.
-- **K12.** The README's *Running* does not say the launcher takes `ERN=`, and `cannot run ern` names no remedy.
+- **K12.** The launcher's `cannot run ern` names no remedy, the template's; the README now says the launcher takes `ERN=`.
 - **K13.** No `tls` listener and no configuration without a `shell` is shown.
-- **K14.** `examples/README.md`'s paragraph on `localhost` is one sentence of about 110 words.
-- **K15.** The README does not say that `make release` runs in a checkout alone.
 - **K16.** Ernest's: `Tcp.write` takes a write whole and holds it, so a server cannot bound memory per connection without cutting the body itself, and E.18's sentence on it took three readings.
 - **K17.** Ernest's: no function writes an `Io.Error` in words.
 - **K18.** Ernest's: a running program is `beam.smp` to `ps`, and a run that is no node has no pid file.
@@ -35,7 +29,7 @@ The release review's findings, read at `f488ca0` on 2026-11-30 as `docs/release.
 - **C6.** The same work is written twice or more: `isControl`, the first code point's test, `lists`, the alias `header` four times, the byte escape, the test certificate and key, and `Smoke.parsed`'s read.
 - **C7.** `Hosts.named` reads every configured host again on every request.
 - **C8.** `civilTime` takes the month by arithmetic on a packed string.
-- **C9.** The launcher's comment and design §13 say "an empty directory" where the code refuses an empty argument.
+- **C9.** The launcher's comment says "an empty directory" where the code refuses an empty argument; design §13 says the code's.
 - **C10.** `told` in the session does not say its work.
 - **C11.** `make smoke` passes `$(HOST) $(CONFIG)` unquoted, so a path with a space is refused with the usage line.
 - **C12.** The remote address is asked twice for each connection.
