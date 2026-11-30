@@ -6,7 +6,14 @@ The release review's findings, read at `f488ca0` on 2026-11-30 as `docs/release.
 
 The review's own lines are each done, dropped or planned, as the log's entries of 2026-11-30 say.
 
-The round's R5, R9, R10 and R13 are done, as the log's *The round's sentences* says, and the second round's lines come here.
+The round's R5, R9, R10 and R13 are done, as the log's *The round's sentences* says.
+
+### K, the second round at `8158bea`
+
+- **S2.** The README's stop writes a response "whole where it is no larger": a response a connection has handed to Ernest's runtime and that the kernel has not taken dies with the node, 4424 of 65536 bytes under a 4096-byte send buffer.
+- **S3.** The README's stop budget, `timeouts.write` and `timeouts.file` together, misses a close's wait after a write that times out, E.18's 5 seconds after a client's last take and up to 3 minutes: 10.59 s against 7.
+- **S6.** `pathLine` leaves U+061C, the Arabic letter mark, unescaped, and its page and §5 say "as `ern` writes a path in a refusal", where `ern` escapes control characters alone.
+- **SE1 to SE3.** Ernest's: `Tcp.write`'s "the host" reads as the operating system; `ern` writes a path's bidirectional controls raw in a refusal; the Os page's "the program's process" reads as the operating system's, and a kill of `ern_exec` is called a fault of the installation.
 
 ## The readers' lists
 
@@ -182,3 +189,27 @@ Browser; operator's shell; `a listener ended`; a response caught before its firs
 ### Left in the clone
 
 round-K/build/ holds ernest_httpd-0.2.0.tar.gz and checksum from make release; round-K-scratch holds K's configurations, site, ws.py, a prefix, unpacked archive.
+
+## K, the second round, at 8158bea (2026-11-30, Fable 5.2 high)
+
+Over what the round's fixes wrote since `05debc9`, numbered as K numbered them, S1 to S8 and SE1 to SE3; the session's digest of K's list.
+
+Defects
+1. README:43 + AccessLog page: "once the operating system has taken its last bytes" is wrong: the entry is sent once Ernest's runtime has taken them (Tcp.write's "the host"); run: 1,015,808-byte file, deaf client, log line at 1 s, kernel queue 986,112; at a stop the client read 987,078. Fix: "once Ernest's runtime has taken its last bytes, which may be before the operating system or the client has them".
+2. README:124 the stop: "whole where it is no larger" false: with a 4096-byte send buffer (unshare -rn), 65,536-byte file, client read 4,424, log 200 65536; 32 MiB file 4,421 bytes. Default loopback buffers hide it. Fix: "a response under way is cut where it stands, and the client reads what the operating system already held for it, which may be less than a small response's whole."
+3. README:124 "Give the stop timeouts.write and timeouts.file together": the stop took timeouts.write + ~5 s (Tcp.close's wait) whatever timeouts.file: write 6000/file 1000 -> 10.59 s; write 3000/file 1000 -> 7.62 s. Two pipelined /mid.bin, nothing read, signal at 1 s. A service manager on the README's budget kills before the end. Fix: add the close's 5 s, or bound the close at the end.
+
+Clarity
+4. Session page: "the running program's process is ended without the program's exit" reads as the OS process; kill -KILL cat -> 4004, kill ern_exec -> 1011.
+5. README What it writes / Ernest's lines: a fault's line and trace (`the process of ErnestHttpd.Session.serve:159 faulted: the runtime's helper ern_exec failed`) unlisted.
+6. pathLine doc: U+061C (Arabic letter mark) unescaped (design's list lacks it); "as ern writes a path in a refusal" holds for the form only, ern escapes control characters alone.
+7. README:99: a file replaced by a smaller one is mixed then cut, unsaid.
+8. README:117 stamps "a file or a pipe"; Config.reason's alternatives need semicolons.
+
+Ernest's
+E1. Tcp.write page's "the host" reads as the OS.
+E2. ern writes bidi controls raw in a refusal (report §11 promises control characters only).
+E3. Os page's "the program's process" reads as the OS's; Os.start calls ern_exec failed "a fault of the installation" yet a kill of ern_exec gives it.
+
+Sound: replaced/removed file; later piece unreadable lines; stop with a download (gone 0.05 s, 143); launcher lines and statuses; refusals; Ernest's end lines; node; shell lines; client 200/404; tls; design link after install.
+Not run: stop between head and first piece on default buffers; most-at-once/per-address; cannot accept; listener ended; make run; browser.

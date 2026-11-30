@@ -32,15 +32,16 @@
 /// close code: 4001 at its deadline, 4004 at its program's exit or the
 /// visitor's `Stop`, 4003 where its program cannot start, 1011 where its
 /// reader or its writer ends first, as the reader does, its read faulting,
-/// where the running program's process is ended without the program's exit,
-/// and the code an `End` gives. As its end begins it calls the sessions,
-/// `Ending`, which answer once its cookie names it no more, and tells the
-/// attached shell the end's code; then it ends its writer, hangs its
+/// where Ernest's process that holds the program ends before the program does,
+/// as where Ernest's helper `ern_exec` is killed, a program killed being an
+/// exit, 4004; and the code an `End` gives. As its end begins it calls the
+/// sessions, `Ending`, which answer once its cookie names it no more, and
+/// tells the attached shell the end's code; then it ends its writer, hangs its
 /// terminal up, reads on until its program exits or `hangup` milliseconds
 /// pass, kills the program where it has not exited, with its process group,
-/// and tells the end's code to every shell whose attach has reached it
-/// since. What the program started outside that group, an interactive
-/// shell's jobs and what `setsid` starts among it, may outlive the session.
+/// and tells the end's code to every shell whose attach has reached it since.
+/// What the program started outside that group, an interactive shell's jobs
+/// and what `setsid` starts among it, may outlive the session.
 ///
 /// A session that ends otherwise, by a fault or a kill, ends its program
 /// with it. Its reader and its writer each monitor it, and return at its

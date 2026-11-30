@@ -40,7 +40,7 @@ fn waiting(acc : List(LogMsg)) : List(LogMsg) receiving LogMsg =
     }
 ```
 
-A connection sends it an `Entry` for each response it has written whole, once the operating system has taken its last bytes, which may be before the client has them. The process takes one message and every other that waits, and appends their lines to the file in one write. So a busy server opens the file once for many lines, with no count and no timer to tune. `Flush` is the program's end, asking that every entry sent before it be written.
+A connection sends it an `Entry` for each response it has written whole, once Ernest's runtime has taken its last bytes, which may be before the operating system or the client has them. The process takes one message and every other that waits, and appends their lines to the file in one write. So a busy server opens the file once for many lines, with no count and no timer to tune. `Flush` is the program's end, asking that every entry sent before it be written.
 
 To see the server at work, open [ernest-lang.org](https://ernest-lang.org) and press Try it. To run it on your own machine, with the Ernest that *Building* names on your `PATH`:
 
@@ -96,7 +96,7 @@ Once `make install` has put it under a prefix, the installed `ernest_httpd` runs
 
 The configuration is one JSON file, whose relative paths name files under the working directory. Every field of it but `shell` is required, an empty one written empty, `"content-types": {}`. The design's §4, [`docs/design.md`](docs/design.md), installed with this README under the prefix's share/doc, is its reference, each member as the file spells it with its rule. `examples/site/config.json` is one that `make run` serves, which first makes its access log's directory, `mkdir -p build/examples/site`, and fetches xterm.js, `make xterm`; the launcher run on it otherwise needs both done first.
 
-The site's files are read as they are served, one larger than 64 KiB a piece at a time by its path. So a file replaced while a client downloads it past its first 64 KiB is served as the old file's first bytes and the new file's after them, under the old size and a 200, and one removed then is cut.
+The site's files are read as they are served, one larger than 64 KiB a piece at a time by its path. So a file replaced while a client downloads it past its first 64 KiB is served as the old file's first bytes and the new file's after them, under the old size and a 200, cut where a smaller file ends, and one removed then is cut.
 
 `make run` serves the example site under `examples/site/`, its pages and its shell, on localhost; [`examples/README.md`](examples/README.md) says what it shows and how to try it.
 
@@ -114,7 +114,7 @@ Standard output has the `listening on` lines, one for each listener, `listening 
 - `a shell started, N running`, written once the shell's limits admit it and before its program starts, or a shell turned away, `a shell was turned away by shell.most-at-once, N running`, `by shell.per-address, N running from its address` or `by shell.starts, N started from its address`;
 - `cannot start `, the program `shell.command` names, `: ` and the error, after its `a shell started` line, where the program does not start.
 
-Ernest writes lines of its own there, *Running Ernest*'s §7: two at every stop, as the end waits for the server and as the server answers, and, run as a node, the node's own `listening on` and its address at the start, with no kind after it. Where standard error is a file, Ernest's lines carry a time and the server's do not. The design's §2, §5, §6, §7, §8, §12 and §13 own the exact forms.
+Ernest writes lines of its own there, *Running Ernest*'s §7: two at every stop, as the end waits for the server and as the server answers, a fault's line with its trace beneath it, as where a session closes with 1011, and, run as a node, the node's own `listening on` and its address at the start, with no kind after it. Where standard error is a file or a pipe, Ernest's lines carry a time and the server's do not. The design's §2, §5, §6, §7, §8, §12 and §13 own the exact forms.
 
 ### Under a service manager
 

@@ -156,9 +156,9 @@ export fn parse(text : String) : Either(Error, Config) = {
 
 /// The error in prose, which the operator reads after the file's path:
 /// `cannot read the file: ` and the error, or `it is not UTF-8` in the
-/// error's place for a text that is not, without its bytes, `is not JSON: `
-/// and the error in words, where it stands and what was not expected or
-/// cannot be read, `names the member `, the name and ` twice`, the field,
+/// error's place for a text that is not, without its bytes; `is not JSON: `
+/// and the error in words, where it stands and what was not expected or cannot
+/// be read; `names the member `, the name and ` twice`; or the field,
 /// ` must `, the rule, `: ` and the value refused, or, where there is no
 /// value, the field, a space and the rule.
 export fn reason(error : Error) : String =
