@@ -5,10 +5,13 @@
 /// A connection makes the site once, with `site`, from the configuration's
 /// root and content types, and answers each request with `serve`, whatever
 /// its method and target; it adds `Date` and the configuration's headers to
-/// the response before it writes it. `error` is the response of a status
-/// the connection answers itself, `methodNotAllowed` the one of a method it
-/// does not serve, and `withoutBody` makes either a `HEAD`'s, which
-/// `withoutBodyForHead` does where the request is a `HEAD`.
+/// the response before it writes it. A body is in hand, `Whole`, or is a
+/// file larger than a piece, `piece` bytes, `Pieces`: its first piece in
+/// hand, and the path and the size of the file, whose later pieces the
+/// connection reads and writes one at a time (design §6). `error` is the
+/// response of a status the connection answers itself, `methodNotAllowed`
+/// the one of a method it does not serve, and `withoutBody` makes either a
+/// `HEAD`'s, which `withoutBodyForHead` does where the request is a `HEAD`.
 /// `pathAndQuery` reads a target as `serve` reads it, for what a
 /// request's host decides before the site serves it (design §9).
 ///
@@ -22,9 +25,14 @@
 ///
 /// ```ernest
 /// let request = Http.Request(method = "POST", target = "/", version = Http.http11, headers = []);
-/// let #(response, body) =
-///     ErnestHttpd.Static.serve(ErnestHttpd.Static.site(Path("site"), Map.empty), request, 1000);
-/// #(response.status, response.headers, String.fromUtf8(body))
+/// match ErnestHttpd.Static.serve(ErnestHttpd.Static.site(Path("site"), Map.empty),
+///                                request,
+///                                1000) {
+///     #(response, ErnestHttpd.Static.Whole(bytes)) ->
+///         #(response.status, response.headers, String.fromUtf8(bytes))
+///   | #(response, ErnestHttpd.Static.Pieces()) ->
+///         #(response.status, response.headers, None)
+/// }
 /// // => #(405, [Http.Header(name = "Allow", value = "GET, HEAD"), Http.Header(name = "Content-Type", value = "text/plain; charset=utf-8")], Some("405 Method Not Allowed\n"))
 /// ```
 
@@ -35,6 +43,12 @@
 /// The site a request for a file is served from: the root its files stand
 /// under, and the table of content types by extension, each with its dot.
 export type Site = Site(root : Path, contentTypes : Map(String, String))
+
+/// A response's body: its bytes in hand, `Whole`, or a file larger than a
+/// piece, `Pieces`: its first piece in hand, the path it is read from and
+/// its size, the rest of which the connection reads and writes a piece at
+/// a time.
+export type Body = Whole(Bytes) | Pieces(first : Bytes, path : Path, size : Int)
 
 //
 // The site
@@ -61,6 +75,10 @@ export let contentTypes : Map(String, String) =
                   #(".xml", "application/xml"),
                   #(".wasm", "application/wasm")])
 
+/// The bytes a file is read and written in, 65536: a file of at most a
+/// piece is served whole, and a larger one a piece at a time.
+export let piece : Int = 65536
+
 /// The site of the root, its table the built-in one extended by
 /// `contentTypes`, whose type wins for an extension both have.
 ///
@@ -84,11 +102,15 @@ export fn site(root : Path, contentTypes : Map(String, String)) : Site =
 /// followed, one that leads out of the root among them, and a segment that
 /// begins with `.` answers 404, but for `.` and `..`, which answer 400.
 ///
+/// A file whose size is at most a piece is answered whole, `Whole`, and a
+/// larger one `Pieces`: its first piece, its path and its size, with its
+/// size as `Content-Length`, the connection reading and writing the rest.
+///
 /// `GET` and `HEAD` are served, and a `HEAD` answers the `GET`'s response
-/// with no body and, but for a 304, its body's size as `Content-Length`;
-/// any other method answers 405. A file the file system refuses to describe
-/// or to read answers 500, and the path and the error are written on
-/// standard error.
+/// with no body and, but for a 304, its body's size as `Content-Length`, a
+/// file's size for `Pieces`; any other method answers 405. A file the file
+/// system refuses to describe or to read answers 500, and the path and the
+/// error are written on standard error.
 ///
 /// ### Examples
 ///
@@ -101,7 +123,7 @@ export fn site(root : Path, contentTypes : Map(String, String)) : Site =
 /// response.status
 /// // => 400
 /// ```
-export fn serve(site : Site, request : Http.Request, ms : Int) : #(Http.Response, Bytes) =
+export fn serve(site : Site, request : Http.Request, ms : Int) : #(Http.Response, Body) =
     match request.method {
         "GET" -> get(site, request, ms)
       | "HEAD" -> withoutBody(get(site, request, ms))
@@ -119,28 +141,40 @@ export fn serve(site : Site, request : Http.Request, ms : Int) : #(Http.Response
 /// #(response.status, Http.header(response.headers, "Allow"))
 /// // => #(405, Some("GET, HEAD"))
 /// ```
-export let methodNotAllowed : #(Http.Response, Bytes) = {
+export let methodNotAllowed : #(Http.Response, Body) = {
     let #(response, body) = plain(405);
     #(Http.Response(..response, headers = header("Allow", "GET, HEAD") :: response.headers), body)
 }
 
-/// A `HEAD`'s response of a `GET`'s: its body dropped and, but for a 304,
-/// the body's size as its `Content-Length`. The connection drops so the
-/// body of a `HEAD` it refuses itself.
+/// A `HEAD`'s response of a `GET`'s: its body dropped, `Whole` and empty,
+/// and, but for a 304, the body's size as its `Content-Length`, a file's
+/// size for `Pieces`, in place of any the response carries, as a `Pieces`
+/// response carries one. The connection drops so the body of a `HEAD` it
+/// refuses itself.
 ///
 /// ### Examples
 ///
 /// ```ernest
 /// let ok = Http.Response(version = Http.http11, status = 200, headers = []);
-/// ErnestHttpd.Static.withoutBody(#(ok, <<104, 105>>))
-/// // => #(Http.Response(version = Http.Version(major = 1, minor = 1), status = 200, headers = [Http.Header(name = "Content-Length", value = "2")]), <<>>)
+/// ErnestHttpd.Static.withoutBody(#(ok, ErnestHttpd.Static.Whole(<<104, 105>>)))
+/// // => #(Http.Response(version = Http.Version(major = 1, minor = 1), status = 200, headers = [Http.Header(name = "Content-Length", value = "2")]), ErnestHttpd.Static.Whole(<<>>))
 /// ```
-export fn withoutBody(#(response, body) : #(Http.Response, Bytes)) : #(Http.Response, Bytes) =
+export fn withoutBody(#(response, body) : #(Http.Response, Body)) : #(Http.Response, Body) =
     if response.status == 304 then
-        #(response, <<>>)
+        #(response, Whole(<<>>))
     else {
-        let size = header("Content-Length", Int.toString(Bytes.size(body)));
-        #(Http.Response(..response, headers = response.headers <> [size]), <<>>)
+        let size = header("Content-Length", Int.toString(sizeOf(body)));
+        let headers =
+            List.filter(response.headers,
+                        fn(header) = String.toAsciiLower(header.name) != "content-length");
+        #(Http.Response(..response, headers = headers <> [size]), Whole(<<>>))
+    }
+
+// A body's size: its bytes', or its file's.
+fn sizeOf(body : Body) : Int =
+    match body {
+        Whole(bytes) -> Bytes.size(bytes)
+      | Pieces(=size) -> size
     }
 
 /// The response to the request, made a `HEAD`'s by `withoutBody` where the
@@ -151,19 +185,21 @@ export fn withoutBody(#(response, body) : #(Http.Response, Bytes)) : #(Http.Resp
 /// ### Examples
 ///
 /// ```ernest
-/// let ok = #(Http.Response(version = Http.http11, status = 200, headers = []), <<104, 105>>);
+/// let ok =
+///     #(Http.Response(version = Http.http11, status = 200, headers = []),
+///       ErnestHttpd.Static.Whole(<<104, 105>>));
 /// let head = Http.Request(method = "HEAD", target = "/", version = Http.http11, headers = []);
 /// let #(_, headBody) = ErnestHttpd.Static.withoutBodyForHead(ok, head);
 /// let #(_, getBody) =
 ///     ErnestHttpd.Static.withoutBodyForHead(ok, Http.Request(..head, method = "GET"));
 /// #(headBody, getBody)
-/// // => #(<<>>, <<104, 105>>)
+/// // => #(ErnestHttpd.Static.Whole(<<>>), ErnestHttpd.Static.Whole(<<104, 105>>))
 /// ```
-export fn withoutBodyForHead(response : #(Http.Response, Bytes),
-                             request : Http.Request) : #(Http.Response, Bytes) =
+export fn withoutBodyForHead(response : #(Http.Response, Body),
+                             request : Http.Request) : #(Http.Response, Body) =
     if request.method == "HEAD" then withoutBody(response) else response
 
-fn get(site : Site, request : Http.Request, ms : Int) : #(Http.Response, Bytes) =
+fn get(site : Site, request : Http.Request, ms : Int) : #(Http.Response, Body) =
     match asked(site, request) {
         Left(status) ->
             error(site, status, ms)
@@ -173,7 +209,8 @@ fn get(site : Site, request : Http.Request, ms : Int) : #(Http.Response, Bytes) 
                     if asksDirectory then
                         index(site, request, path <> Path("index.html"), ms)
                     else
-                        #(response(301, [header("Location", location(written, query))]), <<>>)
+                        #(response(301, [header("Location", location(written, query))]),
+                          Whole(<<>>))
               | Right(Fs.Entry(kind = Fs.File) as entry) when !asksDirectory ->
                     file(site, request, entry, ms)
               | Right(_) or Left(Io.NotFound) or Left(Io.Invalid) ->
@@ -197,7 +234,7 @@ fn queried(query : Optional(String)) : String =
     Optional.withDefault(Optional.map(query, fn(query) = "?" <> query), "")
 
 // A directory's index file, which is served where it is a regular file.
-fn index(site : Site, request : Http.Request, path : Path, ms : Int) : #(Http.Response, Bytes) =
+fn index(site : Site, request : Http.Request, path : Path, ms : Int) : #(Http.Response, Body) =
     match Fs.stat(path, ms) {
         Right(Fs.Entry(kind = Fs.File) as entry) -> file(site, request, entry, ms)
       | Right(_) or Left(Io.NotFound) or Left(Io.Invalid) -> error(site, 404, ms)
@@ -205,20 +242,28 @@ fn index(site : Site, request : Http.Request, path : Path, ms : Int) : #(Http.Re
     }
 
 // A regular file, answered 304 where the request's If-Modified-Since is at
-// or after its modification time, and otherwise read and served.
-fn file(site : Site, request : Http.Request, entry : Fs.Entry, ms : Int) : #(Http.Response, Bytes) =
+// or after its modification time, and otherwise served: read whole where
+// its size is at most a piece, and otherwise its first piece read, in
+// pieces with its size as Content-Length.
+fn file(site : Site, request : Http.Request, entry : Fs.Entry, ms : Int) : #(Http.Response, Body) =
     if isUnmodified(request, entry) then
-        #(response(304, []), <<>>)
-    else match Fs.read(entry.path, ms) {
-        Right(bytes) ->
-            #(response(200,
-                       [header("Content-Type", contentType(site, entry.path)),
-                        header("Last-Modified", Http.date(entry.modified))]),
-              bytes)
-      | Left(Io.NotFound) or Left(Io.NotAFile) ->
-            error(site, 404, ms)
-      | Left(cause) ->
-            refused(entry.path, cause)
+        #(response(304, []), Whole(<<>>))
+    else {
+        let headers =
+            [header("Content-Type", contentType(site, entry.path)),
+             header("Last-Modified", Http.date(entry.modified))];
+        let read = if entry.size <= piece then
+            Either.map(Fs.read(entry.path, ms), fn(bytes) = #(response(200, headers), Whole(bytes)))
+        else Either.map(Fs.readRange(entry.path, 0, piece, ms), fn(first) = {
+            let length = header("Content-Length", Int.toString(entry.size));
+            #(response(200, headers <> [length]),
+              Pieces(=first, path = entry.path, size = entry.size))
+        });
+        match read {
+            Right(answer) -> answer
+          | Left(Io.NotFound) or Left(Io.NotAFile) -> error(site, 404, ms)
+          | Left(cause) -> refused(entry.path, cause)
+        }
     }
 
 fn isUnmodified(request : Http.Request, entry : Fs.Entry) : Bool =
@@ -237,7 +282,7 @@ fn contentType(site : Site, path : Path) : String =
 // A file the file system refused to describe or to read, or did not answer
 // in time: said on standard error, the path's characters that would break
 // or turn the line written as their bytes, and answered 500.
-fn refused(path : Path, cause : Io.Error) : #(Http.Response, Bytes) = {
+fn refused(path : Path, cause : Io.Error) : #(Http.Response, Body) = {
     Io.printlnError(escaped(Path.toString(path)) <> ": " <> Io.show(cause));
     plain(500)
 }
@@ -373,17 +418,20 @@ fn form(request : Http.Request) : Optional(Uri.Reference) =
 /// ### Examples
 ///
 /// ```ernest
-/// let #(response, body) =
-///     ErnestHttpd.Static.error(ErnestHttpd.Static.site(Path("site"), Map.empty), 400, 1000);
-/// #(response.status, response.headers, String.fromUtf8(body))
+/// match ErnestHttpd.Static.error(ErnestHttpd.Static.site(Path("site"), Map.empty), 400, 1000) {
+///     #(response, ErnestHttpd.Static.Whole(bytes)) ->
+///         #(response.status, response.headers, String.fromUtf8(bytes))
+///   | #(response, ErnestHttpd.Static.Pieces()) ->
+///         #(response.status, response.headers, None)
+/// }
 /// // => #(400, [Http.Header(name = "Content-Type", value = "text/plain; charset=utf-8")], Some("400 Bad Request\n"))
 /// ```
-export fn error(site : Site, status : Int, ms : Int) : #(Http.Response, Bytes) =
+export fn error(site : Site, status : Int, ms : Int) : #(Http.Response, Body) =
     if status == 404 then {
         let path = site.root <> Path("404.html");
         match Fs.read(path, ms) {
             Right(bytes) ->
-                #(response(404, [header("Content-Type", "text/html; charset=utf-8")]), bytes)
+                #(response(404, [header("Content-Type", "text/html; charset=utf-8")]), Whole(bytes))
           | Left(Io.NotFound) or Left(Io.NotAFile) ->
                 plain(404)
           | Left(cause) ->
@@ -393,9 +441,9 @@ export fn error(site : Site, status : Int, ms : Int) : #(Http.Response, Bytes) =
         plain(status)
 
 // The status's response with its body plain text.
-fn plain(status : Int) : #(Http.Response, Bytes) =
+fn plain(status : Int) : #(Http.Response, Body) =
     #(response(status, [header("Content-Type", "text/plain; charset=utf-8")]),
-      String.toUtf8(Int.toString(status) <> " " <> Http.reason(status) <> "\n"))
+      Whole(String.toUtf8(Int.toString(status) <> " " <> Http.reason(status) <> "\n")))
 
 // A response of HTTP/1.1.
 fn response(status : Int, headers : List(Http.Header)) : Http.Response =
@@ -417,9 +465,12 @@ let scratch : String = "build/scratch/static"
 // The modification time of every file written, Sun, 06 Nov 1994 08:49:37 GMT.
 let modified : Int = 784111777000
 
-fn written(name : String, text : String) : Either(Io.Error, Unit) = {
+fn written(name : String, text : String) : Either(Io.Error, Unit) =
+    bytesWritten(name, String.toUtf8(text))
+
+fn bytesWritten(name : String, bytes : Bytes) : Either(Io.Error, Unit) = {
     let path = Path(scratch <> "/" <> name);
-    let _ <- Fs.write(path, String.toUtf8(text), 5000);
+    let _ <- Fs.write(path, bytes, 5000);
     Fs.setModified(path, modified, 5000)
 }
 
@@ -472,7 +523,7 @@ let dotted : Site = site(Path(scratch <> "/.dotted"), Map.empty)
 type Check = Check(site : Site, request : Http.Request, expected : Answer)
 
 // A response as a test compares it: its status, its headers, and its body
-// as text.
+// as text, None for one in pieces, which only the pieces' test serves.
 type Answer = Answer(status : Int, headers : List(Http.Header), body : Optional(String))
 
 fn request(method : String, target : String, headers : List(Http.Header)) : Http.Request =
@@ -482,8 +533,11 @@ fn request(method : String, target : String, headers : List(Http.Header)) : Http
 fn getting(site : Site, target : String, expected : Answer) : Check =
     Check(=site, request = request("GET", target, []), =expected)
 
-fn compared(#(response, body) : #(Http.Response, Bytes)) : Answer =
-    Answer(status = response.status, headers = response.headers, body = String.fromUtf8(body))
+fn compared(#(response, body) : #(Http.Response, Body)) : Answer =
+    Answer(status = response.status, headers = response.headers, body = match body {
+        Whole(bytes) -> String.fromUtf8(bytes)
+      | Pieces() -> None
+    })
 
 // Each check's request served once the scratch sites are prepared, and the
 // answers against those expected.
@@ -621,17 +675,90 @@ let answersHead = Test.Case(name = "answers a HEAD", run = fn() = {
 })
 
 // design §5: withoutBody drops a response's body and gives its size as
-// Content-Length, but for a 304's, which has none.
-let dropsBodies =
-    Test.Case(name = "drops a body for a HEAD",
-              run = fn() =
-                  Test.equal([compared(withoutBody(plain(404))),
-                              compared(withoutBody(#(response(304, []), <<>>)))],
-                             [Answer(..plainError(404),
-                                     headers = plainError(404).headers
-                                         <> [header("Content-Length", "14")],
-                                     body = Some("")),
-                              Answer(status = 304, headers = [], body = Some(""))]))
+// Content-Length, but for a 304's, which has none; a body in pieces gives
+// its file's size, in place of the Content-Length its response carries.
+let dropsBodies = Test.Case(name = "drops a body for a HEAD", run = fn() = {
+    let pieces =
+        #(response(200, [header("Content-Length", "70000"), header("Content-Type", "font/x-test")]),
+          Pieces(first = <<1, 2>>, path = Path("large.bin"), size = 70000));
+    Test.equal([compared(withoutBody(plain(404))),
+                compared(withoutBody(#(response(304, []), Whole(<<>>)))),
+                compared(withoutBody(pieces))],
+               [Answer(..plainError(404),
+                       headers = plainError(404).headers <> [header("Content-Length", "14")],
+                       body = Some("")),
+                Answer(status = 304, headers = [], body = Some("")),
+                Answer(status = 200,
+                       headers = [header("Content-Type", "font/x-test"),
+                                  header("Content-Length", "70000")],
+                       body = Some(""))])
+})
+
+// The bytes of a test's file of the size: 0 to 250 over and over, so that
+// a piece read at another offset than its own holds other bytes, a piece
+// being 25 bytes past a multiple of 251.
+fn patterned(size : Int) : Bytes =
+    match Bytes.fromList(List.range(0, 250)) {
+        Some(cycle) -> Bytes.slice(Bytes.repeat(cycle, size / 251 + 1), 0, size)
+      | None -> fault("0 to 250 are octets, each of which Bytes.fromList takes")
+    }
+
+// A response as the pieces' test compares it: its status, its headers, and
+// its body by what it holds of the file.
+fn pieced(#(response, body) : #(Http.Response, Body),
+          file : Bytes) : #(Int, List(Http.Header), String) =
+    #(response.status, response.headers, match body {
+        Whole(bytes) ->
+            "Whole(" <> heldOf(bytes, file) <> ")"
+      | Pieces(=first, =path, =size) ->
+            "Pieces("
+                <> heldOf(first, file)
+                <> ", "
+                <> Path.toString(path)
+                <> ", "
+                <> Int.toString(size)
+                <> ")"
+    })
+
+// What the bytes are of the file: the file, its first piece, none, or
+// their count where they are other bytes.
+fn heldOf(bytes : Bytes, file : Bytes) : String =
+    if bytes == file then
+        "the file"
+    else if bytes == Bytes.slice(file, 0, piece) then
+        "its first piece"
+    else if Bytes.isEmpty(bytes) then
+        "none"
+    else
+        Int.toString(Bytes.size(bytes)) <> " other bytes"
+
+// design §5: a file whose size, as Fs.stat reads it, is a piece is served
+// whole; one of a piece and a byte in pieces, its first piece read from 0,
+// its path and its size, with its size as Content-Length after the file's
+// headers; and a HEAD of it answers Content-Length its size once, and its
+// body whole and empty.
+let servesPieces = Test.Case(name = "serves a file larger than a piece in pieces", run = fn() = {
+    let whole = patterned(piece);
+    let larger = patterned(piece + 1);
+    let result = {
+        let _ <- prepared();
+        let _ <- bytesWritten("site/piece.bin", whole);
+        let _ <- bytesWritten("site/larger.bin", larger);
+        Right([pieced(serve(withPage, request("GET", "/piece.bin", []), 5000), whole),
+               pieced(serve(withPage, request("GET", "/larger.bin", []), 5000), larger),
+               pieced(serve(withPage, request("HEAD", "/larger.bin", []), 5000), larger)])
+    };
+    let typed =
+        [header("Content-Type", "application/octet-stream"),
+         header("Last-Modified", "Sun, 06 Nov 1994 08:49:37 GMT")];
+    let sized = typed <> [header("Content-Length", "65537")];
+    Test.equal(result,
+               Right([#(200, typed, "Whole(the file)"),
+                      #(200,
+                        sized,
+                        "Pieces(its first piece, " <> scratch <> "/site/larger.bin, 65537)"),
+                      #(200, sized, "Whole(none)")]))
+})
 
 // design §5: If-Modified-Since at or after the modification time answers
 // 304 with no body and no header; one before it, or one Http.parseDate

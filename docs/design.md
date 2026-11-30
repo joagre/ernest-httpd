@@ -4,7 +4,7 @@ How the program is arranged, stated as rules: its processes and what each owns, 
 
 ## 1. What the program does
 
-ernest-httpd serves one site, ernest-lang.org: its static pages, and one WebSocket per visitor that connects a terminal in the browser to a shell in a container on the server. It implements what that needs of HTTP/1.1 and WebSocket, and nothing more. It is configured by one file, §4, runs as §2 says, and serves the site, §5 to §9, the shell, §10 to §12, and the shell's client, §14; §13 is its deployment. It leaves out of HTTP/1.1 a request's body, chunked responses, ranges, `ETag`, `Cache-Control` but for the client's, content negotiation, compression, trailers and every version but 1.0 and 1.1, §6; and of WebSocket its extensions and its subprotocols, §10.
+ernest-httpd serves one static site, the files under a root, and, where its configuration has a `shell`, one WebSocket per visitor that connects a terminal in the browser to a program on the server; ernest-lang.org is one site it serves, its program `ern shell` in a container. It implements what that needs of HTTP/1.1 and WebSocket, and nothing more. It is configured by one file, §4, runs as §2 says, and serves the site, §5 to §9, the shell, §10 to §12, and the shell's client, §14; §13 is its deployment. It leaves out of HTTP/1.1 a request's body, chunked responses, ranges, `ETag`, `Cache-Control` but for the client's, content negotiation, compression, trailers and every version but 1.0 and 1.1, §6; and of WebSocket its extensions and its subprotocols, §10.
 
 ## 2. Processes
 
@@ -88,7 +88,7 @@ A string of the file, a member's name among them, breaks `hold no control charac
 | `root` | a string, a path | `name a directory` |
 | `canonical-host` | a string | `not be empty`, and `be a host, with or without a port`: a text `Config.host` reads, its host not empty |
 | `redirect-hosts` | an array of strings | each `not be empty`, `be a host, with or without a port`, as `canonical-host`, and `not be the canonical host`, compared as §9 compares hosts |
-| `timeouts.head`, `timeouts.idle`, `timeouts.write`, `timeouts.file` | integers, milliseconds: a request's head, an idle connection, a write, and a read or an append of the file system | each `be above 0` |
+| `timeouts.head`, `timeouts.idle`, `timeouts.write`, `timeouts.file` | integers, milliseconds: a request's head, an idle connection, a write, a file's piece among them, and a read or an append of the file system, a file's piece among them | each `be above 0` |
 | `limits.request-line`, `limits.headers` | integers, bytes | each `be above 0` |
 | `limits.connections`, `limits.connections-per-address` | integers, counts | each `be above 0` |
 | `content-types` | an object of strings | each name `begin with a dot`, `.wasm`; each value `not be empty` |
@@ -113,21 +113,23 @@ An `Invalid`'s `value` is the value refused, a member's name where the rule is t
 
 ## 5. The static site
 
-`Static.serve(site, request, ms)` answers the response and its body for a request, whatever its method and target; the site is `Static.site(root, contentTypes)`. The response is of HTTP/1.1 and carries the headers this section names and no other: `Date` and the configuration's `headers` are added by the connection that writes it. `ms` bounds each read of the file system.
+`Static.serve(site, request, ms)` answers the response and its body for a request, whatever its method and target; the site is `Static.site(root, contentTypes)`. A body is in hand, `Whole`, or is a file larger than a piece, `Static.piece` bytes, `Pieces`: its first piece in hand, and the file the connection reads the rest of, §6. The response is of HTTP/1.1 and carries the headers this section names and no other: `Date` and the configuration's `headers` are added by the connection that writes it. `ms` bounds each read of the file system.
 
 ```
 type Site = Site(root : Path, contentTypes : Map(String, String))
+type Body = Whole(Bytes) | Pieces(first : Bytes, path : Path, size : Int) // the bytes in hand; a file's first piece, its path and its size
+Static.piece : Int // 65536, the bytes a file is read and written in
 Static.site : (Path, Map(String, String)) -> Site // the root, and the built-in table extended by the map, which wins for a shared extension
 Static.contentTypes : Map(String, String) // the built-in table
-Static.serve : (Site, Http.Request, Int) -> #(Http.Response, Bytes) // the response and its body
-Static.error : (Site, Int, Int) -> #(Http.Response, Bytes) // the response of the status, its body the error's
-Static.methodNotAllowed : #(Http.Response, Bytes) // a method other than GET and HEAD answered: 405 with Allow: GET, HEAD, its body the error's
-Static.withoutBody : (#(Http.Response, Bytes)) -> #(Http.Response, Bytes) // a HEAD's response of a GET's
-Static.withoutBodyForHead : (#(Http.Response, Bytes), Http.Request) -> #(Http.Response, Bytes) // withoutBody's where the request is a HEAD, and the response as it is otherwise
+Static.serve : (Site, Http.Request, Int) -> #(Http.Response, Body) // the response and its body
+Static.error : (Site, Int, Int) -> #(Http.Response, Body) // the response of the status, its body the error's
+Static.methodNotAllowed : #(Http.Response, Body) // a method other than GET and HEAD answered: 405 with Allow: GET, HEAD, its body the error's
+Static.withoutBody : (#(Http.Response, Body)) -> #(Http.Response, Body) // a HEAD's response of a GET's
+Static.withoutBodyForHead : (#(Http.Response, Body), Http.Request) -> #(Http.Response, Body) // withoutBody's where the request is a HEAD, and the response as it is otherwise
 Static.pathAndQuery : (Http.Request) -> Optional(String) // the target's path and query as `Http.target` reads them; None for a target of another form
 ```
 
-**The method.** `GET` and `HEAD` are served; any other method answers 405 with `Allow: GET, HEAD`, `methodNotAllowed`. A `HEAD` request's response is the `GET`'s with its body dropped and, but for a 304, `Content-Length` the body's size, as `withoutBody` makes it.
+**The method.** `GET` and `HEAD` are served; any other method answers 405 with `Allow: GET, HEAD`, `methodNotAllowed`. A `HEAD` request's response is the `GET`'s with its body dropped and, but for a 304, `Content-Length` the body's size, a file's size for `Pieces`, as `withoutBody` makes it, its body `Whole` and empty.
 
 **The path.** The target is read by `Http.target`, G.11, in origin form, a reference with no scheme and no authority whose path begins with `/`, or in absolute form, a reference with a scheme and an authority that names no userinfo; its path, `/` where it is empty, is the path, and its query is ignored, each as `Http.target` reads it, with the characters G.11 names percent-encoded. A target `Http.target` reads as none, and a reference of another form, answers 400. `pathAndQuery` answers the path and, where the target has a query, `?` and the query, as `Http.target` reads them, and `None` for a target of another form.
 
@@ -135,7 +137,7 @@ The path is placed under the root by `Http.filePath`, G.11, which drops its empt
 
 **The file.** The segments name a path under the root, links followed, one that leads out of the root among them. One that leads nowhere, through a regular file or a loop of links among them, or whose name the host cannot take, `Io.Invalid`, answers 404. One that leads to a directory and did not ask for one answers 301 with no body and `Location` the path, its leading `/`s made one, with `/` appended, then `?` and the query where the target has one. A directory asked for is served as its `index.html`, and answers 404 where that is no regular file. A regular file is served where the path did not ask for a directory; anything else answers 404.
 
-**The response.** A file is served with the status 200, `Content-Type` from the site's table by the file's extension with its dot, `application/octet-stream` where the table has none, `Last-Modified` the file's modification time as RFC 9110's date, and the file's bytes as the body. Where the request carries `If-Modified-Since` that `Http.parseDate` reads, and the file was modified at or before that time, it answers 304 with no body and no header of this section's.
+**The response.** A file is served with the status 200, `Content-Type` from the site's table by the file's extension with its dot, `application/octet-stream` where the table has none, `Last-Modified` the file's modification time as RFC 9110's date, and the file as the body: its bytes `Whole` where its size, as `Fs.stat` reads it, is at most a piece, and otherwise its first piece, `Fs.readRange` from 0, `Pieces` with its path and that size, and `Content-Length` that size. Where the request carries `If-Modified-Since` that `Http.parseDate` reads, and the file was modified at or before that time, it answers 304 with no body and no header of this section's.
 
 **The errors.** An error's body is plain text, `text/plain; charset=utf-8`: the status, its phrase and a line feed, `404 Not Found`, the phrase `Http.reason`'s, as the status line's is. A 404 answers the root's `404.html` instead, as `text/html; charset=utf-8`, where that is a regular file. A file the file system refuses to describe or to read, or does not answer within `ms`, the root's `404.html` among them, answers 500, said on standard error as a line of the path, `: `, and the error as `Io.show` writes it, the path's control characters, U+0000 to U+001F and U+007F to U+009F, and its characters that turn or break a line, U+200E, U+200F, U+2028, U+2029, U+202A to U+202E and U+2066 to U+2069, each written as its bytes in UTF-8, `\xHH`, as `ern` writes a path in a refusal.
 
@@ -163,7 +165,7 @@ The path is placed under the root by `Http.filePath`, G.11, which drops its empt
 type Server = Server(config : Config.Config, site : Static.Site, challenge : Optional(Static.Site),
   log : Address(AccessLog.LogMsg), sessions : Optional(Sessions.Sessions))
   // the challenge site on a redirect listener, §9, None on another; the sessions where the configuration has a shell, §12
-type Told = RequestRead(Process) | ResponseWritten(Process) | Upgraded(Address(Shell.ShellMsg)) // what a connection tells its listener, §7
+type Told = RequestRead(Process) | Writing(Process) | ResponseWritten(Process) | Upgraded(Address(Shell.ShellMsg)) // what a connection tells its listener, §7
 Connection.serve : (Address(Tcp.SocketMsg), Server, Address(Told)) -> Unit receiving Shell.ShellMsg // the shell's mailbox, §11, run in the connection's process
 ```
 
@@ -177,11 +179,13 @@ Any other request is answered as its host decides, `Hosts.decide`, §9, and wher
 
 **The response.** Every response carries `Date`, the time it is written as RFC 9110's date, then the configuration's `headers`, then its own, and `Connection: close` where the connection closes after it, or `Connection: keep-alive` where a 1.0 request's connection is kept; a 101 carries its own `Connection: Upgrade`, and neither `Connection: close` nor `keep-alive`.
 
-It is written with `Http.writeResponse` within the write deadline, `timeouts.write`; a write that fails or does not end in time closes the connection, and is told neither to the log nor to the listener, though what it wrote may still reach the client whole. The connection closes after a response of *Reading*, after a refusal of *The request*, after a 1.1 request whose `Connection` headers list `close`, and after a 1.0 request whose `Connection` headers do not list `keep-alive`, the headers' elements, `Http.elements`, compared in ASCII case; otherwise it reads the next request with the bytes after the head carried.
+It is written with `Http.writeResponse` within the write deadline, `timeouts.write`, a `Pieces` body's first piece with the head. A write that fails or does not end in time closes the connection, and is told neither to the log nor to the listener, though what it wrote may still reach the client whole. The connection closes after a response of *Reading*, after a refusal of *The request*, after a 1.1 request whose `Connection` headers list `close`, and after a 1.0 request whose `Connection` headers do not list `keep-alive`, the headers' elements, `Http.elements`, compared in ASCII case; otherwise it reads the next request with the bytes after the head carried.
 
-**The line.** Each response written is told to the access log, §8, as an entry: the remote address, the time of its `Date`, the request line as the client wrote it, its method, target and version, `HTTP/1.1`, parted by spaces, or none where no head was read, the status, and the size of the body written, 0 for a `HEAD` and a 304.
+**The pieces.** The rest of a `Pieces` body's file is read and written a piece at a time, each read, `Fs.readRange` at the bytes written, within `timeouts.file`, and each piece written within `timeouts.write`, `Tcp.write`'s failure as `Http.writeResponse` answers it, until the file's size is written. A piece's read that fails, or that answers fewer bytes than it asks for, a piece or what the size leaves, closes the connection after what it wrote, told neither to the log nor to the listener, as a write that fails or does not end in time does.
 
-**The listener told.** The connection tells its listener `RequestRead` with its own process once a head is read, and `ResponseWritten` once the response is written and its entry told, so that the end ends a connection waiting for a request and not one serving it, §7.
+**The line.** Each response written is told to the access log, §8, as an entry: the remote address, the time of its `Date`, the request line as the client wrote it, its method, target and version, `HTTP/1.1`, parted by spaces, or none where no head was read, the status, and the size of the body written, a file's size once its last piece is written, 0 for a `HEAD` and a 304.
+
+**The listener told.** The connection tells its listener `RequestRead` with its own process once a head is read, `Writing` once a `Pieces` body's head and first piece are written, and `ResponseWritten` once the response is written and its entry told, so that the end ends a connection waiting for a request or writing a file's later pieces, and not one serving it otherwise, §7.
 
 ## 7. The listener
 
@@ -202,7 +206,7 @@ An accepted socket whose counted address has `limits.connections-per-address` co
 
 An accept that fails is said by the acceptor on standard error, as a line of `cannot accept: ` and the error as `Io.show` writes it, and the listener asks again after an idle deadline, by an alarm, `Retry`, a connection that comes meanwhile waiting in the host's backlog until a later accept takes it; at the limit of open files an accept fails whether or not a connection waits. An acceptor that ends before the stop ends the listener, which closes the socket and returns. The listener alone closes the socket, and only once its acceptor has ended.
 
-**The end.** Told to stop, `Stop`, the listener ends the acceptor, `kill`, waits for its `AcceptorEnded`, and closes the socket, `Tcp.closeListener`; a socket the acceptor accepted and had not yet given ends with the acceptor, and one it gave that the listener had not yet placed is closed at once. It then ends the process of each connection that is not serving a request, by what it was told, `kill`, tells each that told `Upgraded` to close with 1001, `Told(Session.Ended(1001))`, as a session tells its shell, ends each that tells `ResponseWritten` after, and returns once every connection has ended.
+**The end.** Told to stop, `Stop`, the listener ends the acceptor, `kill`, waits for its `AcceptorEnded`, and closes the socket, `Tcp.closeListener`; a socket the acceptor accepted and had not yet given ends with the acceptor, and one it gave that the listener had not yet placed is closed at once. It then ends the process of each connection that is not serving a request, or is writing a file's later pieces, by what it was told, `kill`, so that the end cuts a response its client has not taken, tells each that told `Upgraded` to close with 1001, `Told(Session.Ended(1001))`, as a session tells its shell, ends each that tells `Writing` or `ResponseWritten` after, and returns once every connection has ended.
 
 ## 8. The access log
 
@@ -224,7 +228,7 @@ AccessLog.line : (LogMsg) -> Optional(String) // an Entry's line, without its li
 `Hosts.decide(config, site, challenge, request, ms)` is what a request's host decides before the site serves it: `Served` where the site serves the request, or the response that answers it instead. `site` is the server's, whose errors answer a 421 and a 400; `challenge` is the redirect listener's challenge site, `None` on a `plain` or a `tls` listener; `ms` bounds each read of the file system.
 
 ```
-type Answer = Served | Answered(#(Http.Response, Bytes))
+type Answer = Served | Answered(#(Http.Response, Static.Body))
 Hosts.host : (Http.Request) -> Optional(String) // the request's host, as Uri.Authority holds it; None where the request names none
 Hosts.decide : (Config.Config, Static.Site, Optional(Static.Site), Http.Request, Int) -> Answer
 ```
@@ -372,7 +376,7 @@ Where the configuration has a `shell`, its `client` answers 200 with `Content-Ty
 `Client.serve(shell, request)` answers the response and its body for a request at the client's path, `shell.client`: the client, a JavaScript module a page imports to run a session over the shell, §11, on the module's own origin. The module is the client's text, `Client.text`, under a head the server writes from the configuration.
 
 ```
-Client.serve : (Config.Shell, Http.Request) -> #(Http.Response, Bytes) // the response and its body
+Client.serve : (Config.Shell, Http.Request) -> #(Http.Response, Static.Body) // the response and its body
 Client.text : String // the client's text as written: an ES module that defines nothing on window
 ```
 
@@ -417,7 +421,8 @@ The names that recur across modules, one for each concept, in every module. A na
 - **site**: the root and the content types a request for a file is served from, `Static.Site`, §5.
 - **root**: the directory the site's files stand under, §5. Not `docroot`, `base`.
 - **target**: a request's target as the client wrote it, `Http.Request`'s, read by `Http.target`; its **path** is the target's path, split into **segments**, each decoded, §5.
-- **response**: an `Http.Response` with its body beside it, `#(Http.Response, Bytes)`, as `Static.serve` answers it and `Http.writeResponse` writes it, §5. Not `reply`, which is the prelude's.
+- **response**: an `Http.Response` with its body beside it, `#(Http.Response, Static.Body)`, as `Static.serve` answers it and the connection writes it, §5, §6. Not `reply`, which is the prelude's.
+- **piece**: `Static.piece` bytes of a file, the most of it a connection holds, read and written one at a time, §5, §6. Not `chunk`, which is the chunked coding's.
 - **table**: the content types by extension, the built-in table extended by the configuration's, §5. Not `mimeTypes`.
 - **server**: the program as it runs, and what every connection of a listener shares of it, `Connection.Server`: the configuration, the site, the redirect listener's challenge site, the access log's address and the sessions, §6.
 - **connection**: a socket a listener accepted and the process that serves it, §6, §7. Not `client`, `handler`.

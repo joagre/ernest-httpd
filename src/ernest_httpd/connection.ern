@@ -8,9 +8,11 @@
 /// served, or by the shell where the server has sessions and the target's
 /// path is the shell's, and by the client, `Client.serve`, where it is the
 /// client's (design §14). Every response carries `Date` and the
-/// configuration's headers, and is written within the write deadline; the
-/// connection is kept for the next request, the bytes after the head
-/// carried over, or closed, as HTTP/1.1 and HTTP/1.0 have it.
+/// configuration's headers, and is written within the write deadline, a
+/// file larger than a piece with its first piece and then a piece at a
+/// time, each read within the file deadline; the connection is kept for
+/// the next request, the bytes after the head carried over, or closed, as
+/// HTTP/1.1 and HTTP/1.0 have it.
 ///
 /// A request on the shell's path is answered as `Shell.handshake` says: a
 /// refusal closes the connection, and after the 101 the connection is the
@@ -21,10 +23,11 @@
 /// connection as a read that fails does, without a response (design §2).
 ///
 /// Each response written is told to the access log as an entry, and the
-/// listener is told when a head is read and when its response is written,
-/// so that the program's end ends an idle connection and not one serving a
-/// request; after a 101 it is told that the connection is a shell, which
-/// its end closes with 1001.
+/// listener is told when a head is read, when a file's head and first piece
+/// are written, and when its response is written, so that the program's
+/// end ends an idle connection or one writing a file's later pieces, and
+/// not one serving a request otherwise; after a 101 it is told that the
+/// connection is a shell, which its end closes with 1001.
 
 //
 // Types
@@ -41,12 +44,14 @@ export type Server =
            log : Address(AccessLog.LogMsg),
            sessions : Optional(Sessions.Sessions))
 
-/// What a connection tells its listener: a request's head read, and its
-/// response written and told to the log, with its own process; and, after
-/// a 101, that it is a shell, with its own address, by which the
-/// listener's end closes it (design §7).
+/// What a connection tells its listener: a request's head read, the head
+/// and the first piece of a body in pieces written, and its response
+/// written and told to the log, with its own process; and, after a 101,
+/// that it is a shell, with its own address, by which the listener's end
+/// closes it (design §7).
 export type Told =
     RequestRead(Process)
+  | Writing(Process)
   | ResponseWritten(Process)
   | Upgraded(Address(Shell.ShellMsg))
 
@@ -222,7 +227,7 @@ fn upgraded(connection : Connection,
       | Right(Shell.Accepted(=response, =cookie)) ->
             responded(connection,
                       Some(request),
-                      #(response, <<>>),
+                      #(response, Static.Whole(<<>>)),
                       Upgrade(carried = rest, =sessions, =cookie))
     }
 
@@ -230,10 +235,11 @@ fn upgraded(connection : Connection,
 // `Connection: close` or, for a 1.0 request kept, `keep-alive`, and for a
 // 101 its own `Connection` alone, told to the log and then to the
 // listener, a 101 as Upgraded, and what follows it done; a write that fails
-// or does not end in time closes the connection, told to neither.
+// or does not end in time, and a piece that is not read whole, close the
+// connection, told to neither.
 fn responded(connection : Connection,
              request : Optional(Http.Request),
-             #(response, body) : #(Http.Response, Bytes),
+             #(response, body) : #(Http.Response, Static.Body),
              next : Next) : Unit receiving Shell.ShellMsg = {
     let config = connection.server.config;
     let time = Clock.now();
@@ -247,17 +253,14 @@ fn responded(connection : Connection,
     };
     let headers =
         [header("Date", Http.date(time))] <> config.headers <> response.headers <> persistence;
-    match Http.writeResponse(connection.socket,
-                             Http.Response(..response, =headers),
-                             body,
-                             config.timeouts.write) {
-        Right(Unit) -> {
+    match sent(connection, Http.Response(..response, =headers), body) {
+        Some(size) -> {
             send(connection.server.log,
                  AccessLog.Entry(remote = connection.remote,
                                  =time,
                                  request = Optional.map(request, requestLine),
                                  status = response.status,
-                                 size = Bytes.size(body)));
+                                 =size));
             match next {
                 ReadNext(rest) -> {
                     send(connection.listener, ResponseWritten(Process.current()));
@@ -279,10 +282,57 @@ fn responded(connection : Connection,
                 }
             }
         }
-      | Left(_) ->
+      | None ->
             Tcp.close(connection.socket)
     }
 }
+
+// The response written with its body, the size of the body written: a
+// body in pieces with its first piece, the listener then told Writing, and
+// its later pieces after; None where a write fails or does not end within
+// the write deadline, or a piece is not read whole.
+fn sent(connection : Connection, response : Http.Response, body : Static.Body) : Optional(Int) = {
+    let socket = connection.socket;
+    let ms = connection.server.config.timeouts.write;
+    match body {
+        Static.Whole(bytes) -> {
+            let _ <- Either.toOptional(Http.writeResponse(socket, response, bytes, ms));
+            Some(Bytes.size(bytes))
+        }
+      | Static.Pieces(=first, =path, =size) -> {
+            let _ <- Either.toOptional(Http.writeResponse(socket, response, first, ms));
+            send(connection.listener, Writing(Process.current()));
+            let _ <- piecesSent(connection, path, size, Bytes.size(first));
+            Some(size)
+        }
+    }
+}
+
+// The file's pieces after the bytes written, each read at the bytes
+// written within the file deadline and written within the write deadline,
+// until the size is written; None where a read fails or answers fewer
+// bytes than it asks for, the file having ended before its size, or where
+// a write fails or does not end in time.
+fn piecesSent(connection : Connection, path : Path, size : Int, written : Int) : Optional(Unit) =
+    if written >= size then
+        Some(Unit)
+    else {
+        let timeouts = connection.server.config.timeouts;
+        let count = Int.min(Static.piece, size - written);
+        let bytes <- Either.toOptional(Fs.readRange(path, written, count, timeouts.file));
+        let _ <- if Bytes.size(bytes) == count then Some(Unit) else None;
+        let _ <- Either.toOptional(writePiece(connection.socket, bytes, timeouts.write));
+        piecesSent(connection, path, size, written + count)
+    }
+
+// A later piece of a body Content-Length frames, written within the
+// milliseconds, the socket's error answered as Http.writeResponse answers
+// it. It stands for a function Http lacks, line 74 of
+// docs/language_feedback.md.
+fn writePiece(socket : Address(Tcp.SocketMsg),
+              bytes : Bytes,
+              ms : Int) : Either(Http.SocketError, Unit) =
+    Either.mapLeft(Tcp.write(socket, bytes, ms), Http.Socket)
 
 //
 // The request
@@ -647,6 +697,7 @@ fn told(count : Int) : #(List(String), List(String)) receiving Seen = {
         else receive {
             Logged(entry) -> taken(count, entries <> [shownEntry(entry)], heard)
           | Heard(RequestRead(_)) -> taken(count, entries, heard <> ["RequestRead"])
+          | Heard(Writing(_)) -> taken(count, entries, heard <> ["Writing"])
           | Heard(ResponseWritten(_)) -> taken(count - 1, entries, heard <> ["ResponseWritten"])
           | Heard(Upgraded(_)) -> taken(count - 1, entries, heard <> ["Upgraded"])
           | after 5000 -> #(entries, heard <> ["no more"])
@@ -974,8 +1025,9 @@ let closesSilently = Test.Case(name = "closes a silent connection", run = fn() =
                  Right(#("", "Returned, told nothing"))))
 })
 
-// The size of the scratch site's large file, 1 MiB, many times the 8 KB a
-// socket's host holds before it holds a write back (Appendix E.18).
+// The size of the scratch site's large file, 1 MiB, sixteen pieces, each
+// many times the 8 KB a socket's host holds before it holds a write back
+// (Appendix E.18).
 let largeSize : Int = 1048576
 
 // The bytes of the responses a client that reads nothing asks for: a bound
@@ -1019,6 +1071,8 @@ fn toldToTheEnd(heard : List(String)) : #(List(String), String) receiving Seen =
             toldToTheEnd(heard <> [shownEntry(entry)])
       | Heard(RequestRead(_)) ->
             toldToTheEnd(heard <> ["RequestRead"])
+      | Heard(Writing(_)) ->
+            toldToTheEnd(heard <> ["Writing"])
       | Heard(ResponseWritten(_)) ->
             toldToTheEnd(heard <> ["ResponseWritten"])
       | Heard(Upgraded(_)) ->
@@ -1037,14 +1091,16 @@ fn writtenOf(heard : List(String)) : Int =
     List.size(List.filter(heard, fn(word) = word == "ResponseWritten"))
 
 // What the connection told, as a test compares it: `cut short` where it
-// told RequestRead, the large file's entry and ResponseWritten for each
-// response it wrote, and then RequestRead alone, for the request whose
-// response's write closed the connection; and otherwise what it told.
+// told RequestRead, Writing, the large file's entry and ResponseWritten for
+// each response it wrote, and then RequestRead, alone or with Writing, for
+// the request whose response's write closed the connection, its head's or
+// a later piece's; and otherwise what it told.
 fn cutShort(heard : List(String)) : String = {
     let count = writtenOf(heard);
     let whole =
-        List.flatMap(List.range(1, count), fn(_) = ["RequestRead", largeEntry, "ResponseWritten"]);
-    if heard == whole <> ["RequestRead"] then
+        List.flatMap(List.range(1, count),
+                     fn(_) = ["RequestRead", "Writing", largeEntry, "ResponseWritten"]);
+    if heard == whole <> ["RequestRead"] || heard == whole <> ["RequestRead", "Writing"] then
         "cut short"
     else if heard == whole then
         "not held after " <> Int.toString(count) <> " responses"
@@ -1052,39 +1108,56 @@ fn cutShort(heard : List(String)) : String = {
         Io.show(heard)
 }
 
-// The responses read from the client's socket until the connection
-// closes, from the bytes carried first, each the large file's 200 read
-// whole: their count, or a Left for anything else, a response the close
-// cut short among them.
-fn largeToTheClose(client : Address(Tcp.SocketMsg),
-                   carried : Bytes,
-                   count : Int) : Either(String, Int) =
-    if Bytes.isEmpty(carried) then match Tcp.read(client, 5000) {
-        Right(bytes) -> largeToTheClose(client, bytes, count)
-      | Left(Io.Closed) -> Right(count)
+// The bytes carried and then what the client's socket carries, until the
+// connection closes.
+fn readToTheClose(client : Address(Tcp.SocketMsg), acc : Bytes) : Either(String, Bytes) =
+    match Tcp.read(client, 5000) {
+        Right(bytes) -> readToTheClose(client, acc <> bytes)
+      | Left(Io.Closed) -> Right(acc)
       | Left(error) -> Left(Io.show(error))
-    } else {
-        let #(response, rest) <-
-            Either.mapLeft(Http.readResponse(client, carried, Http.defaultLimits, 5000), Io.show);
-        let #(body, beyond) <-
-            Either.mapLeft(Http.readResponseBody(client, rest, response, largeSize, 5000), Io.show);
-        if response.status == 200 && Bytes.size(body) == largeSize then
-            largeToTheClose(client, beyond, count + 1)
-        else
+    }
+
+// The large file's responses in the bytes a client read to the close,
+// after the count already read, each its 200: the count of those whole,
+// and the body of one the close cut short after them, None where none
+// was; or a Left for anything else.
+fn largeResponses(bytes : Bytes, count : Int) : Either(String, #(Int, Optional(Bytes))) =
+    if Bytes.isEmpty(bytes) then
+        Right(#(count, None))
+    else match Http.parseResponse(bytes, Http.defaultLimits) {
+        Right(Http.Parsed(head = Http.Response(status = 200), =rest)) ->
+            if Bytes.size(rest) >= largeSize then
+                largeResponses(Bytes.drop(rest, largeSize), count + 1)
+            else
+                Right(#(count, Some(rest)))
+      | Right(Http.Parsed(head = response)) ->
             Left("answered " <> Int.toString(response.status))
+      | Right(Http.Incomplete) ->
+            Left("a head cut short")
+      | Left(error) ->
+            Left(Io.show(error))
     }
 
 // What a client read to the close, as a test compares it: `the responses
-// told, and the close` where it read each response told written whole, and
-// the one cut short whole or not at all, since a write past its deadline
-// may still be sent (Appendix E.18), and then the close; and otherwise what
-// it read.
-fn toTheClose(read : Either(String, Int), written : Int) : String =
+// told, and the close` where it read each response told written whole,
+// and then the one cut short, whole, cut after whole pieces, or not at
+// all, since a write past its deadline may still be sent (Appendix E.18),
+// and then the close; and otherwise what it read.
+fn toTheClose(read : Either(String, #(Int, Optional(Bytes))), written : Int) : String =
     match read {
-        Right(count) when count == written || count == written + 1 ->
+        Right(#(count, None)) when count == written || count == written + 1 ->
             "the responses told, and the close"
-      | Right(count) ->
-            Int.toString(count) <> " of " <> Int.toString(written) <> " told, and the close"
+      | Right(#(count, Some(body))) when count == written
+            && Bytes.size(body) >= Static.piece
+            && Bytes.size(body) % Static.piece == 0 ->
+            "the responses told, and the close"
+      | Right(#(count, cut)) ->
+            Int.toString(count)
+                <> " of "
+                <> Int.toString(written)
+                <> " told, then "
+                <> Io.show(Optional.map(cut, Bytes.size))
+                <> " bytes, and the close"
       | Left(text) ->
             text
     }
@@ -1103,14 +1176,16 @@ fn socketEnded(socket : Address(Tcp.SocketMsg)) : Either(String, Unit) receiving
 // design §6: a write that fails closes the connection, and is told neither
 // to the log nor to the listener: a client writes its requests for the
 // large file in one write and closes at once, and the connection's first
-// response is taken, as a socket's host takes a write whole (Appendix
-// E.18), and told, and resets the connection at the client's closed end;
-// the write held behind it, or one after the reset, fails. The connection
-// returns well within the write deadline, 60000 milliseconds, so that the
-// write failed and did not end by its time. A regression test, written
-// after the code: it does not cover a write that fails otherwise than by a
-// reset; a client gone before a connection's one response is no case of
-// it, since the host takes that write whole and the connection tells it.
+// write, the head and the first piece, is taken, as a socket's host takes
+// a write whole (Appendix E.18), and resets the connection at the client's
+// closed end; a write held behind it, or one after the reset, fails, a
+// later piece's or a later response's head's, after the responses told
+// whole. The connection returns well within the write deadline, 60000
+// milliseconds, so that the write failed and did not end by its time. A
+// regression test, written after the code: it does not cover a write that
+// fails otherwise than by a reset; a client gone before a connection's one
+// response whole is no case of it, since the host takes that write whole
+// and the connection tells it.
 let closesWhereAWriteFails = Test.Case(name = "closes where a write fails", run = fn() = {
     let result = {
         let #(client, _) <- pipelined(60000);
@@ -1130,8 +1205,11 @@ let closesWhereAWriteFails = Test.Case(name = "closes where a write fails", run 
 // process ends as the close begins (Appendix E.18), no sooner than the
 // deadline after the client began to connect. The client reads only after
 // that end, so that its reading frees no write before the deadline: each
-// response told, whole, the one cut short whole or not at all, and then
-// the close, which over TCP follows the last byte; once what the socket
+// response told, whole, the one cut short whole, after whole pieces or
+// not at all, and then the close, which over TCP follows the last byte,
+// the requests few enough for the connection's first read to take them
+// all, since a close that holds bytes no read took resets the connection
+// and drops what the client has not read. Once what the socket
 // held is with the kernel the close answers, and the connection returns. A
 // regression test, written after the code: it does not cover a deadline
 // that passes while the host takes a write, which it takes whole, nor a
@@ -1147,7 +1225,8 @@ let closesWhereAWriteWaits =
                 "past the deadline"
             else
                 "before the deadline";
-            let read = largeToTheClose(client, <<>>, 0);
+            let read =
+                Either.andThen(readToTheClose(client, <<>>), fn(bytes) = largeResponses(bytes, 0));
             let #(heard, end) = toldToTheEnd([]);
             Right(#(cutShort(heard), end, waited, toTheClose(read, writtenOf(heard))))
         };
@@ -1156,6 +1235,263 @@ let closesWhereAWriteWaits =
                            "Returned",
                            "past the deadline",
                            "the responses told, and the close")))
+    })
+
+// The size of the scratch site's file of pieces: three pieces and a byte,
+// its last piece the one byte.
+let piecesSize : Int = 3 * Static.piece + 1
+
+// The size of the scratch site's long file, 12 MiB, past what both ends'
+// kernels hold for one connection at their most, 6291456 and 4194304 bytes
+// (Appendix E.18), so that a client that reads no more holds the
+// connection's writes before the file's end.
+let longSize : Int = 12582912
+
+// The bytes of a test's file of the size: 0 to 250 over and over, so that
+// a piece read at another offset than its own holds other bytes, a piece
+// being 25 bytes past a multiple of 251.
+fn patterned(size : Int) : Bytes =
+    match Bytes.fromList(List.range(0, 250)) {
+        Some(cycle) -> Bytes.slice(Bytes.repeat(cycle, size / 251 + 1), 0, size)
+      | None -> fault("0 to 250 are octets, each of which Bytes.fromList takes")
+    }
+
+// The bytes written as the file of the name in the scratch site, its
+// modification time the tests'.
+fn siteFile(name : String, bytes : Bytes) : Either(String, Unit) =
+    Either.mapLeft({
+                       let path = Path(scratch <> "/site/" <> name);
+                       let _ <- Fs.write(path, bytes, 5000);
+                       Fs.setModified(path, modified, 5000)
+                   },
+                   Io.show)
+
+// What a client's GET of a file read, as a test compares it: `the file`
+// where it is the file's bytes, and otherwise their count.
+fn wholeShown(body : Bytes, file : Bytes) : String =
+    if body == file then "the file" else Int.toString(Bytes.size(body)) <> " other bytes"
+
+// design §6: a file larger than a piece is written with its first piece
+// and then a piece at a time, each read at the bytes written, the last
+// short: a client reads it whole, byte for byte, its Content-Length its
+// size after the file's own headers. The connection tells Writing once the
+// head and the first piece are written, and the file's entry, its size, once
+// the last piece is, before ResponseWritten; and it is kept for the next
+// requests, a HEAD of the file, whose Content-Length is its size and which
+// tells no Writing, and a GET asked to close.
+let writesPieces =
+    Test.Case(name = "writes a file larger than a piece a piece at a time", run = fn() = {
+        let content = patterned(piecesSize);
+        let result = {
+            let server <- served(5000, 5000);
+            let _ <- siteFile("pieces.bin", content);
+            let client <- connectedTo(server);
+            let get = request("GET", "/pieces.bin", 1, [host]);
+            let _ <-
+                Either.mapLeft(Tcp.write(client, Http.renderRequest(get, <<>>), 5000), Io.show);
+            let #(response, rest) <-
+                Either.mapLeft(Http.readResponse(client, <<>>, Http.defaultLimits, 5000), Io.show);
+            let #(body, beyond) <-
+                Either.mapLeft(Http.readResponseBody(client, rest, response, piecesSize, 5000),
+                               Io.show);
+            let later <-
+                exchanged(client,
+                          [request("HEAD", "/pieces.bin", 1, [host]),
+                           request("GET", "/a.txt", 1, [host, closing])]);
+            let end = next(client);
+            let #(heard, returned) = toldToTheEnd([]);
+            Right(#(response.status,
+                    List.map(response.headers, dated),
+                    wholeShown(body, content),
+                    beyond,
+                    later,
+                    end,
+                    heard,
+                    returned))
+        };
+        let sized =
+            first
+                <> [header("Content-Type", "application/octet-stream"),
+                    header("Last-Modified", "Sun, 06 Nov 1994 08:49:37 GMT"),
+                    header("Content-Length", Int.toString(piecesSize))];
+        Test.equal(result,
+                   Right(#(200,
+                           sized,
+                           "the file",
+                           <<>>,
+                           [Answer(status = 200, headers = sized, body = Some("")),
+                            file([closing, header("Content-Length", "5")])],
+                           "closed",
+                           ["RequestRead",
+                            "Writing",
+                            "127.0.0.1 GET /pieces.bin HTTP/1.1 200 " <> Int.toString(piecesSize),
+                            "ResponseWritten",
+                            "RequestRead",
+                            "127.0.0.1 HEAD /pieces.bin HTTP/1.1 200 0",
+                            "ResponseWritten",
+                            "RequestRead",
+                            "127.0.0.1 GET /a.txt HTTP/1.1 200 5",
+                            "ResponseWritten"],
+                           "Returned")))
+    })
+
+// A client's socket to a connection whose write deadline is the one given,
+// the scratch site's long file written first with the bytes given: the
+// client's socket and the connection's.
+fn longConnected(write : Int,
+                 content : Bytes) : Either(String,
+                                           #(Address(Tcp.SocketMsg),
+                                             Address(Tcp.SocketMsg))) receiving Seen = {
+    let server <- served(5000, 5000);
+    let _ <- siteFile("long.bin", content);
+    let timeouts = Config.Timeouts(..server.config.timeouts, =write);
+    sockets(Server(..server, config = Config.Config(..server.config, =timeouts)))
+}
+
+// The client's GET of the long file written.
+fn longAsked(client : Address(Tcp.SocketMsg)) : Either(String, Unit) =
+    Either.mapLeft(Tcp.write(client,
+                             Http.renderRequest(request("GET", "/long.bin", 1, [host]), <<>>),
+                             5000),
+                   Io.show)
+
+// The bytes carried and then what the client's socket carries, until they
+// are at least the count.
+fn readAtLeast(client : Address(Tcp.SocketMsg), acc : Bytes, count : Int) : Either(String, Bytes) =
+    if Bytes.size(acc) >= count then
+        Right(acc)
+    else match Tcp.read(client, 5000) {
+        Right(bytes) -> readAtLeast(client, acc <> bytes, count)
+      | Left(error) -> Left(Io.show(error))
+    }
+
+// What a client read of the long file to the close, its response and its
+// body, as a test compares it: `cut after whole pieces` where the response
+// is 200 with Content-Length the file's size, and its body whole pieces of
+// the file, one at least and fewer than all, as the connection wrote them;
+// and otherwise what it read.
+fn cutShown(read : Either(String, #(Http.Response, Bytes)), file : Bytes) : String =
+    match read {
+        Right(#(response, body)) -> {
+            let count = Bytes.size(body);
+            let size = Some(Int.toString(Bytes.size(file)));
+            if response.status != 200
+                || Http.header(response.headers, "Content-Length") != size then
+                "answered " <> Io.show(response)
+            else if count < Static.piece
+                || count >= Bytes.size(file)
+                || count % Static.piece != 0 then
+                Int.toString(count) <> " bytes of the file's " <> Int.toString(Bytes.size(file))
+            else if body != Bytes.slice(file, 0, count) then
+                "other bytes than the file's"
+            else
+                "cut after whole pieces"
+        }
+      | Left(error) ->
+            error
+    }
+
+// design §6: a piece whose write does not end within the write deadline,
+// 200 milliseconds here, closes the connection after what it wrote, told
+// to neither the log nor the listener after Writing: a client asks for the
+// long file and reads nothing, the connection's pieces are taken until
+// the host holds what the kernels will not, and the next piece's write is
+// held past its deadline; the connection then closes its socket, whose
+// process ends as the close begins (Appendix E.18), no sooner than the
+// deadline after the request was written. The client reads only after that
+// end, so that its reading frees no write before the deadline: the head,
+// whole pieces of the file, fewer than all, and the close; and the
+// connection returns.
+let closesWhereAPieceWaits =
+    Test.Case(name = "closes where a piece's write does not end in time", run = fn() = {
+        let content = patterned(longSize);
+        let result = {
+            let #(client, socket) <- longConnected(200, content);
+            let since = Clock.monotonic();
+            let _ <- longAsked(client);
+            let _ <- socketEnded(socket);
+            let waited = if Clock.monotonic() - since >= 200 then
+                "past the deadline"
+            else
+                "before the deadline";
+            let read = {
+                let #(response, rest) <-
+                    Either.mapLeft(Http.readResponse(client, <<>>, Http.defaultLimits, 5000),
+                                   Io.show);
+                let body <- readToTheClose(client, rest);
+                Right(#(response, body))
+            };
+            let #(heard, end) = toldToTheEnd([]);
+            Right(#(heard, end, waited, cutShown(read, content)))
+        };
+        Test.equal(result,
+                   Right(#(["RequestRead", "Writing"],
+                           "Returned",
+                           "past the deadline",
+                           "cut after whole pieces")))
+    })
+
+// design §6: a piece whose write fails closes the connection after what it
+// wrote, told to neither the log nor the listener after Writing: a client
+// asks for the long file, reads its head and closes, which resets the
+// connection, and a later piece's write fails. The connection returns well
+// within the write deadline, 60000 milliseconds, so that the write failed
+// and did not end by its time.
+let closesWhereAPieceFails = Test.Case(name = "closes where a piece's write fails", run = fn() = {
+    let result = {
+        let #(client, _) <- longConnected(60000, patterned(longSize));
+        let _ <- longAsked(client);
+        let _ <- Either.mapLeft(Http.readResponse(client, <<>>, Http.defaultLimits, 5000), Io.show);
+        Tcp.close(client);
+        Right(toldToTheEnd([]))
+    };
+    Test.equal(result, Right(#(["RequestRead", "Writing"], "Returned")))
+})
+
+// The long file of the bytes asked for by a client that reads its head and
+// its first piece, and no more, so that the connection's writes wait on it
+// once the buffers hold what the kernels will not, well before the file's
+// end; the file then changed by the step given, and the rest read to the
+// close: what the connection told until it returned, its end, and what the
+// client read, as cutShown shows it.
+fn changedWhileWritten(content : Bytes,
+                       change : () -> Either(String,
+                                             Unit)) : Either(String,
+                                                             #(List(String),
+                                                               String,
+                                                               String)) receiving Seen = {
+    let #(client, _) <- longConnected(5000, content);
+    let _ <- longAsked(client);
+    let #(response, rest) <-
+        Either.mapLeft(Http.readResponse(client, <<>>, Http.defaultLimits, 5000), Io.show);
+    let firstPiece <- readAtLeast(client, rest, Static.piece);
+    let _ <- change();
+    let read = Either.map(readToTheClose(client, firstPiece), fn(body) = #(response, body));
+    let #(heard, end) = toldToTheEnd([]);
+    Right(#(heard, end, cutShown(read, content)))
+}
+
+// design §6: a piece's read that answers fewer bytes than the size leaves,
+// or that fails, closes the connection after what it wrote, told to
+// neither the log nor the listener after Writing: the long file is cut to
+// its first piece, so that each read the connection makes after the cut
+// answers none, or its mode is made 0, so that each read is refused, while
+// the connection's writes wait on a client that has read its first piece;
+// the client then reads on, whole pieces of the file, read before the
+// change, fewer than all, and the close, and the connection returns.
+let closesWhereAPieceIsShort =
+    Test.Case(name = "closes where a file's piece is not read whole", run = fn() = {
+        let content = patterned(longSize);
+        let path = Path(scratch <> "/site/long.bin");
+        let _ = Fs.setMode(path, 0o600, 5000);
+        let cut =
+            changedWhileWritten(content,
+                                fn() = siteFile("long.bin", Bytes.slice(content, 0, Static.piece)));
+        let refused =
+            changedWhileWritten(content, fn() = Either.mapLeft(Fs.setMode(path, 0, 5000), Io.show));
+        let _ = Fs.setMode(path, 0o600, 5000);
+        let closed = Right(#(["RequestRead", "Writing"], "Returned", "cut after whole pieces"));
+        Test.equal(#(cut, refused), #(closed, closed))
     })
 
 // What a client of a TLS listener that wrote plain text reads first: `no
@@ -1395,7 +1731,10 @@ let servesTheClient = Test.Case(name = "serves the client on its path", run = fn
     let result = {
         let server <- serverOf(withShell);
         let sessions <- Either.fromOptional(server.sessions, "the server has no sessions");
-        let #(_, module) = Client.serve(sessions.shell, request("GET", "/shell/client.js", 1, []));
+        let module = match Client.serve(sessions.shell, request("GET", "/shell/client.js", 1, [])) {
+            #(_, Static.Whole(bytes)) -> String.fromUtf8(bytes)
+          | #(_, Static.Pieces()) -> None
+        };
         let client <- connectedTo(server);
         let answers <-
             exchanged(client,
@@ -1404,7 +1743,7 @@ let servesTheClient = Test.Case(name = "serves the client on its path", run = fn
         let end = next(client);
         let #(entries, _) = told(2);
         let stopped = Address.call(sessions.address, Sessions.Stop, 5000) == Some(Unit);
-        Right(#(answers, end, entries, stopped, String.fromUtf8(module)))
+        Right(#(answers, end, entries, stopped, module))
     };
     let notAllowed = "405 Method Not Allowed\n";
     match result {
@@ -1437,7 +1776,7 @@ let servesTheClient = Test.Case(name = "serves the client on its path", run = fn
                                  ["127.0.0.1 GET /shell/client.js HTTP/1.1 404 14"]))))
         }
       | Right(_) ->
-            Test.Failed("the client's module is not UTF-8")
+            Test.Failed("the client's module is not whole UTF-8")
       | Left(failure) ->
             Test.Failed(failure)
     }

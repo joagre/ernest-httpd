@@ -7,7 +7,6 @@ The release review's findings, read at `f488ca0` on 2026-11-30 as `docs/release.
 ### K, the cold reader
 
 - **K1.** A stop cuts a response its client has not taken: a 60 MB file read at 2 MB a second, the server ended 0.5 s after the termination signal and the client had 13.5 MB. The README's *Under a service manager* reads as though the stop waits for responses.
-- **K2.** A connection whose client reads nothing holds its response whole, about twice the file in memory: five such clients of a 60 MB file took the server from 107 to 693 MB, each held about the idle deadline and twice the write deadline. Nothing a user reads says a file is held whole, nor that `timeouts.write` does not bound a steady slow reader.
 - **K3.** The access log writes a response's line once the host has taken it, before its client has it, where the README and the `AccessLog` page say "written".
 - **K4.** `a shell started, 1 running` is written before a program that cannot start says `cannot start ern: Io.NotFound`.
 - **K5.** The server's process is `beam.smp`, which `pgrep ernest_httpd` does not find, and a run with no `--config-dir` has no pid file; the README says to signal it and not how to find it.

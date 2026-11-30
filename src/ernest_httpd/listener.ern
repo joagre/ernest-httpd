@@ -13,10 +13,11 @@
 /// adapted to `Told`.
 ///
 /// Told to `Stop`, the listener ends the acceptor, closes the listening
-/// socket, ends each connection that waits for a request, lets each that
-/// serves one write its response and then ends it, tells each that has
-/// become a shell to close with 1001, as a session tells its shell, and
-/// returns once every connection has ended.
+/// socket, ends each connection that waits for a request or writes a
+/// file's later pieces, lets each that serves one otherwise write its
+/// response and then ends it, tells each that has become a shell to close
+/// with 1001, as a session tells its shell, and returns once every
+/// connection has ended.
 
 //
 // Types
@@ -50,9 +51,14 @@ type Listening =
 type Open = Open(counted : String, doing : Doing)
 
 // What a connection does: it waits for a request, it serves one, having
-// told RequestRead and not yet ResponseWritten, or it is a shell, having
-// told Upgraded with its address.
-type Doing = AwaitingRequest | ServingRequest | ServingShell(Address(Shell.ShellMsg))
+// told RequestRead and not yet Writing or ResponseWritten, it writes a
+// file's later pieces, having told Writing and not yet ResponseWritten, or
+// it is a shell, having told Upgraded with its address.
+type Doing =
+    AwaitingRequest
+  | ServingRequest
+  | WritingPieces
+  | ServingShell(Address(Shell.ShellMsg))
 
 // Whether the listener has asked its acceptor for a connection: asked and
 // not yet answered, an alarm set to ask again after a failed accept, or
@@ -184,6 +190,7 @@ fn count(connections : Map(Process, Open), address : String) : Int =
 fn recorded(connections : Map(Process, Open), told : Connection.Told) : Map(Process, Open) = {
     let #(process, doing) = match told {
         Connection.RequestRead(process) -> #(process, ServingRequest)
+      | Connection.Writing(process) -> #(process, WritingPieces)
       | Connection.ResponseWritten(process) -> #(process, AwaitingRequest)
       | Connection.Upgraded(shell) -> #(Process.fromAddress(shell), ServingShell(shell))
     };
@@ -198,17 +205,18 @@ fn recorded(connections : Map(Process, Open), told : Connection.Told) : Map(Proc
 //
 
 // The end: the acceptor ended and waited for, and the socket closed; then
-// what the connections told taken, each waiting for a request ended, each
-// shell told to close with 1001, and each that tells ResponseWritten after
-// ended and each that tells Upgraded after told to close, until every
-// connection has ended.
+// what the connections told taken, each waiting for a request or writing a
+// file's later pieces ended, so that the end cuts a response its client
+// has not taken, each shell told to close with 1001, and each that tells
+// Writing or ResponseWritten after ended and each that tells Upgraded
+// after told to close, until every connection has ended.
 fn ending(listening : Listening, connections : Map(Process, Open)) : Unit receiving ListenerMsg = {
     kill(Process.fromAddress(listening.acceptor));
     let open = acceptorEnded(connections);
     Tcp.closeListener(listening.socket);
     let current = taken(open);
     Map.forEach(current, fn(process, connection) = match connection.doing {
-        AwaitingRequest -> kill(process)
+        AwaitingRequest or WritingPieces -> kill(process)
       | ServingRequest -> Unit
       | ServingShell(shell) -> closingShell(shell)
     });
@@ -238,7 +246,7 @@ fn closing(connections : Map(Process, Open)) : Unit receiving ListenerMsg =
     if Map.isEmpty(connections) then
         Unit
     else receive {
-        Told(Connection.ResponseWritten(process)) -> {
+        Told(Connection.Writing(process)) or Told(Connection.ResponseWritten(process)) -> {
             kill(process);
             closing(connections)
         }
@@ -518,6 +526,54 @@ let endsInOrder = Test.Case(name = "ends its connections when told to stop", run
                        "Io.Refused",
                        ["GET /a.txt HTTP/1.1 200 5"])))
 })
+
+// The size of the scratch site's long file, 12 MiB, past what both ends'
+// kernels hold for one connection at their most, 6291456 and 4194304 bytes
+// (Appendix E.18), so that a client that reads no more holds the
+// connection's writes before the file's end.
+let longSize : Int = 12582912
+
+// The count of bytes carried, and of those the socket carries after them
+// until the connection closes.
+fn countedToTheClose(socket : Address(Tcp.SocketMsg), count : Int) : Either(String, Int) =
+    match Tcp.read(socket, 5000) {
+        Right(bytes) -> countedToTheClose(socket, count + Bytes.size(bytes))
+      | Left(Io.Closed) -> Right(count)
+      | Left(error) -> Left(Io.show(error))
+    }
+
+// design §7: told to stop, the listener ends a connection writing a file's
+// later pieces at once, `kill`, and does not wait for its response: a
+// client asks for the long file and reads its head alone, so that the
+// connection's writes wait on it once the buffers hold what the kernels
+// will not; the stop then takes well within the write deadline, 5000
+// milliseconds, no entry is told, and the client reads fewer bytes of the
+// body than the file's size, and the close.
+let endsWritingPieces =
+    Test.Case(name = "ends a connection writing a file's pieces at once", run = fn() = {
+        let result = {
+            let #(listener, port) <- listening(60000, 4, 4);
+            let _ <-
+                Either.mapLeft(Fs.write(Path(scratch <> "/site/long.bin"),
+                                        Bytes.repeat(<<0x6c>>, longSize),
+                                        5000),
+                               Io.show);
+            let socket <- client(port);
+            let get =
+                Http.Request(method = "GET",
+                             target = "/long.bin",
+                             version = Http.http11,
+                             headers = [Http.Header(name = "Host", value = "localhost")]);
+            let _ <- Either.mapLeft(Http.writeRequest(socket, get, <<>>, 5000), Io.show);
+            let #(response, rest) <-
+                Either.mapLeft(Http.readResponse(socket, <<>>, Http.defaultLimits, 5000), Io.show);
+            let end = prompt(stopped(listener));
+            let count <- countedToTheClose(socket, Bytes.size(rest));
+            let read = if count < longSize then "fewer than the size" else Int.toString(count);
+            Right(#(response.status, end, read, logged([])))
+        };
+        Test.equal(result, Right(#(200, #("Returned", true), "fewer than the size", [])))
+    })
 
 // Whether the process was spawned in serve, as the acceptor is.
 fn spawnedInServe(process : Process) : Bool =

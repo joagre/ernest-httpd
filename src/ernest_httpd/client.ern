@@ -44,16 +44,16 @@
 // Serving
 //
 
-/// The response to a request at the client's path and its body: for a
-/// `GET`, 200 with the module, `text/javascript` and `Cache-Control:
-/// no-store`; for a `HEAD`, the same with its body dropped, as
-/// `Static.withoutBody` drops it; and for any other method
+/// The response to a request at the client's path and its body, whole,
+/// `Static.Whole`: for a `GET`, 200 with the module, `text/javascript` and
+/// `Cache-Control: no-store`; for a `HEAD`, the same with its body
+/// dropped, as `Static.withoutBody` drops it; and for any other method
 /// `Static.methodNotAllowed`. The module is written at each request from
 /// the shell's configuration: `const path = ` and the shell's path, then
 /// `export const limits = ` and the lifetime, the warning, the most
 /// sessions at once and the starts, each as `Json.encode` writes it, and
 /// then `text`.
-export fn serve(shell : Config.Shell, request : Http.Request) : #(Http.Response, Bytes) =
+export fn serve(shell : Config.Shell, request : Http.Request) : #(Http.Response, Static.Body) =
     match request.method {
         "GET" -> module(shell)
       | "HEAD" -> Static.withoutBody(module(shell))
@@ -62,13 +62,13 @@ export fn serve(shell : Config.Shell, request : Http.Request) : #(Http.Response,
 
 // The module's response: its head and the client's text, as JavaScript
 // that no cache keeps.
-fn module(shell : Config.Shell) : #(Http.Response, Bytes) =
+fn module(shell : Config.Shell) : #(Http.Response, Static.Body) =
     #(Http.Response(version = Http.http11,
                     status = 200,
                     headers = [Http.Header(name = "Content-Type",
                                            value = "text/javascript; charset=utf-8"),
                                Http.Header(name = "Cache-Control", value = "no-store")]),
-      String.toUtf8(head(shell) <> text))
+      Static.Whole(String.toUtf8(head(shell) <> text)))
 
 // The module's two lines before the client's text: the shell's path, which
 // the text names, and the limits the page imports, in the configuration's
@@ -263,13 +263,17 @@ let served : String =
 let servesTheModule = Test.Case(name = "serves the module", run = fn() = {
     let #(response, body) = serve(shell, request("GET"));
     let #(headResponse, headBody) = serve(shell, request("HEAD"));
-    let size = Int.toString(Bytes.size(body));
+    let module = match body {
+        Static.Whole(bytes) -> String.fromUtf8(bytes)
+      | Static.Pieces() -> None
+    };
+    let size = Int.toString(Bytes.size(String.toUtf8(served <> text)));
     let typed =
         [Http.Header(name = "Content-Type", value = "text/javascript; charset=utf-8"),
          Http.Header(name = "Cache-Control", value = "no-store")];
     Test.equal(#(response.status,
                  response.headers,
-                 String.fromUtf8(body),
+                 module,
                  headResponse.status,
                  headResponse.headers,
                  headBody,
@@ -280,7 +284,7 @@ let servesTheModule = Test.Case(name = "serves the module", run = fn() = {
                  Some(served <> text),
                  200,
                  typed <> [Http.Header(name = "Content-Length", value = size)],
-                 <<>>,
+                 Static.Whole(<<>>),
                  Static.methodNotAllowed,
                  Static.methodNotAllowed))
 })

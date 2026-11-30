@@ -39,7 +39,7 @@
 ///     let site = ErnestHttpd.Static.site(config.root, config.contentTypes);
 ///     ErnestHttpd.Hosts.decide(config, site, None, request, 1000)
 /// })
-/// // => Right(ErnestHttpd.Hosts.Answered(#(Http.Response(version = Http.Version(major = 1, minor = 1), status = 301, headers = [Http.Header(name = "Location", value = "https://ernest-lang.org/docs?page=2")]), <<>>)))
+/// // => Right(ErnestHttpd.Hosts.Answered(#(Http.Response(version = Http.Version(major = 1, minor = 1), status = 301, headers = [Http.Header(name = "Location", value = "https://ernest-lang.org/docs?page=2")]), ErnestHttpd.Static.Whole(<<>>))))
 /// ```
 
 //
@@ -47,8 +47,9 @@
 //
 
 /// What a request's host decides: the site serves the request, or the
-/// response answers it instead, its body beside it.
-export type Answer = Served | Answered(#(Http.Response, Bytes))
+/// response answers it instead, its body beside it, as `Static.serve`
+/// answers one.
+export type Answer = Served | Answered(#(Http.Response, Static.Body))
 
 // What a request's host is to the configuration: the canonical host, a
 // redirect host, or neither.
@@ -157,7 +158,7 @@ fn challenged(pathAndQuery : String) : Optional(String) =
 fn challengeResponse(challengeSite : Static.Site,
                      request : Http.Request,
                      target : String,
-                     ms : Int) : #(Http.Response, Bytes) = {
+                     ms : Int) : #(Http.Response, Static.Body) = {
     let #(response, body) = Static.serve(challengeSite, Http.Request(..request, =target), ms);
     if response.status == 301 then
         Static.withoutBodyForHead(Static.error(challengeSite, 404, ms), request)
@@ -171,7 +172,7 @@ fn challengeResponse(challengeSite : Static.Site,
 fn redirected(config : Config.Config,
               site : Static.Site,
               request : Http.Request,
-              ms : Int) : #(Http.Response, Bytes) =
+              ms : Int) : #(Http.Response, Static.Body) =
     match Static.pathAndQuery(request) {
         Some(written) -> {
             let location =
@@ -180,7 +181,7 @@ fn redirected(config : Config.Config,
             Static.withoutBodyForHead(#(Http.Response(version = Http.http11,
                                                       status = 301,
                                                       headers = [location]),
-                                        <<>>),
+                                        Static.Whole(<<>>)),
                                       request)
         }
       | None ->
@@ -251,7 +252,8 @@ fn prepared(text : String) : Either(String, Config.Config) = {
 }
 
 // An answer as a test compares it: served by the site, or the response's
-// status, its headers and its body as text.
+// status, its headers and its body as text, None for one in pieces, which
+// the tests' small files are not.
 type Compared =
     BySite
   | Responded(status : Int, headers : List(Http.Header), body : Optional(String))
@@ -260,10 +262,12 @@ fn compared(decided : Answer) : Compared =
     match decided {
         Served ->
             BySite
-      | Answered(#(response, body)) ->
+      | Answered(#(response, Static.Whole(bytes))) ->
             Responded(status = response.status,
                       headers = response.headers,
-                      body = String.fromUtf8(body))
+                      body = String.fromUtf8(bytes))
+      | Answered(#(response, Static.Pieces())) ->
+            Responded(status = response.status, headers = response.headers, body = None)
     }
 
 // A request on a listener, its challenge site or None, and the answer
