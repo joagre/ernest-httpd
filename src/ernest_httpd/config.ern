@@ -138,7 +138,9 @@ export fn parse(text : String) : Either(Error, Config) = {
     let limits <- limits(top);
     let contentTypes <- contentTypes(top);
     let headers <- headers(top);
-    let accessLog <- path(top, "", "access-log");
+    let accessLog <- string(top, "", "access-log");
+    let _ <- notEmptyText("access-log", accessLog);
+    let accessLog = Path(accessLog);
     let shell <- shell(top);
     Right(Config(=listeners,
                  =root,
@@ -153,14 +155,16 @@ export fn parse(text : String) : Either(Error, Config) = {
 }
 
 /// The error in prose, which the operator reads after the file's path:
-/// `cannot read the file: ` and the error, `is not JSON: ` and the error in
-/// words, where it stands and what was not expected or cannot be read,
-/// `names the member `, the name and ` twice`, the field, ` must `, the
-/// rule, `: ` and the value refused, or, where there is no value, the
-/// field, a space and the rule.
+/// `cannot read the file: ` and the error, `it is not UTF-8` for a text that
+/// is not, without its bytes, `is not JSON: ` and the error in words, where
+/// it stands and what was not expected or cannot be read, `names the member
+/// `, the name and ` twice`, the field, ` must `, the rule, `: ` and the
+/// value refused, or, where there is no value, the field, a space and the
+/// rule.
 export fn reason(error : Error) : String =
     match error {
-        Unreadable(cause) -> "cannot read the file: " <> Io.show(cause)
+        Unreadable(Io.NotUtf8(_)) -> "cannot read the file: it is not UTF-8"
+      | Unreadable(cause) -> "cannot read the file: " <> Io.show(cause)
       | NotJson(cause) -> notJson(cause)
       | Invalid(=field, =rule, value = Some(value)) -> field <> " must " <> rule <> ": " <> value
       | Invalid(=field, =rule, value = None) -> field <> " " <> rule
@@ -290,7 +294,8 @@ fn limits(top : Map(String, Json.Value)) : Either(Error, Limits) = {
 }
 
 fn contentTypes(top : Map(String, Json.Value)) : Either(Error, Map(String, String)) = {
-    let pairs <- strings(top, "content-types", fn(field, name, value) = {
+    let members <- objectField(top, "", "content-types");
+    let pairs <- strings(members, "content-types", fn(field, name, value) = {
         let _ <- if beginsWith(name, '.') then
             Right(Unit)
         else
@@ -302,19 +307,33 @@ fn contentTypes(top : Map(String, Json.Value)) : Either(Error, Map(String, Strin
     Right(Map.fromList(pairs))
 }
 
-fn headers(top : Map(String, Json.Value)) : Either(Error, List(Http.Header)) =
-    strings(top, "headers", fn(field, name, value) = {
+// The headers, each name a token, none the server writes itself, and none
+// another's in ASCII case. Both of two names alike so break `be no other
+// header's name`, and the first by its name's code points is answered, as
+// the members are read: of `X-A` and `x-a`, `X-A`, wherever the file has it.
+fn headers(top : Map(String, Json.Value)) : Either(Error, List(Http.Header)) = {
+    let members <- objectField(top, "", "headers");
+    let names = Map.keys(members);
+    strings(members, "headers", fn(field, name, value) = {
+        let lower = String.toAsciiLower(name);
         let _ <- if !String.isEmpty(name) && List.all(String.toList(name), isTokenChar) then
             Right(Unit)
         else
             Left(invalid(field, "be a token", Json.Text(name)));
-        let _ <- if List.contains(written, String.toAsciiLower(name)) then
+        let _ <- if List.contains(written, lower) then
             Left(invalid(field, writtenRule, Json.Text(name)))
         else
             Right(Unit);
+        let _ <-
+            if List.any(names,
+                        fn(other) = other != name && String.toAsciiLower(other) == lower) then
+                Left(invalid(field, "be no other header's name", Json.Text(name)))
+            else
+                Right(Unit);
         let text <- stringValue(field, value);
         Right(Http.Header(=name, value = text))
     })
+}
 
 // The headers the server writes itself, a response's of design §5, §6, §9,
 // §11 and §14, which the configuration's may not name, in lower case, and
@@ -378,7 +397,7 @@ fn shell(top : Map(String, Json.Value)) : Either(Error, Optional(Shell)) =
                 Right(Unit);
             let origins <- elements(object, "shell", "origins", origin);
             let _ <- notEmptyArray("shell.origins", origins);
-            let command <- elements(object, "shell", "command", stringValue);
+            let command <- elements(object, "shell", "command", commandString);
             let _ <- notEmptyArray("shell.command", command);
             let mostAtOnce <- positive(object, "shell", "most-at-once");
             let perAddress <- positive(object, "shell", "per-address");
@@ -410,6 +429,15 @@ fn shell(top : Map(String, Json.Value)) : Either(Error, Optional(Shell)) =
                              =hangup)))
         }
     }
+
+// A string of the shell's command: the first, the program, not empty, and
+// an argument after it any string, so that the elements are checked in
+// their order.
+fn commandString(field : String, value : Json.Value) : Either(Error, String) =
+    if field == element("shell.command", 0) then
+        nonEmptyString(field, value)
+    else
+        stringValue(field, value)
 
 fn starts(shell : Map(String, Json.Value)) : Either(Error, Starts) = {
     let object <- objectField(shell, "shell", "starts");
@@ -734,16 +762,15 @@ fn elements(object : Map(String, Json.Value),
     }
 }
 
-// An object of strings at the top, its members read by `step` in the order
-// of their names' code points, after `objectValue` has checked every name's
-// control characters; `step` checks the name's rule, then the value's.
-fn strings(top : Map(String, Json.Value),
+// An object of strings at the top, the field `name`, its members read by
+// `step` in the order of their names' code points, after `objectValue` has
+// checked every name's control characters; `step` checks the name's rule,
+// then the value's.
+fn strings(members : Map(String, Json.Value),
            name : String,
-           step : (String, String, Json.Value) -> Either(Error, a)) : Either(Error, List(a)) = {
-    let members <- objectField(top, "", name);
+           step : (String, String, Json.Value) -> Either(Error, a)) : Either(Error, List(a)) =
     List.tryMap(List.sortBy(Map.toList(members), fn(#(key, _)) = key),
                 fn(#(key, value)) = step(member(name, key), key, value))
-}
 
 //
 // Tests
@@ -917,11 +944,12 @@ let refusesTypes =
 // canonical host, its port dropped and in ASCII case, a control character,
 // a content type's dot, a header's token and a header the server writes
 // itself, in ASCII case, a framing header's, a response's own and an
-// upgrade's, the shell's path, the client's path, which begins with / and
-// is not the shell's, and is required, the warning, and the hangup, a
-// value and one that is absent. The cases of a host that is none are a
-// regression test's, written after the code: they do not cover every text
-// Config.host reads as none, which readsHosts holds more of.
+// upgrade's, an empty access log, the shell's path, the client's path,
+// which begins with / and is not the shell's, and is required, the
+// warning, and the hangup, a value and one that is absent. The cases of a
+// host that is none are a regression test's, written after the code: they
+// do not cover every text Config.host reads as none, which readsHosts
+// holds more of.
 let refusesValues =
     Test.Case(name = "refuses a value that breaks a rule",
               run = fn() =
@@ -958,6 +986,7 @@ let refusesValues =
                               broken(edited("\"X-Content-Type-Options\"", "\"Set-Cookie\"")),
                               broken(edited("\"X-Content-Type-Options\"",
                                             "\"sec-websocket-accept\"")),
+                              broken(edited("\"/home/httpd/ernest-httpd/log/access.log\"", "\"\"")),
                               broken(edited("\"path\": \"/shell/session\"", "\"path\": \"shell\"")),
                               broken(edited("\"/shell/client.js\"", "\"shell/client.js\"")),
                               broken(edited("\"/shell/client.js\"", "\"/shell/session\"")),
@@ -1010,6 +1039,7 @@ let refusesValues =
                               Some(#("headers.sec-websocket-accept",
                                      writtenByTheServer,
                                      Some("\"sec-websocket-accept\""))),
+                              Some(#("access-log", "not be empty", Some("\"\""))),
                               Some(#("shell.path", "begin with /", Some("\"shell\""))),
                               Some(#("shell.client", "begin with /", Some("\"shell/client.js\""))),
                               Some(#("shell.client",
@@ -1057,6 +1087,69 @@ let refusesWrittenHeaders =
                               Some(#("headers.Sec-WebSocket-VERSION",
                                      writtenByTheServer,
                                      Some("\"Sec-WebSocket-VERSION\"")))]))
+
+// The example with its headers' members the JSON text given.
+fn withHeaders(text : String) : String =
+    edited("\"X-Content-Type-Options\": \"nosniff\"", text)
+
+// design §4: a header's name is no other header's name, compared in ASCII
+// case, after `be a token` and the server's own and before the value. Both
+// of two names alike break it, and the first by the names' code points is
+// answered, as the members are read, wherever the file has it; an earlier
+// member's value is answered first, and names unlike in more than case are
+// read.
+let refusesRepeatedHeaders =
+    Test.Case(name = "refuses a header named twice in ASCII case",
+              run = fn() =
+                  Test.equal(List.map(["\"X-A\": \"1\", \"x-a\": \"2\"",
+                                       "\"x-a\": \"2\", \"X-A\": \"1\"",
+                                       "\"X-Content-Type-Options\": \"nosniff\", \"x-content-type-OPTIONS\": \"nosniff\"",
+                                       "\"X-A\": \"\\u0001\", \"x-a\": \"2\"",
+                                       "\"X-A\": \"1\", \"x-a\": \"2\", \"y\": \"\\u0001\"",
+                                       "\"A\": \"\\u0001\", \"X-A\": \"1\", \"x-a\": \"2\"",
+                                       "\"Date\": \"1\", \"date\": \"2\"",
+                                       "\"x a\": \"1\", \"X A\": \"2\"",
+                                       "\"X-A\": \"1\", \"X-A-B\": \"2\""],
+                                      fn(text) = broken(withHeaders(text))),
+                             [Some(#("headers.X-A", "be no other header's name", Some("\"X-A\""))),
+                              Some(#("headers.X-A", "be no other header's name", Some("\"X-A\""))),
+                              Some(#("headers.X-Content-Type-Options",
+                                     "be no other header's name",
+                                     Some("\"X-Content-Type-Options\""))),
+                              Some(#("headers.X-A", "be no other header's name", Some("\"X-A\""))),
+                              Some(#("headers.X-A", "be no other header's name", Some("\"X-A\""))),
+                              Some(#("headers.A",
+                                     "hold no control character",
+                                     Some("\"\\u0001\""))),
+                              Some(#("headers.Date", writtenByTheServer, Some("\"Date\""))),
+                              Some(#("headers.X A", "be a token", Some("\"X A\""))),
+                              None]))
+
+// The example with its shell's command the JSON text given.
+fn withCommand(text : String) : String =
+    edited("\"command\": [\"podman\", \"run\", \"-it\", \"--rm\", \"ernest-shell\"]",
+           "\"command\": " <> text)
+
+// design §4: the shell's command's first string, the program, is not
+// empty, refused as `shell.command[0]`, after its type and its control
+// characters and before a later element's; an argument after it may be
+// empty.
+let refusesEmptyPrograms =
+    Test.Case(name = "refuses a shell's command whose program is empty",
+              run = fn() =
+                  Test.equal(#(List.map(["[\"\"]", "[\"\", \"\\u0001\"]", "[\"\\u0001\"]", "[1]"],
+                                        fn(text) = broken(withCommand(text))),
+                               Either.map(parse(withCommand("[\"podman\", \"\"]")),
+                                          fn(config) =
+                                              Optional.map(config.shell,
+                                                           fn(shell) = shell.command))),
+                             #([Some(#("shell.command[0]", "not be empty", Some("\"\""))),
+                                Some(#("shell.command[0]", "not be empty", Some("\"\""))),
+                                Some(#("shell.command[0]",
+                                       "hold no control character",
+                                       Some("\"\\u0001\""))),
+                                Some(#("shell.command[0]", "be a string", Some("1")))],
+                               Right(Some(["podman", ""])))))
 
 // design §4: a member's name that holds a control character is answered
 // before every other rule of its object, a member of no field and a
@@ -1475,9 +1568,10 @@ fn scratchValue(name : String) : Optional(String) =
 // key the user's alone, which a mode others may read and one its user may
 // not read both break, the challenge's directory and the root
 // directories, and the access log's directory there, in the table's
-// order, an unreadable certificate before a root that is none; a file
-// that keeps every rule is read whole. The certificate's case assumes the
-// tests run as no root, which reads any file.
+// order, an unreadable certificate before a root that is none, and an
+// empty access log before them all; a file that keeps every rule is read
+// whole. The certificate's case assumes the tests run as no root, which
+// reads any file.
 let readsFiles =
     Test.Case(name = "reads the file and checks the file system's rules",
               run = fn() = match prepared() {
@@ -1519,6 +1613,11 @@ let readsFiles =
                                                                            "\"port\": 443",
                                                                            "\"port\": -1"),
                                                             scratch <> "/site",
+                                                            scratch <> "/none")),
+                                  brokenFile(String.replace(String.replace(text,
+                                                                           scratch <> "/access.log",
+                                                                           ""),
+                                                            scratch <> "/site",
                                                             scratch <> "/none"))],
                                  [Right(None),
                                   Right(Some(#("listeners[0].key",
@@ -1548,7 +1647,8 @@ let readsFiles =
                                   Right(Some(#("access-log",
                                                "stand in a directory that exists",
                                                scratchValue("none/access.log")))),
-                                  Right(Some(#("listeners[0].port", "be 0 to 65535", Some("-1"))))])
+                                  Right(Some(#("listeners[0].port", "be 0 to 65535", Some("-1")))),
+                                  Right(Some(#("access-log", "not be empty", Some("\"\""))))])
                   }
                 | Left(error) ->
                       Test.Failed("cannot prepare " <> scratch <> ": " <> Io.show(error))
@@ -1571,11 +1671,16 @@ let refusesALogDirectory =
             Test.Failed("cannot prepare " <> scratch <> ": " <> Io.show(error))
     })
 
-// design §4: a file that cannot be read, and one that is not UTF-8.
+// design §4: a file that cannot be read, and one that is not UTF-8, whose
+// reason writes none of its bytes: `{"caf\xE9"}`, Latin-1.
 let refusesUnreadable = Test.Case(name = "refuses a file that cannot be read", run = fn() = {
     let _ = Fs.makeDir(Path(scratch), 5000);
     let _ = Fs.write(Path(scratch <> "/bytes.json"), <<255>>, 5000);
+    let _ = Fs.write(Path(scratch <> "/latin1.json"), <<123, 34, 99, 97, 102, 233, 34, 125>>, 5000);
     Test.equal(#(read(Path(scratch <> "/nothing.json"), 5000),
-                 read(Path(scratch <> "/bytes.json"), 5000)),
-               #(Left(Unreadable(Io.NotFound)), Left(Unreadable(Io.NotUtf8(<<255>>)))))
+                 read(Path(scratch <> "/bytes.json"), 5000),
+                 Either.mapLeft(read(Path(scratch <> "/latin1.json"), 5000), reason)),
+               #(Left(Unreadable(Io.NotFound)),
+                 Left(Unreadable(Io.NotUtf8(<<255>>))),
+                 Left("cannot read the file: it is not UTF-8")))
 })

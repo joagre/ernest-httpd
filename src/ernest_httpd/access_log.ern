@@ -3,12 +3,13 @@
 /// batches (design §8).
 ///
 /// The program starts it once, with `start`, and each connection sends it an
-/// `Entry` for each response it has written. The process holds no file open:
-/// each batch is one `Fs.append`, which opens the file by its path, so that a
-/// file renamed by a rotation is begun anew at the next batch. A batch is
-/// every message waiting when the process takes one, so that a busy server
-/// opens the file once for many lines; nothing but what has arrived decides
-/// it.
+/// `Entry` for each response written whole, once the socket's host has taken
+/// its last bytes, which may be before the client has them. The process holds
+/// no file open: each batch is one `Fs.append`, which opens the file by its
+/// path, so that a file renamed by a rotation is begun anew at the next
+/// batch. A batch is every message waiting when the process takes one, so
+/// that a busy server opens the file once for many lines; nothing but what
+/// has arrived decides it.
 ///
 /// `Flush` is answered once every entry sent before it is written, which the
 /// program asks at its end. `line` is the line an entry is written as.
@@ -31,10 +32,10 @@
 //
 
 /// What the access log takes: the entry of a response written, its remote
-/// address, the time it was written in milliseconds since the epoch, its
-/// request line as the client wrote it, none where no head was read, its
-/// status and the size of its body in bytes; and a flush, answered once
-/// every entry sent before it is written or lost.
+/// address, the time of the response's `Date` in milliseconds since the
+/// epoch, its request line as the client wrote it, none where no head was
+/// read, its status and the size of its body in bytes; and a flush,
+/// answered once every entry sent before it is written or lost.
 export type LogMsg =
     Entry(remote : String, time : Int, request : Optional(String), status : Int, size : Int)
   | Flush(Reply(Unit))

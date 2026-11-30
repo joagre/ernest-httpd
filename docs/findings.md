@@ -6,8 +6,6 @@ The release review's findings, read at `f488ca0` on 2026-11-30 as `docs/release.
 
 ### K, the cold reader
 
-- **K3.** The `AccessLog` page says "the time it was written" of an entry, which is made once the host has taken the response's last bytes; the README now says so.
-- **K4.** `a shell started, 1 running` is written before a program that cannot start says `cannot start ern: Io.NotFound`.
 - **K7.** As a node, the node's `listening on` line on standard error and the server's on standard output have one form.
 - **K8.** The lines the server writes on standard error are listed nowhere a user reads.
 - **K9.** Operator messages show Ernest's constructors, `Io.Other("address already in use")` and `Io.NotFound`.
@@ -21,10 +19,6 @@ The release review's findings, read at `f488ca0` on 2026-11-30 as `docs/release.
 
 ### C, the code reader
 
-- **C1.** A configuration that is not UTF-8 is refused with the whole file written on standard error as decimal bytes, as design §4 prescribes, 549,528 bytes for a 124,536-byte file.
-- **C2.** `"access-log": ""` passes both of its rules, and the server then writes no log and says `: Io.NotFound` at each append.
-- **C3.** `"command": [""]` is accepted, and every attach then fails, `cannot start : Io.NotFound`, closing with 4003.
-- **C4.** Two `headers` names that differ only in ASCII case are both accepted, and both are written on every response.
 - **C5.** The terminal's read within `timeouts.idle` serves nothing, wakes each idle session's reader every idle deadline, and would bounce at full speed on a `Left(Closed)` that only a kill from outside makes.
 - **C6.** The same work is written twice or more: `isControl`, the first code point's test, `lists`, the alias `header` four times, the byte escape, the test certificate and key, and `Smoke.parsed`'s read.
 - **C7.** `Hosts.named` reads every configured host again on every request.
