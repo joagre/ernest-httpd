@@ -445,7 +445,9 @@ fn wrote(started : Started, state : Serving) : Serving =
         Serving(..state, keys = <<>>)
     }
 
-fn told(state : Serving, message : Told) : Unit =
+// The message sent to the attached shell where there is one; where none
+// is, it is dropped.
+fn tellAttached(state : Serving, message : Told) : Unit =
     match state.attached {
         Some(shell) -> send(shell, message)
       | None -> Unit
@@ -477,7 +479,7 @@ fn rang(started : Started, state : Serving) : Unit receiving SessionMsg = {
     else if state.warned then
         ended(started, state, 4001)
     else {
-        told(state, Warning(shell.warning / 1000));
+        tellAttached(state, Warning(shell.warning / 1000));
         serving(started, alarmed(state, shell, true))
     }
 }
@@ -504,7 +506,7 @@ fn ended(started : Started, state : Serving, code : Int) : Unit receiving Sessio
 // in its mailbox, and the attached shell told the code.
 fn begun(started : Started, state : Serving, code : Int) : Unit = {
     calledEnding(started.sessions, started.shell.hangup);
-    told(state, Ended(code))
+    tellAttached(state, Ended(code))
 }
 
 // The sessions called Ending with the session's process, within the

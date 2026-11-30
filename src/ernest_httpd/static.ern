@@ -145,7 +145,9 @@ export fn serve(site : Site, request : Http.Request, ms : Int) : #(Http.Response
 /// ```
 export let methodNotAllowed : #(Http.Response, Body) = {
     let #(response, body) = plain(405);
-    #(Http.Response(..response, headers = header("Allow", "GET, HEAD") :: response.headers), body)
+    #(Http.Response(..response,
+                    headers = Http.Header(name = "Allow", value = "GET, HEAD") :: response.headers),
+      body)
 }
 
 /// A `HEAD`'s response of a `GET`'s: its body dropped, `Whole` and empty,
@@ -165,7 +167,7 @@ export fn withoutBody(#(response, body) : #(Http.Response, Body)) : #(Http.Respo
     if response.status == 304 then
         #(response, Whole(<<>>))
     else {
-        let size = header("Content-Length", Int.toString(sizeOf(body)));
+        let size = Http.Header(name = "Content-Length", value = Int.toString(sizeOf(body)));
         let headers =
             List.filter(response.headers,
                         fn(header) = String.toAsciiLower(header.name) != "content-length");
@@ -211,7 +213,9 @@ fn get(site : Site, request : Http.Request, ms : Int) : #(Http.Response, Body) =
                     if asksDirectory then
                         index(site, request, path <> Path("index.html"), ms)
                     else
-                        #(response(301, [header("Location", location(written, query))]),
+                        #(response(301,
+                                   [Http.Header(name = "Location",
+                                                value = location(written, query))]),
                           Whole(<<>>))
               | Right(Fs.Entry(kind = Fs.File) as entry) when !asksDirectory ->
                     file(site, request, entry, ms)
@@ -254,13 +258,13 @@ fn file(site : Site, request : Http.Request, entry : Fs.Entry, ms : Int) : #(Htt
         #(response(304, []), Whole(<<>>))
     else {
         let headers =
-            [header("Content-Type", contentType(site, entry.path)),
-             header("Last-Modified", Http.date(entry.modified))];
+            [Http.Header(name = "Content-Type", value = contentType(site, entry.path)),
+             Http.Header(name = "Last-Modified", value = Http.date(entry.modified))];
         let read = if entry.size <= piece then
             Either.map(Fs.readRange(entry.path, 0, entry.size, ms),
                        fn(bytes) = #(response(200, headers), Whole(bytes)))
         else Either.map(Fs.readRange(entry.path, 0, piece, ms), fn(first) = {
-            let length = header("Content-Length", Int.toString(entry.size));
+            let length = Http.Header(name = "Content-Length", value = Int.toString(entry.size));
             #(response(200, headers <> [length]),
               Pieces(=first, path = entry.path, size = entry.size))
         });
@@ -436,7 +440,10 @@ export fn error(site : Site, status : Int, ms : Int) : #(Http.Response, Body) =
         let path = site.root <> Path("404.html");
         match Fs.read(path, ms) {
             Right(bytes) ->
-                #(response(404, [header("Content-Type", "text/html; charset=utf-8")]), Whole(bytes))
+                #(response(404,
+                           [Http.Header(name = "Content-Type",
+                                        value = "text/html; charset=utf-8")]),
+                  Whole(bytes))
           | Left(Io.NotFound) or Left(Io.NotAFile) ->
                 plain(404)
           | Left(cause) ->
@@ -447,15 +454,12 @@ export fn error(site : Site, status : Int, ms : Int) : #(Http.Response, Body) =
 
 // The status's response with its body plain text.
 fn plain(status : Int) : #(Http.Response, Body) =
-    #(response(status, [header("Content-Type", "text/plain; charset=utf-8")]),
+    #(response(status, [Http.Header(name = "Content-Type", value = "text/plain; charset=utf-8")]),
       Whole(String.toUtf8(Int.toString(status) <> " " <> Http.reason(status) <> "\n")))
 
 // A response of HTTP/1.1.
 fn response(status : Int, headers : List(Http.Header)) : Http.Response =
     Http.Response(version = Http.http11, =status, =headers)
-
-fn header(name : String, value : String) : Http.Header =
-    Http.Header(=name, =value)
 
 //
 // Tests
@@ -560,8 +564,8 @@ fn served(checks : List(Check)) : Test.Result =
 // its text.
 fn fileAnswer(contentType : String, body : String) : Answer =
     Answer(status = 200,
-           headers = [header("Content-Type", contentType),
-                      header("Last-Modified", "Sun, 06 Nov 1994 08:49:37 GMT")],
+           headers = [Http.Header(name = "Content-Type", value = contentType),
+                      Http.Header(name = "Last-Modified", value = "Sun, 06 Nov 1994 08:49:37 GMT")],
            body = Some(body))
 
 fn textFile(body : String) : Answer =
@@ -573,16 +577,18 @@ fn htmlFile(body : String) : Answer =
 // An error's answer in plain text, and the root's 404.html's.
 fn plainError(status : Int) : Answer =
     Answer(=status,
-           headers = [header("Content-Type", "text/plain; charset=utf-8")],
+           headers = [Http.Header(name = "Content-Type", value = "text/plain; charset=utf-8")],
            body = Some(Int.toString(status) <> " " <> Http.reason(status) <> "\n"))
 
 let notFoundPage : Answer =
     Answer(status = 404,
-           headers = [header("Content-Type", "text/html; charset=utf-8")],
+           headers = [Http.Header(name = "Content-Type", value = "text/html; charset=utf-8")],
            body = Some("<p>none</p>"))
 
 fn redirect(location : String) : Answer =
-    Answer(status = 301, headers = [header("Location", location)], body = Some(""))
+    Answer(status = 301,
+           headers = [Http.Header(name = "Location", value = location)],
+           body = Some(""))
 
 // design §5: a regular file is served with its content type by its
 // extension, its modification time as RFC 9110's date, and its bytes.
@@ -649,7 +655,8 @@ let followsLinksOutOfTheRoot =
 let refusesMethods = Test.Case(name = "refuses a method other than GET and HEAD", run = fn() = {
     let refused =
         Answer(..plainError(405),
-               headers = header("Allow", "GET, HEAD") :: plainError(405).headers);
+               headers = Http.Header(name = "Allow", value = "GET, HEAD")
+                   :: plainError(405).headers);
     match served([Check(site = withPage,
                         request = request("POST", "/a.txt", []),
                         expected = refused),
@@ -668,14 +675,14 @@ let answersHead = Test.Case(name = "answers a HEAD", run = fn() = {
         Check(=site, request = request("HEAD", target, headers), =expected);
     fn sized(expected : Answer, size : String) : Answer =
         Answer(..expected,
-               headers = expected.headers <> [header("Content-Length", size)],
+               headers = expected.headers <> [Http.Header(name = "Content-Length", value = size)],
                body = Some(""));
     served([head(withPage, "/a.txt", [], sized(textFile("alpha"), "5")),
             head(withPage, "/docs", [], sized(redirect("/docs/"), "0")),
             head(bare, "/missing.txt", [], sized(plainError(404), "14")),
             head(withPage,
                  "/a.txt",
-                 [header("If-Modified-Since", Http.date(modified))],
+                 [Http.Header(name = "If-Modified-Since", value = Http.date(modified))],
                  Answer(status = 304, headers = [], body = Some("")))])
 })
 
@@ -684,18 +691,21 @@ let answersHead = Test.Case(name = "answers a HEAD", run = fn() = {
 // its file's size, in place of the Content-Length its response carries.
 let dropsBodies = Test.Case(name = "drops a body for a HEAD", run = fn() = {
     let pieces =
-        #(response(200, [header("Content-Length", "70000"), header("Content-Type", "font/x-test")]),
+        #(response(200,
+                   [Http.Header(name = "Content-Length", value = "70000"),
+                    Http.Header(name = "Content-Type", value = "font/x-test")]),
           Pieces(first = <<1, 2>>, path = Path("large.bin"), size = 70000));
     Test.equal([compared(withoutBody(plain(404))),
                 compared(withoutBody(#(response(304, []), Whole(<<>>)))),
                 compared(withoutBody(pieces))],
                [Answer(..plainError(404),
-                       headers = plainError(404).headers <> [header("Content-Length", "14")],
+                       headers = plainError(404).headers
+                           <> [Http.Header(name = "Content-Length", value = "14")],
                        body = Some("")),
                 Answer(status = 304, headers = [], body = Some("")),
                 Answer(status = 200,
-                       headers = [header("Content-Type", "font/x-test"),
-                                  header("Content-Length", "70000")],
+                       headers = [Http.Header(name = "Content-Type", value = "font/x-test"),
+                                  Http.Header(name = "Content-Length", value = "70000")],
                        body = Some(""))])
 })
 
@@ -761,9 +771,9 @@ let servesPieces = Test.Case(name = "serves a file larger than a piece in pieces
                       Bytes.slice(grown, 0, 10))])
     };
     let typed =
-        [header("Content-Type", "application/octet-stream"),
-         header("Last-Modified", "Sun, 06 Nov 1994 08:49:37 GMT")];
-    let sized = typed <> [header("Content-Length", "65537")];
+        [Http.Header(name = "Content-Type", value = "application/octet-stream"),
+         Http.Header(name = "Last-Modified", value = "Sun, 06 Nov 1994 08:49:37 GMT")];
+    let sized = typed <> [Http.Header(name = "Content-Length", value = "65537")];
     Test.equal(result,
                Right([#(200, typed, "Whole(the file)"),
                       #(200,
@@ -780,7 +790,9 @@ let answersUnmodified = Test.Case(name = "answers a file not modified since", ru
     let unmodified = Answer(status = 304, headers = [], body = Some(""));
     fn since(value : String, expected : Answer) : Check =
         Check(site = withPage,
-              request = request("GET", "/a.txt", [header("If-Modified-Since", value)]),
+              request = request("GET",
+                                "/a.txt",
+                                [Http.Header(name = "If-Modified-Since", value = value)]),
               =expected);
     served([since(Http.date(modified), unmodified),
             since(Http.date(modified + 86400000), unmodified),

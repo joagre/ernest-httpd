@@ -100,6 +100,19 @@ The configuration is one JSON file, whose relative paths name files under the wo
 
 ernest-lang.org's deployment, in Ernest's repository, is one worked deployment of the server: its steps and files at https://github.com/joagre/ernest/tree/main/site/deploy, and its design in https://github.com/joagre/ernest/blob/main/docs/design/site.md, *The deployment*.
 
+### What it writes
+
+Standard output has the `listening on` lines, one for each listener, `listening on 127.0.0.1:8080 (plain)`. Standard error has the rest, a line each:
+
+- `usage: ernest_httpd [--config-dir dir] config.json`, with the status 2, and the configuration's path, `: ` and why it is refused, with the status 1;
+- `cannot listen on 127.0.0.1:8080: ` and the error, and `a listener ended: ` and the reason, each with the status 1;
+- `cannot accept: ` and the error, the listener trying again after the idle deadline;
+- a path, `: ` and the error, where a file of the site cannot be read, answered 500, or where the access log cannot be appended to, its lines lost;
+- `a shell started, N running`, or a shell turned away, `a shell was turned away by shell.most-at-once, N running`, `by shell.per-address, N running from its address` or `by shell.starts, N started from its address`;
+- `cannot start ern: ` and the error, where the shell's program does not start.
+
+The node's own lines, at its start and its end, are *Running Ernest*'s, its §7. The design's §2, §5, §7, §8 and §12 own the exact forms.
+
 ### Under a service manager
 
 The server runs in the foreground and is left to the operating system's service manager, as *Running Ernest*'s *Under a service manager* says of any node, with what a stop, a reload and the exit status mean there. What the server adds:

@@ -257,7 +257,7 @@ build/examples/site:
 smoke: $(if $(and $(HOST),$(CONFIG),$(filter-out file,$(origin CONFIG))),all)
 	@test -n "$(HOST)" || { echo "HOST is required: make smoke HOST=ernest-lang.org CONFIG=path/to/config.json"; exit 1; }
 	@test -n "$(CONFIG)" && test "$(origin CONFIG)" != file || { echo "CONFIG is required: make smoke HOST=ernest-lang.org CONFIG=path/to/config.json"; exit 1; }
-	$(ERN) run $(RUN_LIBS) build/ernest_httpd/smoke.erc $(HOST) $(CONFIG)
+	$(ERN) run $(RUN_LIBS) build/ernest_httpd/smoke.erc "$(HOST)" "$(CONFIG)"
 
 # The module pages, a CommonMark document for each module under build/doc/
 # at its module's path and their index, build/doc/index.md, and then the

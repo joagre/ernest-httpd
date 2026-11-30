@@ -134,14 +134,14 @@ type Asked = Resize(Terminal.Size) | Extend | Stop
 export fn handshake(shell : Config.Shell, request : Http.Request) : Either(Refusal, Accepted) = {
     let headers = request.headers;
     if request.method != "GET" then
-        Left(Refusal(status = 405, headers = [header("Allow", "GET")]))
+        Left(Refusal(status = 405, headers = [Http.Header(name = "Allow", value = "GET")]))
     else if request.version != Http.http11
         || !lists(headers, "Upgrade", "websocket")
         || !lists(headers, "Connection", "upgrade")
         || Http.headers(headers, "Sec-WebSocket-Version") != ["13"] then
         Left(Refusal(status = 426,
-                     headers = [header("Upgrade", "websocket"),
-                                header("Sec-WebSocket-Version", "13")]))
+                     headers = [Http.Header(name = "Upgrade", value = "websocket"),
+                                Http.Header(name = "Sec-WebSocket-Version", value = "13")]))
     else match origin(headers) {
         Some(origin) when List.contains(shell.origins, origin) ->
             match key(headers) {
@@ -162,16 +162,19 @@ fn accepted(headers : List(Http.Header), key : String) : Accepted = {
       | None -> {
             let cookie = Bytes.toHex(Crypto.randomBytes(16));
             #(cookie,
-              [header("Set-Cookie",
-                      "__Host-shell=" <> cookie <> "; Path=/; Secure; HttpOnly; SameSite=Strict")])
+              [Http.Header(name = "Set-Cookie",
+                           value = "__Host-shell="
+                               <> cookie
+                               <> "; Path=/; Secure; HttpOnly; SameSite=Strict")])
         }
     };
     let response =
         Http.Response(version = Http.http11,
                       status = 101,
-                      headers = [header("Upgrade", "websocket"),
-                                 header("Connection", "Upgrade"),
-                                 header("Sec-WebSocket-Accept", WebSocket.accept(key))]
+                      headers = [Http.Header(name = "Upgrade", value = "websocket"),
+                                 Http.Header(name = "Connection", value = "Upgrade"),
+                                 Http.Header(name = "Sec-WebSocket-Accept",
+                                             value = WebSocket.accept(key))]
                           <> set);
     Accepted(=response, =cookie)
 }
@@ -212,9 +215,6 @@ fn isCookie(value : String) : Bool =
     String.size(value) == 32
         && List.all(String.toList(value),
                     fn(char) = List.contains(String.toList("0123456789abcdef"), char))
-
-fn header(name : String, value : String) : Http.Header =
-    Http.Header(=name, =value)
 
 //
 // Serving
@@ -712,12 +712,12 @@ fn upgrade(key : String, headers : List(Http.Header)) : Http.Request =
     Http.Request(method = "GET",
                  target = "/shell",
                  version = Http.http11,
-                 headers = [header("Host", "localhost"),
-                            header("Upgrade", "websocket"),
-                            header("Connection", "Upgrade"),
-                            header("Sec-WebSocket-Version", "13"),
-                            header("Origin", "http://localhost"),
-                            header("Sec-WebSocket-Key", key)]
+                 headers = [Http.Header(name = "Host", value = "localhost"),
+                            Http.Header(name = "Upgrade", value = "websocket"),
+                            Http.Header(name = "Connection", value = "Upgrade"),
+                            Http.Header(name = "Sec-WebSocket-Version", value = "13"),
+                            Http.Header(name = "Origin", value = "http://localhost"),
+                            Http.Header(name = "Sec-WebSocket-Key", value = key)]
                      <> headers)
 
 // RFC 6455's key of §4.2.2.
@@ -751,36 +751,41 @@ fn refused(request : Http.Request) : String =
 let refusesUpgrades = Test.Case(name = "refuses an upgrade it does not take", run = fn() = {
     let good = upgrade(sampleKey, []);
     let upgradeHeaders =
-        Io.show([header("Upgrade", "websocket"), header("Sec-WebSocket-Version", "13")]);
+        Io.show([Http.Header(name = "Upgrade", value = "websocket"),
+                 Http.Header(name = "Sec-WebSocket-Version", value = "13")]);
     let noOrigin = without(without(good, "Origin", []), "Sec-WebSocket-Key", []);
     Test.equal([refused(Http.Request(..without(good, "Upgrade", []), method = "POST")),
                 refused(Http.Request(..without(good, "Origin", []),
                                      version = Http.Version(major = 1, minor = 0))),
                 refused(without(without(good, "Upgrade", []), "Origin", [])),
-                refused(without(good, "Upgrade", [header("Upgrade", "h2c")])),
-                refused(without(good, "Connection", [header("Connection", "keep-alive")])),
+                refused(without(good, "Upgrade", [Http.Header(name = "Upgrade", value = "h2c")])),
+                refused(without(good,
+                                "Connection",
+                                [Http.Header(name = "Connection", value = "keep-alive")])),
                 refused(without(good,
                                 "Sec-WebSocket-Version",
-                                [header("Sec-WebSocket-Version", "8")])),
+                                [Http.Header(name = "Sec-WebSocket-Version", value = "8")])),
                 refused(without(good,
                                 "Sec-WebSocket-Version",
-                                [header("Sec-WebSocket-Version", "13"),
-                                 header("Sec-WebSocket-Version", "13")])),
+                                [Http.Header(name = "Sec-WebSocket-Version", value = "13"),
+                                 Http.Header(name = "Sec-WebSocket-Version", value = "13")])),
                 refused(noOrigin),
                 refused(without(good,
                                 "Origin",
-                                [header("Origin", "http://localhost"),
-                                 header("Origin", "http://localhost")])),
-                refused(without(good, "Origin", [header("Origin", "http://LOCALHOST")])),
+                                [Http.Header(name = "Origin", value = "http://localhost"),
+                                 Http.Header(name = "Origin", value = "http://localhost")])),
+                refused(without(good,
+                                "Origin",
+                                [Http.Header(name = "Origin", value = "http://LOCALHOST")])),
                 refused(without(good, "Sec-WebSocket-Key", [])),
                 refused(without(good,
                                 "Sec-WebSocket-Key",
-                                [header("Sec-WebSocket-Key", sampleKey),
-                                 header("Sec-WebSocket-Key", sampleKey)])),
+                                [Http.Header(name = "Sec-WebSocket-Key", value = sampleKey),
+                                 Http.Header(name = "Sec-WebSocket-Key", value = sampleKey)])),
                 refused(without(good,
                                 "Sec-WebSocket-Key",
-                                [header("Sec-WebSocket-Key",
-                                        Base64.encode(Crypto.randomBytes(15)))]))],
+                                [Http.Header(name = "Sec-WebSocket-Key",
+                                             value = Base64.encode(Crypto.randomBytes(15)))]))],
                ["405 [Http.Header(name = \"Allow\", value = \"GET\")]",
                 "426 " <> upgradeHeaders,
                 "426 " <> upgradeHeaders,
@@ -809,22 +814,29 @@ let readsUpgradeElements =
               run = fn() = {
                   let good = upgrade(sampleKey, []);
                   let upgradeHeaders =
-                      Io.show([header("Upgrade", "websocket"),
-                               header("Sec-WebSocket-Version", "13")]);
+                      Io.show([Http.Header(name = "Upgrade", value = "websocket"),
+                               Http.Header(name = "Sec-WebSocket-Version", value = "13")]);
                   Test.equal([refused(without(good,
                                               "Upgrade",
-                                              [header("Upgrade", "websoc\u{212A}et")])),
+                                              [Http.Header(name = "Upgrade",
+                                                           value = "websoc\u{212A}et")])),
                               refused(without(good,
                                               "Connection",
-                                              [header("Connection", "x,\u{A0}upgrade\u{2003}")])),
-                              refused(without(good, "Upgrade", [header("Upgrade", "WebSocket")])),
+                                              [Http.Header(name = "Connection",
+                                                           value = "x,\u{A0}upgrade\u{2003}")])),
                               refused(without(good,
                                               "Upgrade",
-                                              [header("Upgrade", "h2c"),
-                                               header("Upgrade", ",\t, websocket\t ,")])),
+                                              [Http.Header(name = "Upgrade",
+                                                           value = "WebSocket")])),
+                              refused(without(good,
+                                              "Upgrade",
+                                              [Http.Header(name = "Upgrade", value = "h2c"),
+                                               Http.Header(name = "Upgrade",
+                                                           value = ",\t, websocket\t ,")])),
                               refused(without(good,
                                               "Connection",
-                                              [header("Connection", ", UPGRADE ,")]))],
+                                              [Http.Header(name = "Connection",
+                                                           value = ", UPGRADE ,")]))],
                              ["426 " <> upgradeHeaders,
                               "426 " <> upgradeHeaders,
                               "accepted",
@@ -850,32 +862,39 @@ let acceptsUpgrades = Test.Case(name = "accepts an upgrade and sets its cookie",
         Right(Accepted(=response, =cookie)) -> Some(#(response, cookie))
       | Left(_) -> None
     };
-    let withoutCookie = header("Cookie", "theme=dark; __Host-shell=ABCDEF; shell=" <> cookie);
+    let withoutCookie =
+        Http.Header(name = "Cookie", value = "theme=dark; __Host-shell=ABCDEF; shell=" <> cookie);
     let withCookie =
-        [header("Cookie", "theme=dark;shell=" <> String.repeat("e", 32) <> ";__Host-shell=ABCDEF"),
-         header("Cookie",
-                " __Host-shell = " <> cookie <> "; __Host-shell=" <> String.repeat("f", 32))];
+        [Http.Header(name = "Cookie",
+                     value = "theme=dark;shell="
+                         <> String.repeat("e", 32)
+                         <> ";__Host-shell=ABCDEF"),
+         Http.Header(name = "Cookie",
+                     value = " __Host-shell = "
+                         <> cookie
+                         <> "; __Host-shell="
+                         <> String.repeat("f", 32))];
     let drawn =
         accepted(without(without(upgrade(sampleKey, [withoutCookie]),
                                  "Upgrade",
-                                 [header("Upgrade", "WebSocket")]),
+                                 [Http.Header(name = "Upgrade", value = "WebSocket")]),
                          "Connection",
-                         [header("Connection", "keep-alive, upgrade")]));
+                         [Http.Header(name = "Connection", value = "keep-alive, upgrade")]));
     let kept = accepted(upgrade(sampleKey, withCookie));
     let first =
-        [header("Upgrade", "websocket"),
-         header("Connection", "Upgrade"),
-         header("Sec-WebSocket-Accept", "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=")];
+        [Http.Header(name = "Upgrade", value = "websocket"),
+         Http.Header(name = "Connection", value = "Upgrade"),
+         Http.Header(name = "Sec-WebSocket-Accept", value = "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=")];
     let drawnSeen =
         Optional.map(drawn,
                      fn(#(response, drawnCookie)) =
                          #(response.status,
                            response.headers
                                == first
-                                   <> [header("Set-Cookie",
-                                              "__Host-shell="
-                                                  <> drawnCookie
-                                                  <> "; Path=/; Secure; HttpOnly; SameSite=Strict")],
+                                   <> [Http.Header(name = "Set-Cookie",
+                                                   value = "__Host-shell="
+                                                       <> drawnCookie
+                                                       <> "; Path=/; Secure; HttpOnly; SameSite=Strict")],
                            isCookie(drawnCookie)));
     Test.equal(#(drawnSeen, kept),
                #(Some(#(101, true, true)),
@@ -1128,7 +1147,7 @@ let closesIdle = Test.Case(name = "closes an unattached shell at the idle deadli
 let carriesASession = Test.Case(name = "carries a session through the sessions", run = fn() = {
     let #(outcome, captured) = Test.capture(fn() = {
         let sessions = Sessions.start(configured(1, 60000, 30000, 1024), deadlines(60000));
-        let carried = [header("Cookie", "__Host-shell=" <> cookie)];
+        let carried = [Http.Header(name = "Cookie", value = "__Host-shell=" <> cookie)];
         let result = {
             let first <-
                 opened(sessions,

@@ -313,24 +313,24 @@ fn onRedirect(target : String, host : String, expected : Compared) : Check =
 fn elsewhere(target : String, host : String, expected : Compared) : Check =
     Check(challenge = None, request = request("GET", target, withHost(host)), =expected)
 
-fn header(name : String, value : String) : Http.Header =
-    Http.Header(=name, =value)
-
 // The 301 to the location, with no body.
 fn moved(location : String) : Compared =
-    Responded(status = 301, headers = [header("Location", location)], body = Some(""))
+    Responded(status = 301,
+              headers = [Http.Header(name = "Location", value = location)],
+              body = Some(""))
 
 // An error's plain text, as Static.error writes it.
 fn plainError(status : Int) : Compared =
     Responded(=status,
-              headers = [header("Content-Type", "text/plain; charset=utf-8")],
+              headers = [Http.Header(name = "Content-Type", value = "text/plain; charset=utf-8")],
               body = Some(Int.toString(status) <> " " <> Http.reason(status) <> "\n"))
 
 // The challenge's file served.
 let tokenServed : Compared =
     Responded(status = 200,
-              headers = [header("Content-Type", "application/octet-stream"),
-                         header("Last-Modified", "Sun, 06 Nov 1994 08:49:37 GMT")],
+              headers = [Http.Header(name = "Content-Type", value = "application/octet-stream"),
+                         Http.Header(name = "Last-Modified",
+                                     value = "Sun, 06 Nov 1994 08:49:37 GMT")],
               body = Some("token-1.key"))
 
 // design §9: a request's host is the host of its target's authority, an
@@ -584,7 +584,7 @@ let dropsHeadBodies = Test.Case(name = "drops a body for a HEAD", run = fn() = {
         match expected {
             Responded(=status, =headers) ->
                 Responded(=status,
-                          headers = headers <> [header("Content-Length", size)],
+                          headers = headers <> [Http.Header(name = "Content-Length", value = size)],
                           body = Some(""))
           | BySite ->
                 fault("sized is given the answers Hosts writes alone, and never BySite")

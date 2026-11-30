@@ -22,6 +22,18 @@ The example's shell is `ern shell` run as the server's own user, with no contain
 
 Open http://localhost:8080 in a browser, and not http://127.0.0.1:8080: the configuration serves the host `localhost` alone and answers another 421, and the shell takes the origin `http://localhost:8080` alone. A copy of the configuration on other ports, served once a first `make run` has fetched xterm.js and made the log's directory, changes `shell.origins` with them, or its shell page says only *disconnected*, the upgrade answered 403, which the access log alone shows. The shell's cookie, `__Host-shell`, is `Secure`, which a browser keeps from `localhost` over plain HTTP as from a site over TLS. The pages link each other, and the shell page's Stop ends the session, Restart starts a new one, and the status line says why the session ended.
 
+## Your own site
+
+A site over TLS listens with its certificate and its key, the key readable by the server's user alone, mode `0600`:
+
+```json
+{ "kind": "tls", "address": "0.0.0.0", "port": 443,
+  "certificate": "/etc/ernest-httpd/fullchain.pem",
+  "key": "/etc/ernest-httpd/privkey.pem" }
+```
+
+A configuration without `shell` serves the site's files alone, with no WebSocket and no sessions, and the shell's paths are paths like any other. The design's §4 has every field's rule.
+
 ## What curl shows
 
 What a browser does not show, a request each, with what it answers; the headers every response carries, `Date` and the configuration's two, are left out of the comments. Run them from the checkout, while `make run` serves the site:

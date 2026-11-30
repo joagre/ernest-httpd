@@ -141,9 +141,7 @@ fn civilTime(time : Int) : String = {
     let civil = Time.toCivil(time);
     digits(civil.day, 2)
         <> "/"
-        <> String.slice("JanFebMarAprMayJunJulAugSepOctNovDec",
-                        3 * civil.month - 3,
-                        3 * civil.month)
+        <> monthName(civil.month)
         <> "/"
         <> digits(civil.year, 4)
         <> ":"
@@ -154,6 +152,17 @@ fn civilTime(time : Int) : String = {
         <> digits(civil.second, 2)
         <> " +0000"
 }
+
+// The month's three letters in English, the month counted from 1 as
+// Time.Civil counts it.
+fn monthName(month : Int) : String =
+    match List.get(monthNames, month - 1) {
+        Some(name) -> name
+      | None -> fault("Time.toCivil answers a month from 1 to 12")
+    }
+
+let monthNames : List(String) =
+    ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 // The number with zeros in front to the count of digits.
 fn digits(number : Int, count : Int) : String =

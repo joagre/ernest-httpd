@@ -289,16 +289,16 @@ let servesTheModule = Test.Case(name = "serves the module", run = fn() = {
                  Static.methodNotAllowed))
 })
 
-// design §14: the text names the shell's path and neither the limits nor
-// the page's global object, and is a module, which exports start.
+// design §14: the text names the shell's path and not the limits, and is
+// a module, which exports start; that it defines nothing on the page's
+// global object the browser's test holds.
 let writesTheText =
     Test.Case(name = "writes the client's text",
               run = fn() =
                   Test.equal(#(String.contains(text, "url.pathname = path;"),
                                String.contains(text, "limits"),
-                               String.contains(text, "window"),
                                String.contains(text, "export function start(rows, columns, told)")),
-                             #(true, false, false, true)))
+                             #(true, false, true)))
 
 // The client's test's own files: the page's directory, the configuration,
 // the access log and the browser's profile.
@@ -326,9 +326,10 @@ let configuration : String =
         <> "           \"lifetime\": 4000, \"warning\": 2000,\n"
         <> "           \"message-limit\": 65536, \"hangup\": 1000}}\n"
 
-// The page the browser loads: it imports the client, walks the scenario,
-// and reports each thing the client told it, and each error of its own, as
-// one line, an awaited fetch to the port its query names, so that the
+// The page the browser loads: it imports the client, reports the keys the
+// import added to the global object's own, walks the scenario, and reports
+// each thing the client told it, and each error of its own, as one
+// line, an awaited fetch to the port its query names, so that the
 // lines come in order.
 let page : String = `<!DOCTYPE html>
 <meta charset="utf-8">
@@ -394,8 +395,16 @@ function fault(call) {
     }
 }
 
+// The global object's own keys, its symbols' as text.
+function globals() {
+    return Reflect.ownKeys(globalThis).map(String);
+}
+
 async function scenario() {
+    const before = globals();
     const { start, limits } = await import("/shell/client.js");
+    const added = globals().filter((key) => !before.includes(key));
+    await report("globals added " + JSON.stringify(added));
     await report("limits " + JSON.stringify(limits));
     const quiet = { output() {}, attached() {}, warning() {}, ended() {} };
     await report("start faults " + fault(() => start(0, 80, quiet)) + " " + fault(() => start(24, 80, {})));
@@ -433,7 +442,8 @@ let unavailable : String = "fourth ended unavailable"
 
 // The lines the page reports, in order, the scenario of design §14.
 let scenario : List(String) =
-    ["limits {\"lifetime\":4000,\"mostAtOnce\":4,\"starts\":{\"count\":2,\"within\":60000},\"warning\":2000}",
+    ["globals added []",
+     "limits {\"lifetime\":4000,\"mostAtOnce\":4,\"starts\":{\"count\":2,\"within\":60000},\"warning\":2000}",
      "start faults RangeError TypeError",
      "first attached false",
      "first ended takenOver",
@@ -457,11 +467,12 @@ let scenarioMs : Int = 30000
 type Heard = Reported(line : String, reply : Reply(Unit)) | BrowserEnded(String)
 
 // design §14: the client run in Chromium against a server the test
-// launches on the scenario's configuration, the page importing the client
-// and reporting each thing it told, the lines compared with the scenario's
-// as they come, the second start joining under the cookie Chromium kept
-// from the first's 101, and the server ended at the unavailable start's
-// line; a machine without chromium fails with a line naming the package.
+// launches on the scenario's configuration, the page importing the client,
+// which adds no key to the global object's own, and reporting each thing it
+// told, the lines compared with the scenario's as they come, the second
+// start joining under the cookie Chromium kept from the first's 101, and the
+// server ended at the unavailable start's line; a machine without chromium
+// fails with a line naming the package.
 let runsInABrowser = Test.Case(name = "runs a session in a browser", run = fn() = match walked() {
     Right(lines) -> Test.equal(lines, scenario)
   | Left(failure) -> Test.Failed(failure)

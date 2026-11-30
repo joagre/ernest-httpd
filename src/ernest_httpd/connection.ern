@@ -245,14 +245,17 @@ fn responded(connection : Connection,
     let time = Clock.now();
     let persistence = match #(next, request) {
         #(Close, _) ->
-            [header("Connection", "close")]
+            [Http.Header(name = "Connection", value = "close")]
       | #(ReadNext(_), Some(read)) when read.version == version(1, 0) ->
-            [header("Connection", "keep-alive")]
+            [Http.Header(name = "Connection", value = "keep-alive")]
       | #(ReadNext(_), _) or #(Upgrade(), _) ->
             []
     };
     let headers =
-        [header("Date", Http.date(time))] <> config.headers <> response.headers <> persistence;
+        [Http.Header(name = "Date", value = Http.date(time))]
+            <> config.headers
+            <> response.headers
+            <> persistence;
     match sent(connection, Http.Response(..response, =headers), body) {
         Some(size) -> {
             send(connection.server.log,
@@ -402,9 +405,6 @@ fn requestLine(request : Http.Request) : String =
         <> Int.toString(request.version.major)
         <> "."
         <> Int.toString(request.version.minor)
-
-fn header(name : String, value : String) : Http.Header =
-    Http.Header(=name, =value)
 
 //
 // Tests
@@ -645,28 +645,29 @@ fn request(method : String,
            headers : List(Http.Header)) : Http.Request =
     Http.Request(=method, =target, version = version(1, minor), =headers)
 
-let host : Http.Header = header("Host", "localhost")
+let host : Http.Header = Http.Header(name = "Host", value = "localhost")
 
 // The headers every response begins with: Date, then the configuration's.
 let first : List(Http.Header) =
-    [header("Date", "a date"),
-     header("Referrer-Policy", "no-referrer"),
-     header("X-Content-Type-Options", "nosniff")]
+    [Http.Header(name = "Date", value = "a date"),
+     Http.Header(name = "Referrer-Policy", value = "no-referrer"),
+     Http.Header(name = "X-Content-Type-Options", value = "nosniff")]
 
-let textType : Http.Header = header("Content-Type", "text/plain; charset=utf-8")
+let textType : Http.Header = Http.Header(name = "Content-Type", value = "text/plain; charset=utf-8")
 
-let closing : Http.Header = header("Connection", "close")
+let closing : Http.Header = Http.Header(name = "Connection", value = "close")
 
 // The answer to a GET of the site's file, and to a HEAD of it.
 fn file(last : List(Http.Header)) : Answer =
     Answer(status = 200,
            headers = first
-               <> [textType, header("Last-Modified", "Sun, 06 Nov 1994 08:49:37 GMT")]
+               <> [textType,
+                   Http.Header(name = "Last-Modified", value = "Sun, 06 Nov 1994 08:49:37 GMT")]
                <> last,
            body = Some("alpha"))
 
 fn headOfFile(last : List(Http.Header)) : Answer =
-    Answer(..file([header("Content-Length", "5")] <> last), body = Some(""))
+    Answer(..file([Http.Header(name = "Content-Length", value = "5")] <> last), body = Some(""))
 
 // The answer of an error's plain text.
 fn plain(status : Int, last : List(Http.Header)) : Answer =
@@ -678,7 +679,7 @@ fn errorText(status : Int) : String =
     Int.toString(status) <> " " <> Http.reason(status) <> "\n"
 
 fn length(text : String) : Http.Header =
-    header("Content-Length", Int.toString(String.size(text)))
+    Http.Header(name = "Content-Length", value = Int.toString(String.size(text)))
 
 // The answer of a refusal, which closes the connection.
 fn refused(status : Int) : Answer =
@@ -737,16 +738,20 @@ let keepsAlive = Test.Case(name = "serves requests over one connection", run = f
                       [request("GET", "/missing.txt", 1, [host]),
                        request("HEAD", "/missing.txt", 1, [host])]);
         let three <-
-            exchanged(client, [request("GET", "/a.txt", 1, [host, header("Connection", "close")])]);
+            exchanged(client,
+                      [request("GET",
+                               "/a.txt",
+                               1,
+                               [host, Http.Header(name = "Connection", value = "close")])]);
         Right(#(one <> two <> three, next(client), told(5)))
     };
     let notFound = "404 Not Found\n";
     Test.equal(result,
-               Right(#([file([header("Content-Length", "5")]),
+               Right(#([file([Http.Header(name = "Content-Length", value = "5")]),
                         headOfFile([]),
                         plain(404, [length(notFound)]),
                         Answer(..plain(404, [length(notFound)]), body = Some("")),
-                        file([closing, header("Content-Length", "5")])],
+                        file([closing, Http.Header(name = "Content-Length", value = "5")])],
                        "closed",
                        #(["127.0.0.1 GET /a.txt HTTP/1.1 200 5",
                           "127.0.0.1 HEAD /a.txt HTTP/1.1 200 0",
@@ -786,18 +791,25 @@ fn written(idle : Int,
 // keep-alive`; a 1.1 request whose Connection header lists close, in
 // ASCII case among other tokens, closes it.
 let keepsOrCloses = Test.Case(name = "keeps or closes by the version and Connection", run = fn() = {
-    let fileClosed = file([closing, header("Content-Length", "5")]);
-    let fileKept = file([header("Connection", "keep-alive"), header("Content-Length", "5")]);
+    let fileClosed = file([closing, Http.Header(name = "Content-Length", value = "5")]);
+    let fileKept =
+        file([Http.Header(name = "Connection", value = "keep-alive"),
+              Http.Header(name = "Content-Length", value = "5")]);
     let kept = {
         let client <- connected(5000, 5000);
         let one <-
-            exchanged(client, [request("GET", "/a.txt", 0, [header("Connection", "Keep-Alive")])]);
+            exchanged(client,
+                      [request("GET",
+                               "/a.txt",
+                               0,
+                               [Http.Header(name = "Connection", value = "Keep-Alive")])]);
         let two <-
             exchanged(client,
                       [request("GET",
                                "/a.txt",
                                1,
-                               [host, header("Connection", "upgrade,  Close ")])]);
+                               [host,
+                                Http.Header(name = "Connection", value = "upgrade,  Close ")])]);
         let #(entries, _) = told(2);
         Right(#(one <> two, next(client), entries))
     };
@@ -818,8 +830,10 @@ let keepsOrCloses = Test.Case(name = "keeps or closes by the version and Connect
 // of its k closes it, though Unicode's lower case of it is keep-alive.
 let readsConnectionElements =
     Test.Case(name = "reads the Connection headers' elements in ASCII case", run = fn() = {
-        let fileClosed = file([closing, header("Content-Length", "5")]);
-        let fileKept = file([header("Connection", "keep-alive"), header("Content-Length", "5")]);
+        let fileClosed = file([closing, Http.Header(name = "Content-Length", value = "5")]);
+        let fileKept =
+            file([Http.Header(name = "Connection", value = "keep-alive"),
+                  Http.Header(name = "Content-Length", value = "5")]);
         let kept = {
             let client <- connected(5000, 5000);
             let answers <-
@@ -827,19 +841,30 @@ let readsConnectionElements =
                           [request("GET",
                                    "/a.txt",
                                    0,
-                                   [header("Connection", "upgrade,\t, Keep-Alive\t ,")]),
+                                   [Http.Header(name = "Connection",
+                                                value = "upgrade,\t, Keep-Alive\t ,")]),
                            request("GET",
                                    "/a.txt",
                                    1,
-                                   [host, header("Connection", "x,\u{A0}close\u{2003}")]),
-                           request("GET", "/a.txt", 1, [host, header("Connection", ", CLOSE ,")])]);
+                                   [host,
+                                    Http.Header(name = "Connection",
+                                                value = "x,\u{A0}close\u{2003}")]),
+                           request("GET",
+                                   "/a.txt",
+                                   1,
+                                   [host, Http.Header(name = "Connection", value = ", CLOSE ,")])]);
             let #(entries, _) = told(3);
             Right(#(answers, next(client), entries))
         };
         let kelvin =
-            once([request("GET", "/a.txt", 0, [header("Connection", "\u{212A}eep-alive")])]);
+            once([request("GET",
+                          "/a.txt",
+                          0,
+                          [Http.Header(name = "Connection", value = "\u{212A}eep-alive")])]);
         Test.equal(#(kept, kelvin),
-                   #(Right(#([fileKept, file([header("Content-Length", "5")]), fileClosed],
+                   #(Right(#([fileKept,
+                              file([Http.Header(name = "Content-Length", value = "5")]),
+                              fileClosed],
                              "closed",
                              ["127.0.0.1 GET /a.txt HTTP/1.0 200 5",
                               "127.0.0.1 GET /a.txt HTTP/1.1 200 5",
@@ -862,17 +887,21 @@ let refusesRequests = Test.Case(name = "refuses a request it does not serve", ru
     fn get(minor : Int, headers : List(Http.Header)) : List(Http.Request) =
         [request("GET", "/a.txt", minor, headers)];
     let twoHosts = request("GET", "/a.txt", 1, [host, host]);
-    let emptyBody = request("GET", "/a.txt", 1, [host, header("Content-Length", "0")]);
+    let emptyBody =
+        request("GET", "/a.txt", 1, [host, Http.Header(name = "Content-Length", value = "0")]);
     Test.equal([once([Http.Request(..twoHosts, version = version(2, 0))]),
                 once(get(1, [])),
                 once([twoHosts]),
-                once(get(1, [header("Host", "localhost:80x")])),
-                once(get(0, [header("Host", "user@localhost")])),
-                once(get(1, [host, header("Transfer-Encoding", "chunked")])),
-                once(get(1, [host, header("Content-Length", "5")])),
-                once(get(1, [host, header("Content-Length", "x")])),
-                once(get(1, [host, header("Content-Length", "1"), header("Content-Length", "2")])),
-                once(get(1, [host, header("Content-Length", "1, 1")])),
+                once(get(1, [Http.Header(name = "Host", value = "localhost:80x")])),
+                once(get(0, [Http.Header(name = "Host", value = "user@localhost")])),
+                once(get(1, [host, Http.Header(name = "Transfer-Encoding", value = "chunked")])),
+                once(get(1, [host, Http.Header(name = "Content-Length", value = "5")])),
+                once(get(1, [host, Http.Header(name = "Content-Length", value = "x")])),
+                once(get(1,
+                         [host,
+                          Http.Header(name = "Content-Length", value = "1"),
+                          Http.Header(name = "Content-Length", value = "2")])),
+                once(get(1, [host, Http.Header(name = "Content-Length", value = "1, 1")])),
                 once([request("HEAD", "/a.txt", 1, [])]),
                 once([emptyBody,
                       Http.Request(..emptyBody, headers = emptyBody.headers <> [closing])])],
@@ -886,12 +915,14 @@ let refusesRequests = Test.Case(name = "refuses a request it does not serve", ru
                 Right(#([refused(400)], "closed", ["127.0.0.1 GET /a.txt HTTP/1.1 400 16"])),
                 Right(#([refused(400)], "closed", ["127.0.0.1 GET /a.txt HTTP/1.1 400 16"])),
                 Right(#([refused(400)], "closed", ["127.0.0.1 GET /a.txt HTTP/1.1 400 16"])),
-                Right(#([Answer(..plain(400, [header("Content-Length", "16"), closing]),
+                Right(#([Answer(..plain(400,
+                                        [Http.Header(name = "Content-Length", value = "16"),
+                                         closing]),
                                 body = Some(""))],
                         "closed",
                         ["127.0.0.1 HEAD /a.txt HTTP/1.1 400 0"])),
-                Right(#([file([header("Content-Length", "5")]),
-                         file([closing, header("Content-Length", "5")])],
+                Right(#([file([Http.Header(name = "Content-Length", value = "5")]),
+                         file([closing, Http.Header(name = "Content-Length", value = "5")])],
                         "closed",
                         ["127.0.0.1 GET /a.txt HTTP/1.1 200 5",
                          "127.0.0.1 GET /a.txt HTTP/1.1 200 5"]))])
@@ -1311,16 +1342,16 @@ let writesPieces =
         };
         let sized =
             first
-                <> [header("Content-Type", "application/octet-stream"),
-                    header("Last-Modified", "Sun, 06 Nov 1994 08:49:37 GMT"),
-                    header("Content-Length", Int.toString(piecesSize))];
+                <> [Http.Header(name = "Content-Type", value = "application/octet-stream"),
+                    Http.Header(name = "Last-Modified", value = "Sun, 06 Nov 1994 08:49:37 GMT"),
+                    Http.Header(name = "Content-Length", value = Int.toString(piecesSize))];
         Test.equal(result,
                    Right(#(200,
                            sized,
                            "the file",
                            <<>>,
                            [Answer(status = 200, headers = sized, body = Some("")),
-                            file([closing, header("Content-Length", "5")])],
+                            file([closing, Http.Header(name = "Content-Length", value = "5")])],
                            "closed",
                            ["RequestRead",
                             "Writing",
@@ -1535,8 +1566,8 @@ let servesOverTls = Test.Case(name = "serves a connection over TLS", run = fn() 
         Right(#(answered, returned))
     };
     Test.equal(#(overTls, plainText),
-               #(Right(#([file([header("Content-Length", "5")]),
-                          file([closing, header("Content-Length", "5")])],
+               #(Right(#([file([Http.Header(name = "Content-Length", value = "5")]),
+                          file([closing, Http.Header(name = "Content-Length", value = "5")])],
                          "closed",
                          ["127.0.0.1 GET /a.txt HTTP/1.1 200 5",
                           "127.0.0.1 GET /a.txt HTTP/1.1 200 5"],
@@ -1552,16 +1583,22 @@ let answersByHost = Test.Case(name = "answers a request as its host decides", ru
     let moved =
         Answer(status = 301,
                headers = first
-                   <> [header("Location", "https://localhost/a.txt"),
-                       header("Content-Length", "0")],
+                   <> [Http.Header(name = "Location", value = "https://localhost/a.txt"),
+                       Http.Header(name = "Content-Length", value = "0")],
                body = Some(""));
     let misdirected = "421 Misdirected Request\n";
-    Test.equal(once([request("GET", "/a.txt", 1, [header("Host", "example.com")]),
-                     request("GET", "/a.txt", 1, [header("Host", "WWW.localhost:80")]),
+    Test.equal(once([request("GET",
+                             "/a.txt",
+                             1,
+                             [Http.Header(name = "Host", value = "example.com")]),
+                     request("GET",
+                             "/a.txt",
+                             1,
+                             [Http.Header(name = "Host", value = "WWW.localhost:80")]),
                      request("GET", "/a.txt", 1, [host, closing])]),
                Right(#([plain(421, [length(misdirected)]),
                         moved,
-                        file([closing, header("Content-Length", "5")])],
+                        file([closing, Http.Header(name = "Content-Length", value = "5")])],
                        "closed",
                        ["127.0.0.1 GET /a.txt HTTP/1.1 421 24",
                         "127.0.0.1 GET /a.txt HTTP/1.1 301 0",
@@ -1623,7 +1660,7 @@ fn framed(client : Address(Tcp.SocketMsg),
 // close closes the connection, which returns. A server without sessions
 // serves the path from the site.
 let upgrades = Test.Case(name = "upgrades a request on the shell's path", run = fn() = {
-    let origin = header("Origin", "http://localhost");
+    let origin = Http.Header(name = "Origin", value = "http://localhost");
     let result = {
         let server <- serverOf(withShell);
         let refusedClient <- connectedTo(server);
@@ -1641,12 +1678,13 @@ let upgrades = Test.Case(name = "upgrades a request on the shell's path", run = 
                     "/shell?page=1",
                     1,
                     [host,
-                     header("Upgrade", "websocket"),
-                     header("Connection", "Upgrade"),
-                     header("Sec-WebSocket-Version", "13"),
+                     Http.Header(name = "Upgrade", value = "websocket"),
+                     Http.Header(name = "Connection", value = "Upgrade"),
+                     Http.Header(name = "Sec-WebSocket-Version", value = "13"),
                      origin,
-                     header("Sec-WebSocket-Key", key),
-                     header("Cookie", "__Host-shell=0123456789abcdef0123456789abcdef")]);
+                     Http.Header(name = "Sec-WebSocket-Key", value = key),
+                     Http.Header(name = "Cookie",
+                                 value = "__Host-shell=0123456789abcdef0123456789abcdef")]);
         let bytes =
             Http.renderRequest(upgrade, <<>>)
                 <> Smoke.masked(WebSocket.Ping(String.toUtf8("carried")));
@@ -1692,21 +1730,24 @@ let upgrades = Test.Case(name = "upgrades a request on the shell's path", run = 
     let notAllowed = "405 Method Not Allowed\n";
     Test.equal(#(result, once([request("GET", "/shell", 1, [host, closing])])),
                #(Right(#([plain(426,
-                                [header("Upgrade", "websocket"),
-                                 header("Sec-WebSocket-Version", "13"),
+                                [Http.Header(name = "Upgrade", value = "websocket"),
+                                 Http.Header(name = "Sec-WebSocket-Version", value = "13"),
                                  closing,
                                  length(upgradeRequired)])],
                          "closed",
                          ["127.0.0.1 GET /shell HTTP/1.1 426 21"],
                          [Answer(..plain(405,
-                                         [header("Allow", "GET"), length(notAllowed), closing]),
+                                         [Http.Header(name = "Allow", value = "GET"),
+                                          length(notAllowed),
+                                          closing]),
                                  body = Some(""))],
                          ["127.0.0.1 HEAD /shell HTTP/1.1 405 0"],
                          #(101,
                            first
-                               <> [header("Upgrade", "websocket"),
-                                   header("Connection", "Upgrade"),
-                                   header("Sec-WebSocket-Accept", "the key's")]),
+                               <> [Http.Header(name = "Upgrade", value = "websocket"),
+                                   Http.Header(name = "Connection", value = "Upgrade"),
+                                   Http.Header(name = "Sec-WebSocket-Accept",
+                                               value = "the key's")]),
                          ["Pong(carried)"],
                          ["Close(1000)"],
                          "closed",
@@ -1756,13 +1797,14 @@ let servesTheClient = Test.Case(name = "serves the client on its path", run = fn
                          once([request("GET", "/shell/client.js", 1, [host, closing])])),
                        #([Answer(status = 200,
                                  headers = first
-                                     <> [header("Content-Type", "text/javascript; charset=utf-8"),
-                                         header("Cache-Control", "no-store"),
-                                         header("Content-Length", size)],
+                                     <> [Http.Header(name = "Content-Type",
+                                                     value = "text/javascript; charset=utf-8"),
+                                         Http.Header(name = "Cache-Control", value = "no-store"),
+                                         Http.Header(name = "Content-Length", value = size)],
                                  body = Some(module)),
                           Answer(status = 405,
                                  headers = first
-                                     <> [header("Allow", "GET, HEAD"),
+                                     <> [Http.Header(name = "Allow", value = "GET, HEAD"),
                                          textType,
                                          closing,
                                          length(notAllowed)],

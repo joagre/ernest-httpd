@@ -143,10 +143,17 @@ fn kindName(kind : Config.Kind) : String =
       | Config.Redirect() -> "redirect"
     }
 
-// What a listen that fails says: the address, the port and the error, and
-// after Denied on a port below 1024 the capability that binds one.
+// What a listen that fails says: that it cannot listen, the address, the
+// port and the error, and after Denied on a port below 1024 the capability
+// that binds one.
 fn listenFailure(listener : Config.Listener, error : Io.Error) : String = {
-    let said = listener.address <> ":" <> Int.toString(listener.port) <> ": " <> Io.show(error);
+    let said =
+        "cannot listen on "
+            <> listener.address
+            <> ":"
+            <> Int.toString(listener.port)
+            <> ": "
+            <> Io.show(error);
     match error {
         Io.Denied when listener.port < 1024 ->
             said <> ": a port below 1024 needs CAP_NET_BIND_SERVICE"
@@ -335,8 +342,8 @@ let usage : String = "usage: ernest_httpd [--config-dir dir] config.json\n"
 // `--help` and `-`, with the usage and the status 2; a configuration that
 // breaks a rule with the path and the reason, and the status 1; and a
 // listen that fails, its port taken, and a TLS listen whose certificate's
-// file holds none, each with the address, the port and the error as
-// Io.show writes it, the file's name and what is wrong for the
+// file holds none, each with `cannot listen on`, the address, the port and
+// the error as Io.show writes it, the file's name and what is wrong for the
 // certificate, and the status 1.
 let refusesStarts = Test.Case(name = "refuses what it cannot serve", run = fn() = {
     let result = {
@@ -367,12 +374,12 @@ let refusesStarts = Test.Case(name = "refuses what it cannot serve", run = fn() 
                         Right(#(1, "", scratch <> "/bad.json: listeners is required\n")),
                         Right(#(1,
                                 "",
-                                "127.0.0.1:"
+                                "cannot listen on 127.0.0.1:"
                                     <> Int.toString(port)
                                     <> ": Io.Other(\"address already in use\")\n")),
                         Right(#(1,
                                 "",
-                                "127.0.0.1:0: Io.Other(\""
+                                "cannot listen on 127.0.0.1:0: Io.Other(\""
                                     <> scratch
                                     <> "/empty.pem: no certificate\")\n"))])
       | Left(error) ->
@@ -440,21 +447,23 @@ let launchesThroughItsPath = Test.Case(name = "launches through its own path", r
                       Right(#(2, "", usage))]))
 })
 
-// design §2: a listen that fails says the address, the port and the error,
-// and Denied on a port below 1024 the capability it needs, which another
-// error and Denied on a port above say nothing of. A regression test,
-// written after the code: it holds the line, not the host's Denied, which
-// a test that runs as root or with the capability cannot make.
+// design §2: a listen that fails says that it cannot listen, the address,
+// the port and the error, and Denied on a port below 1024 the capability it
+// needs, which another error and Denied on a port above say nothing of. A
+// regression test, written after the code: it holds the line, not the
+// host's Denied, which a test that runs as root or with the capability
+// cannot make.
 let saysListenFailures = Test.Case(name = "says what a listen that fails needs", run = fn() = {
     let listenerOn = fn(port) = Config.Listener(kind = Config.Plain, address = "0.0.0.0", =port);
+    let needs = ": a port below 1024 needs CAP_NET_BIND_SERVICE";
     Test.equal([listenFailure(listenerOn(80), Io.Denied),
                 listenFailure(listenerOn(1023), Io.Denied),
                 listenFailure(listenerOn(1024), Io.Denied),
                 listenFailure(listenerOn(443), Io.Other("address already in use"))],
-               ["0.0.0.0:80: Io.Denied: a port below 1024 needs CAP_NET_BIND_SERVICE",
-                "0.0.0.0:1023: Io.Denied: a port below 1024 needs CAP_NET_BIND_SERVICE",
-                "0.0.0.0:1024: Io.Denied",
-                "0.0.0.0:443: Io.Other(\"address already in use\")"])
+               ["cannot listen on 0.0.0.0:80: Io.Denied" <> needs,
+                "cannot listen on 0.0.0.0:1023: Io.Denied" <> needs,
+                "cannot listen on 0.0.0.0:1024: Io.Denied",
+                "cannot listen on 0.0.0.0:443: Io.Other(\"address already in use\")"])
 })
 
 // The response to a GET of the target naming the host, written to the
