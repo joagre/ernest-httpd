@@ -4,21 +4,7 @@ The release review's findings, read at `f488ca0` on 2026-11-30 as `docs/release.
 
 ## The lines
 
-### K, the cold reader
-
-- **K16.** Ernest's: `Tcp.write` takes a write whole and holds it, so a server cannot bound memory per connection without cutting the body itself, and E.18's sentence on it took three readings.
-- **K17.** Ernest's: no function writes an `Io.Error` in words.
-- **K18.** Ernest's: a running program is `beam.smp` to `ps`, and a run that is no node has no pid file.
-- **K19.** Ernest's: `ern run`'s refusal of a `--config-dir` that names nothing does not name `ern config`.
-- **K20.** Ernest's: with standard error a file, the node's lines are stamped and the program's are not.
-
-### C, the code reader
-
-- **C15.** Ernest's: `Char` has no ASCII letter's test, at two sites. Line 67 of `language_feedback.md`, Ernest's issue 7.
-- **C16.** Ernest's: an empty path is answered `NotFound` by `Fs` and `Invalid` by `Os`, and E.17 says nothing of one.
-- **C17.** Ernest's: no library function reads a file's text, at three sites, and `Io.NotUtf8` then carries the whole file.
-- **C18.** Ernest's: `Int.toStringBase` writes upper case with no width and `Bytes.toHex` lower, padded at three sites and lowered at one.
-- **C19.** Ernest's: a first code point is tested through `String.toList`, at two sites, as the report states.
+None is open: each is done, dropped or planned, as the log's entries of 2026-11-30 say, and the round's lines come here.
 
 ## The readers' lists
 

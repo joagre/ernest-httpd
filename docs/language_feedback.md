@@ -8,6 +8,8 @@ Line 35 was found on 2026-11-21 against `ern 0.10.0`, while Ernest's close that 
 
 Line 73 was found on 2026-11-30 against `ern 0.12.0`, by the launcher's test as the template's `v0.12.3` was taken, and filed the same day by the Feedback form, issue 21. Line 74 was found the same day against `ern 0.12.0`, as design §6 took a file in pieces, and filed so, issue 22. Line 75 was found the same day, as the pieces' tests closed a connection with a request unread, and filed by the Defect form, issue 23.
 
+Lines 76 to 81 were found the same day against `ern 0.12.0`, by the release review's readers at `f488ca0` and by the agent that built §12's reader, and filed the same day by the Feedback form, issues 24 to 29.
+
 Ernest answered lines 35 to 60 on 2026-11-26 with `ern 0.11.0+ab68ef61`; the lines it built, and those it declined for reasons agreed with, are gone (the log's *Ernest's answers to lines 35 to 60*), and each that stays has its answer beneath it. Lines 36, 37 and 61, built for 0.12.0, went at the floor's rise to `ern 0.12.0+99ee3c62`, and line 57, declined for a reason agreed with, the same day (the log's *Ernest's verdicts on c4553aa8*, *The floor at 0.12* and *The WebSocket stays the program's*). Ernest answered issues 2 to 12 on 2026-11-29: lines 64, 66 and 68 to 72, declined for reasons agreed with, are gone, lines 63 and 65 keep the half it took, and each line that stays has its answer beneath it (the log's *Ernest's verdicts on issues 2 to 12*).
 
 35. **Nothing ends a socket and drops what its host holds: after a close or a kill the bytes go on to a far end the program has given up.** E.18 has the bytes a socket has taken sent "while the far end takes them", however the socket ends, and dropped 5 seconds after the far end's last take or 3 minutes after the end. `Tcp` has no function that ends a socket without them.
@@ -51,3 +53,15 @@ Ernest answered lines 35 to 60 on 2026-11-26 with `ern 0.11.0+ab68ef61`; the lin
 74. **`Http` writes no later piece of a body framed by `Content-Length`.** Filed as Ernest's issue 22.
 
 75. **A close with bytes it never read resets the connection and drops what the kernel holds, and the far end reads an orderly close.** Filed as Ernest's issue 23.
+
+76. **No function writes an `Io.Error` in words, and `Io.show` writes `NotUtf8` with every byte.** Filed as Ernest's issue 24.
+
+77. **A running program is `beam.smp` to the host, and a run that is no node writes no pid file.** Filed as Ernest's issue 25.
+
+78. **`ern run`'s refusal of a `--config-dir` that names nothing does not name `ern config`.** Filed as Ernest's issue 26.
+
+79. **On a standard error that is a file, the node's lines carry a time and the program's own do not.** Filed as Ernest's issue 27.
+
+80. **An empty path is answered `NotFound` by `Fs` and `Invalid` by `Os`, and E.17 says neither.** Filed as Ernest's issue 28.
+
+81. **E.23 says `readForever` answers as `read` does but for `Left(Timeout)`, and not which `Left` is left.** Filed as Ernest's issue 29.
