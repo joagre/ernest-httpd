@@ -10,7 +10,9 @@ Line 73 was found on 2026-11-30 against `ern 0.12.0`, by the launcher's test as 
 
 Lines 76 to 81 were found the same day against `ern 0.12.0`, by the release review's readers at `f488ca0` and by the agent that built §12's reader, and filed the same day by the Feedback form, issues 24 to 29. Line 82 was found the same day against `ern 0.12.0`, as the session checked the round's finding of a later piece's read, and filed so, issue 30. Lines 83 and 84 were found the same day against `ern 0.12.0`, by the release review's second round at `8158bea`, and filed so, issues 31 and 32.
 
-Ernest answered lines 35 to 60 on 2026-11-26 with `ern 0.11.0+ab68ef61`; the lines it built, and those it declined for reasons agreed with, are gone (the log's *Ernest's answers to lines 35 to 60*), and each that stays has its answer beneath it. Lines 36, 37 and 61, built for 0.12.0, went at the floor's rise to `ern 0.12.0+99ee3c62`, and line 57, declined for a reason agreed with, the same day (the log's *Ernest's verdicts on c4553aa8*, *The floor at 0.12* and *The WebSocket stays the program's*). Ernest answered issues 2 to 12 on 2026-11-29: lines 64, 66 and 68 to 72, declined for reasons agreed with, are gone, lines 63 and 65 keep the half it took, and each line that stays has its answer beneath it (the log's *Ernest's verdicts on issues 2 to 12*).
+Ernest answered lines 35 to 60 on 2026-11-26 with `ern 0.11.0+ab68ef61`; the lines it built, and those it declined for reasons agreed with, are gone (the log's *Ernest's answers to lines 35 to 60*), and each that stays has its answer beneath it. Lines 36, 37 and 61, built for 0.12.0, went at the floor's rise to `ern 0.12.0+99ee3c62`, and line 57, declined for a reason agreed with, the same day (the log's *Ernest's verdicts on c4553aa8*, *The floor at 0.12* and *The WebSocket stays the program's*).
+
+Ernest answered issues 2 to 12 on 2026-11-29: lines 64, 66 and 68 to 72, declined for reasons agreed with, are gone, line 65 keeps the half it took, and each line that stays has its answer beneath it (the log's *Ernest's verdicts on issues 2 to 12*); line 63 went at release 0.3.0, the refusal it quoted standing in Ernest's deployment (the log's *Release 0.3.0*).
 
 35. **Nothing ends a socket and drops what its host holds: after a close or a kill the bytes go on to a far end the program has given up.** E.18 has the bytes a socket has taken sent "while the far end takes them", however the socket ends, and dropped 5 seconds after the far end's last take or 3 minutes after the end. `Tcp` has no function that ends a socket without them.
 
@@ -35,10 +37,6 @@ Ernest answered lines 35 to 60 on 2026-11-26 with `ern 0.11.0+ab68ef61`; the lin
 62. **`Tcp.listenTls` takes a key that is not the certificate's, and every handshake then fails.** Filed as Ernest's issue 2.
 
     Taken, for after the launch: `listenTls` will refuse the key, Ernest's MVP 4.5's item 180.
-
-63. **`ern config` refuses `--listen` as "not given".** Filed as Ernest's issue 3.
-
-    Taken: the refusal reads `--listen is not taken for a directory that exists`, in Ernest's next release.
 
 65. **The guide's passage on strings names `toString` alone.** Filed as Ernest's issue 5.
 

@@ -4,16 +4,16 @@ What remains to be built, in order, and the milestones done. Why anything is the
 
 ## Where we are
 
-- **Live:** release 0.2.0 serves Ernest's site at https://ernest-lang.org, with the shell, on `ern 0.12.0`, since the switch on 2026-11-29 (the log's *The switch*). `ernest-epx` releases after it (the log's *0.12.0 tagged*).
-- **Next:** milestone 3, what the switch left.
-- **Ernest:** floor 0.12, built against Ernest's release `ern 0.12.0`, installed on 2026-11-29. Lines 35, 45, 50, 62, 63, 65 and 67 of the language feedback wait on Ernest, each with its answer beneath it, and lines 73 to 84 on their answers.
+- **Live:** release 0.2.0 serves Ernest's site at https://ernest-lang.org, with the shell, on `ern 0.12.0`, since the switch on 2026-11-29 (the log's *The switch*). `ernest-epx` releases after it (the log's *0.12.0 tagged*); release 0.3.0, tagged on 2026-11-30, is Ernest's session's to deploy from its archive.
+- **Next:** milestone 4, the rise to Ernest's 0.13.0 once it is released.
+- **Ernest:** floor 0.12, built against Ernest's release `ern 0.12.0`, installed on 2026-11-29. Lines 35, 45, 50, 62, 65 and 67 of the language feedback wait on Ernest, each with its answer beneath it, and lines 73 to 84 on their answers.
 - **The site's deployment** is Ernest's since 2026-11-30, its `site/deploy/`, and the shell's cap read is its plan's item 185 (the log's *The split*).
 
-## Milestone 3: after the switch
+## Milestone 4: Ernest's 0.13.0
 
-What the switch left, each a step with its log entry when built.
+What Ernest's 0.13.0 brings, each a step with its log entry when built.
 
-**The next release**, the server for anyone, made as `docs/release.md` says. Ernest's session then deploys from its archive by the README and files what it leaves unsaid on this tracker.
+**The rise.** When Ernest releases 0.13.0, the floor in `package.conf` rises to it, `Http` comes as the package `http` that `make lib` fills, and each line it answers is taken as *Ernest's answers* says, line 74's `Http.writeBody` and line 79's `Io.log` among them.
 
 ## Outside the milestones
 
@@ -26,7 +26,6 @@ What comes when its condition does.
 - **Line 45**, Ernest's 285: `Smoke` matches `Io`'s error for a certificate that does not verify.
 - **Line 50**, its 308: the certificate, its key and `next`, copied between the tests' modules, and `Smoke`'s exported test helpers become declarations only tests see; `isControl` and the byte's escape, copied in `Config`, `Static` and `AccessLog`, and `lists`, in `Connection` and `Shell`, become one each that the modules share.
 - **Line 62**, its issue 2: design §4's row of the key says that a key that is not the certificate's is refused at the start.
-- **Line 63**, its issue 3: the line drops with the release, the refusal it quoted standing in Ernest's `site/deploy/README.md` since the split.
 - **Line 67**, its issue 7: `Config`'s `isAsciiLetter` gives way to `Char`'s.
 - **Line 73**, its issue 21: the launcher's test of a program not built takes what E.23 then says of `Os.workingDirectory`.
 - **Line 74**, its issue 22: the connection's writer of a file's later pieces gives way to `Http`'s.
@@ -51,3 +50,4 @@ What comes when its condition does.
 |---|---|---|---|
 | 1 | the server serving the site: the configuration and the static site, the listener, the connection and the access log, TLS, the redirect listener and the hosts, the WebSocket, the shell and the sessions, the example site, the deployment on its machine, and release 0.1.0 | 2026-11-02 | the log's *Item 1: the configuration and the static site*, *Item 2: the listener, the connection and the access log*, *Item 3: TLS, the redirect listener and the hosts*, *Item 4: the WebSocket, the shell and the sessions*, *The example site*, *Item 5: the example site*, *Item 6: the deployment*, *The machine*, *The wrapper and the smoke test's configuration* and *The cold reader*, with the seven sweeps between them |
 | 2 | after the first release: what its readers found, items 1 to 20, the full review at `f6bf173` in its three legs, release 0.2.0 on Ernest's 0.12.0, Ernest's MVP 4.18's item 3, and the switch to Ernest's site with the shell, its item 4 | 2026-11-29 | the log's entries *Milestone 2, item 1: the refusal's form* to *Milestone 2, item 20: the shell's line*, the full review's legs, *Release 0.2.0* and *The switch*, with the steps between them |
+| 3 | after the switch: the split, the server for anyone, a file in pieces, the release review at `f488ca0` and its two rounds, and release 0.3.0 | 2026-11-30 | the log's entries *The split*, *The server for anyone, and a file in pieces*, *The release review* and *Release 0.3.0*, with the steps between them |
