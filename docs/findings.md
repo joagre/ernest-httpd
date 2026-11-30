@@ -6,10 +6,8 @@ The release review's findings, read at `f488ca0` on 2026-11-30 as `docs/release.
 
 ### K, the cold reader
 
-- **K7.** As a node, the node's `listening on` line on standard error and the server's on standard output have one form.
 - **K8.** The lines the server writes on standard error are listed nowhere a user reads.
 - **K9.** Operator messages show Ernest's constructors, `Io.Other("address already in use")` and `Io.NotFound`.
-- **K12.** The launcher's `cannot run ern` names no remedy, the template's; the README now says the launcher takes `ERN=`.
 - **K13.** No `tls` listener and no configuration without a `shell` is shown.
 - **K16.** Ernest's: `Tcp.write` takes a write whole and holds it, so a server cannot bound memory per connection without cutting the body itself, and E.18's sentence on it took three readings.
 - **K17.** Ernest's: no function writes an `Io.Error` in words.
@@ -19,15 +17,12 @@ The release review's findings, read at `f488ca0` on 2026-11-30 as `docs/release.
 
 ### C, the code reader
 
-- **C5.** The terminal's read within `timeouts.idle` serves nothing, wakes each idle session's reader every idle deadline, and would bounce at full speed on a `Left(Closed)` that only a kill from outside makes.
 - **C6.** The same work is written twice or more: `isControl`, the first code point's test, `lists`, the alias `header` four times, the byte escape, the test certificate and key, and `Smoke.parsed`'s read.
 - **C7.** `Hosts.named` reads every configured host again on every request.
 - **C8.** `civilTime` takes the month by arithmetic on a packed string.
-- **C9.** The launcher's comment says "an empty directory" where the code refuses an empty argument; design §13 says the code's.
 - **C10.** `told` in the session does not say its work.
 - **C11.** `make smoke` passes `$(HOST) $(CONFIG)` unquoted, so a path with a space is refused with the usage line.
 - **C12.** The remote address is asked twice for each connection.
-- **C13.** The template's code that no section states here: the `deploy/` entry in `DOCS`, the `erl/` and `ebin/` branches, and `copyTops`.
 - **C14.** The client's test that its text defines nothing on `window` would pass a text that sets `globalThis.start`.
 - **C15.** Ernest's: `Char` has no ASCII letter's test, at two sites. Line 67 of `language_feedback.md`, Ernest's issue 7.
 - **C16.** Ernest's: an empty path is answered `NotFound` by `Fs` and `Invalid` by `Os`, and E.17 says nothing of one.

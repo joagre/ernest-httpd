@@ -522,25 +522,27 @@ fn ioError(error : Http.SocketError) : Io.Error =
 
 /// The server started by its launcher, `bin/ernest_httpd` from the
 /// repository's root, on the configuration at the path, whose listeners,
-/// the count of them, are on `127.0.0.1`, each line read within 30000
-/// milliseconds. Where `limit` holds a number, `sh` sets the limit of open
-/// files to it by `ulimit -n` and runs the launcher in its place, so that
-/// the server runs under it (report §12). It answers the
-/// running program, for `terminate`, and the port each listener says it
-/// listens on, in the configuration's order, exactly the count of them. A
-/// line that is not `listening on 127.0.0.1:` and a port answers `Other`
-/// naming it, lines past the count `Other` naming the ports, and a program
-/// that exits first `Other` with its status and what it said.
+/// of the kinds in their order, `plain`, `tls` or `redirect`, are on
+/// `127.0.0.1`, each line read within 30000 milliseconds. Where `limit`
+/// holds a number, `sh` sets the limit of open files to it by `ulimit -n`
+/// and runs the launcher in its place, so that the server runs under it
+/// (report §12). It answers the running program, for `terminate`, and the
+/// port each listener says it listens on, in the configuration's order,
+/// one for each kind. A line that is not `listening on 127.0.0.1:`, a
+/// port, ` (`, its listener's kind and `)` answers `Other` naming it, lines
+/// past the kinds `Other` naming the lines, and a program that exits first
+/// `Other` with its status and what it said.
 export fn launch(path : String,
-                 count : Int,
+                 kinds : List(String),
                  limit : Optional(Int)) : Either(Io.Error, #(Address(Os.ProgramMsg), List(Int))) = {
     let program <- Os.start(launcher(path, limit));
-    let out <- said(program, "", <<>>, count);
-    let ports <- List.tryMap(String.lines(out), portSaid);
-    if List.size(ports) == count then
+    let out <- said(program, "", <<>>, List.size(kinds));
+    let lines = String.lines(out);
+    let ports <- List.tryMap(List.zip(lines, kinds), fn(#(line, kind)) = portSaid(line, kind));
+    if List.size(lines) == List.size(kinds) then
         Right(#(program, ports))
     else
-        Left(Io.Other("said the ports " <> Io.show(ports)))
+        Left(Io.Other("said " <> Io.show(lines)))
 }
 
 // The launcher's command on the configuration at the path, under the limit
@@ -581,12 +583,16 @@ fn said(program : Address(Os.ProgramMsg),
             Left(error)
     }
 
-// The port of a line `listening on 127.0.0.1:` and the port, as the
-// launcher says it and nothing else.
-fn portSaid(line : String) : Either(Io.Error, Int) = {
+// The port of a line `listening on 127.0.0.1:`, the port, ` (`, the kind
+// and `)`, as the launcher says it and nothing else (design §2).
+fn portSaid(line : String, kind : String) : Either(Io.Error, Int) = {
     let prefix = "listening on 127.0.0.1:";
-    match Optional.andThen(String.stripPrefix(line, prefix), String.toInt) {
-        Some(port) when prefix <> Int.toString(port) == line -> Right(port)
+    let suffix = " (" <> kind <> ")";
+    let digits =
+        Optional.andThen(String.stripPrefix(line, prefix),
+                         fn(rest) = String.stripSuffix(rest, suffix));
+    match Optional.andThen(digits, String.toInt) {
+        Some(port) when prefix <> Int.toString(port) <> suffix == line -> Right(port)
       | _ -> Left(Io.Other("said " <> Io.show(line)))
     }
 }
@@ -673,10 +679,10 @@ fn written() : Either(Io.Error, String) = {
 let checksASite = Test.Case(name = "checks a site and says what came", run = fn() = {
     let result = {
         let path <- written();
-        let #(program, ports) <- launch(path, 2, None);
+        let #(program, ports) <- launch(path, ["plain", "redirect"], None);
         let #(plainPort, redirectPort) = match ports {
             [one, two] -> #(one, two)
-          | _ -> fault("launch answers a port for each of the count")
+          | _ -> fault("launch answers a port for each kind")
         };
         let shell = Some(#("/shell/session", "/shell/client.js"));
         let redirectHost = "www.localhost";
@@ -802,10 +808,10 @@ let checksACanonicalHostWithAPort =
                                                       "\"canonical-host\": \"localhost\"",
                                                       "\"canonical-host\": \"localhost:8443\"")),
                          5000);
-            let #(program, ports) <- launch(moved, 2, None);
+            let #(program, ports) <- launch(moved, ["plain", "redirect"], None);
             let #(plainPort, redirectPort) = match ports {
                 [one, two] -> #(one, two)
-              | _ -> fault("launch answers a port for each of the count")
+              | _ -> fault("launch answers a port for each kind")
             };
             let checked =
                 fn(host) =

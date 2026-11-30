@@ -107,9 +107,9 @@ fn challenge(config : Config.Config, listener : Config.Listener) : Optional(Stat
             None
     }
 
-// A listener of the configuration listening, its address and port said on
-// standard output, and its process spawned and monitored; a listen that
-// fails is said on standard error and ends the program.
+// A listener of the configuration listening, its address, its port and its
+// kind said on standard output, and its process spawned and monitored; a
+// listen that fails is said on standard error and ends the program.
 fn listening(listener : Config.Listener,
              server : Connection.Server) : Address(Listener.ListenerMsg) receiving MainMsg = {
     let opened = {
@@ -119,7 +119,13 @@ fn listening(listener : Config.Listener,
     };
     match opened {
         Right(#(socket, port)) -> {
-            Io.println("listening on " <> listener.address <> ":" <> Int.toString(port));
+            Io.println("listening on "
+                           <> listener.address
+                           <> ":"
+                           <> Int.toString(port)
+                           <> " ("
+                           <> kindName(listener.kind)
+                           <> ")");
             spawnMonitored(fn() = Listener.serve(socket, server), ListenerEnded)
         }
       | Left(error) -> {
@@ -128,6 +134,14 @@ fn listening(listener : Config.Listener,
         }
     }
 }
+
+// The listener's kind as the configuration spells it (design §4).
+fn kindName(kind : Config.Kind) : String =
+    match kind {
+        Config.Plain -> "plain"
+      | Config.Tls() -> "tls"
+      | Config.Redirect() -> "redirect"
+    }
 
 // What a listen that fails says: the address, the port and the error, and
 // after Denied on a port below 1024 the capability that binds one.
@@ -576,8 +590,9 @@ fn closing(socket : Address(Tcp.SocketMsg), decoder : WebSocket.Decoder) : Strin
     }
 
 // design §1, §2, §3, §9, §11, §12: the program, its modules together, says
-// the port each of its listeners listens on, a plain, a tls and a redirect
-// listener; serves a request for a file from the site over HTTP/1.1, plain
+// the port each of its listeners listens on and its kind, a plain, a tls
+// and a redirect listener, the plain one's line `listening on 127.0.0.1:`,
+// its port and ` (plain)`; serves a request for a file from the site over HTTP/1.1, plain
 // and over TLS, answers a host that is neither with 421, redirects to the
 // canonical host and serves the ACME challenge on the redirect listener,
 // upgrades a request on the shell's path, setting its cookie, tells it
@@ -602,10 +617,10 @@ let servesAndEnds = Test.Case(name = "serves the site and ends in order", run = 
             Right(Unit) or Left(Io.NotFound) -> Right(Unit)
           | Left(error) -> Left(error)
         };
-        let #(program, ports) <- Smoke.launch(path, 3, None);
+        let #(program, ports) <- Smoke.launch(path, ["plain", "tls", "redirect"], None);
         let #(plainPort, tlsPort, redirectPort) = match ports {
             [one, two, three] -> #(one, two, three)
-          | _ -> fault("Smoke.launch answers a port for each of the count")
+          | _ -> fault("Smoke.launch answers a port for each kind")
         };
         let #(answers, sockets) <- answered(plainPort, tlsPort, redirectPort);
         let #(upgradeStatus, cookieSet, attached, typed, shellSocket, decoder) <-
@@ -714,10 +729,10 @@ let servesTheExample = Test.Case(name = "serves the example site", run = fn() = 
         let text <- example("config.json");
         let path <-
             written("example.json", portsZeroed(Optional.withDefault(String.fromUtf8(text), "")));
-        let #(program, ports) <- Smoke.launch(path, 2, None);
+        let #(program, ports) <- Smoke.launch(path, ["plain", "redirect"], None);
         let #(plainPort, redirectPort) = match ports {
             [one, two] -> #(one, two)
-          | _ -> fault("Smoke.launch answers a port for each of the count")
+          | _ -> fault("Smoke.launch answers a port for each kind")
         };
         let site <- Tcp.connect("127.0.0.1", plainPort, 5000);
         let served <-

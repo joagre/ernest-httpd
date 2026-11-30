@@ -474,10 +474,10 @@ let runsInABrowser = Test.Case(name = "runs a session in a browser", run = fn() 
 fn walked() : Either(String, List(String)) receiving Heard = {
     let path <-
         Either.mapLeft(written(), fn(error) = "cannot write " <> scratch <> ": " <> Io.show(error));
-    let #(server, ports) <- Either.mapLeft(Smoke.launch(path, 1, None), Io.show);
+    let #(server, ports) <- Either.mapLeft(Smoke.launch(path, ["plain"], None), Io.show);
     let port = match ports {
         [one] -> one
-      | _ -> fault("Smoke.launch answers a port for each of the count")
+      | _ -> fault("Smoke.launch answers a port for each kind")
     };
     let outcome = servedOn(server, port);
     match outcome {
