@@ -4,7 +4,9 @@ What writing Ernest felt against the principles, a line each, carried to Ernest 
 
 The lines are numbered on from the thirty-four of the rounds before, all answered.
 
-Line 35 was found on 2026-11-21 against `ern 0.10.0`, while Ernest's close that waits for its bytes was read against the program's closes. Lines 45 and 50 were found on 2026-11-23 against `ern 0.11.0+93a13b13`, by the full review's readers at `f6bf173`, each naming the review's finding it comes from. Lines 62 to 72 were found on 2026-11-29 against `ern 0.12.0`, by the release review's readers at `7dab288` and its round at `2090d39`, and filed the same day on Ernest's tracker by its Feedback form, issues 2 to 12, each holding its line whole with its program. Line 73 was found on 2026-11-30 against `ern 0.12.0`, by the launcher's test as the template's `v0.12.3` was taken, and filed the same day by the Feedback form, issue 21. Line 74 was found the same day against `ern 0.12.0`, as design §6 took a file in pieces, and filed so, issue 22.
+Line 35 was found on 2026-11-21 against `ern 0.10.0`, while Ernest's close that waits for its bytes was read against the program's closes. Lines 45 and 50 were found on 2026-11-23 against `ern 0.11.0+93a13b13`, by the full review's readers at `f6bf173`, each naming the review's finding it comes from. Lines 62 to 72 were found on 2026-11-29 against `ern 0.12.0`, by the release review's readers at `7dab288` and its round at `2090d39`, and filed the same day on Ernest's tracker by its Feedback form, issues 2 to 12, each holding its line whole with its program.
+
+Line 73 was found on 2026-11-30 against `ern 0.12.0`, by the launcher's test as the template's `v0.12.3` was taken, and filed the same day by the Feedback form, issue 21. Line 74 was found the same day against `ern 0.12.0`, as design §6 took a file in pieces, and filed so, issue 22. Line 75 was found the same day, as the pieces' tests closed a connection with a request unread, and filed by the Defect form, issue 23.
 
 Ernest answered lines 35 to 60 on 2026-11-26 with `ern 0.11.0+ab68ef61`; the lines it built, and those it declined for reasons agreed with, are gone (the log's *Ernest's answers to lines 35 to 60*), and each that stays has its answer beneath it. Lines 36, 37 and 61, built for 0.12.0, went at the floor's rise to `ern 0.12.0+99ee3c62`, and line 57, declined for a reason agreed with, the same day (the log's *Ernest's verdicts on c4553aa8*, *The floor at 0.12* and *The WebSocket stays the program's*). Ernest answered issues 2 to 12 on 2026-11-29: lines 64, 66 and 68 to 72, declined for reasons agreed with, are gone, lines 63 and 65 keep the half it took, and each line that stays has its answer beneath it (the log's *Ernest's verdicts on issues 2 to 12*).
 
@@ -47,3 +49,5 @@ Ernest answered lines 35 to 60 on 2026-11-26 with `ern 0.11.0+ab68ef61`; the lin
 73. **`Os.workingDirectory` may be the path a shell names or the one with its links resolved, and E.23 does not say which.** Filed as Ernest's issue 21.
 
 74. **`Http` writes no later piece of a body framed by `Content-Length`.** Filed as Ernest's issue 22.
+
+75. **A close with bytes it never read resets the connection and drops what the kernel holds, and the far end reads an orderly close.** Filed as Ernest's issue 23.
