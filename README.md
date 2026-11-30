@@ -2,10 +2,10 @@
 
 *The Importance of Being Ernest, a Trivial Comedy for Serious People*
 
-ernest-httpd is the web server of [ernest-lang.org](https://ernest-lang.org), written in [Ernest](https://github.com/joagre/ernest). It does two things:
+ernest-httpd is a small web server written in [Ernest](https://github.com/joagre/ernest), and the one [ernest-lang.org](https://ernest-lang.org) runs on. It does two things:
 
-- It serves the site's pages over HTTP/1.1 and TLS, with what one site needs of the protocol and nothing more: `GET` and `HEAD`, no request body, no ranges, no compression.
-- It gives each visitor a shell. The terminal in the page opens a WebSocket, and the server runs a program under a terminal for that visitor and carries the keys and the output between the two. A visitor who reloads the page comes back to the same session. On ernest-lang.org the program is `ern shell` in a container.
+- It serves a directory of static files over HTTP/1.1 and TLS, with what one site needs of the protocol and nothing more: `GET` and `HEAD`, no request body, no ranges, no compression.
+- Where its configuration has a `shell`, it gives each visitor a shell. The terminal in the page opens a WebSocket, and the server runs a program under a terminal for that visitor and carries the keys and the output between the two. A visitor who reloads the page comes back to the same session. On ernest-lang.org the program is `ern shell` in a container.
 
 It serves the client as well, the JavaScript module a page imports to speak to its shell.
 
@@ -101,7 +101,7 @@ ernest-lang.org's deployment, in Ernest's repository, is one worked deployment o
 
 The server runs in the foreground and is left to the operating system's service manager, as *Running Ernest*'s *Under a service manager* says of any node, with what a stop, a reload and the exit status mean there. What the server adds:
 
-- **The stop.** At the termination signal the server ends its sessions, then its listeners, and writes what its access log holds, the design's §2, *The end*, and then ends by the signal, which systemd counts as a clean stop. Give the stop `timeouts.write` and `timeouts.file` together, with `shell.hangup` where the configuration has a `shell`; run as a node, add the time a silent peer holds a node's end, *Running Ernest*'s *A lost peer*. Send the signal to the server alone, systemd's `KillMode=mixed`, since the server hangs up each session's program itself.
+- **The stop.** At the termination signal the server ends its sessions, then its listeners, and writes what its access log holds, the design's §2, *The end*, and then ends by the signal, which systemd counts as a clean stop. It waits for no download: a response under way is written to its first 64 KiB and then cut, so a client has what it took and no more. Give the stop `timeouts.write` and `timeouts.file` together, with `shell.hangup` where the configuration has a `shell`; run as a node, add the time a silent peer holds a node's end, *Running Ernest*'s *A lost peer*. Send the signal to the server alone, systemd's `KillMode=mixed`, since the server hangs up each session's program itself.
 - **A reload.** Run with `--config-dir`, the server is a node, and `ern reload` reads the node's `ernest.conf` again and nothing of the server's configuration, which only a restart reads. Run without it, a hangup ends the server as the termination signal does, so its unit has no reload.
 - **A port below 1024** needs `CAP_NET_BIND_SERVICE`, and a listen without it is refused with that name. Under systemd it is `AmbientCapabilities=CAP_NET_BIND_SERVICE`; without one, `setcap cap_net_bind_service=+ep` on the BEAM binary that `erl` runs, done again at each install of OTP.
 - **The access log** is appended to by its path, with no file held open, so it is rotated by rename, with no signal. A file is compressed a rotation after its rename, logrotate's `delaycompress`, so that an append that opened it as it was renamed is kept.
