@@ -2,6 +2,31 @@
 
 Each release's note, newest first, from the first release on; the release step writes a release's section before its tag and copies it to the release on GitHub, so that the note is written once (`docs/release.md`). In the repository, `docs/release.md` says what a section holds.
 
+## 0.3.0, 2026-11-30
+
+The third release, built and installed with `ern 0.12.0`, as 0.2.0 was. It serves any static site, ernest-lang.org's deployment having moved to Ernest's repository: a configuration, a script that reads the server's lines, and a program of 0.2.0 each change, as below.
+
+**Moving from 0.2.0.** What an operator or a program of 0.2.0 changes:
+
+- ernest-lang.org's deployment is no longer in this repository: its steps and files are at https://github.com/joagre/ernest/tree/main/site/deploy, and `make smoke` takes `CONFIG=`, the deployed configuration's path, beside `HOST=`: §13.
+- A configuration whose `access-log` is empty, whose `shell.command` begins with an empty program, or whose `headers` name one header twice in ASCII case is refused: §4.
+- Each listener's line ends with its kind, `listening on 127.0.0.1:8080 (plain)`, and a listen that fails is said as `cannot listen on 127.0.0.1:8080: ` and the error: §2.
+- A program that calls the modules: `Static.serve`, `Static.error`, `Static.methodNotAllowed`, `Static.withoutBody`, `Static.withoutBodyForHead`, `Hosts.Answer` and `Client.serve` carry a `Static.Body`, `Whole` or `Pieces`, where they carried `Bytes`, `Connection.Told` is `Upgraded` alone, and `Smoke.launch` takes the listeners' kinds where it took their count: §5, §6, §9, §13, §14.
+
+The other changes, each where the design holds it:
+
+- The server serves one static site and, where its configuration has a `shell`, a program for each visitor: §1.
+- A file larger than 64 KiB is read and written a piece at a time, so that a connection holds at most a piece, and a client that stops reading is closed within the write deadline: §5, §6.
+- A file is served to the size its `stat` read, one grown since its `stat` included: §5.
+- `Static.piece`, the bytes a file is read and written in, and `Static.pathLine`, the line a file's failure is said in, are new: §5.
+- A later piece that cannot be read, or that the file no longer holds, cuts the download and is said on standard error as the path and the error: §6.
+- A path the server writes on standard error has its Arabic letter mark, U+061C, written as its bytes, as its other bidirectional controls are: §5.
+- The stop ends every connection but a shell's at once, so that each response under way is cut where it stands and the stop waits for none: §7.
+- A configuration that is not UTF-8 is refused as `cannot read the file: it is not UTF-8`, where every byte was written: §4.
+- A session's reader waits on its program without a deadline, and a program whose process has ended closes its session with 1011: §12.
+
+The design's diff is `git diff v0.2.0..v0.3.0 -- docs/design.md`.
+
 ## 0.2.0, 2026-11-29
 
 The second release, built and installed with `ern 0.12.0`, from Ernest's archive `ern-0.12.0.tar.gz`, where 0.1.0 was built with `ern 0.9`: a configuration, a deployment and a program of 0.1.0 each change, as below.
