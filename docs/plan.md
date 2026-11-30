@@ -29,12 +29,12 @@ What comes when its condition does.
 - **Line 67**, its issue 7: `Config`'s `isAsciiLetter` gives way to `Char`'s.
 - **Line 73**, its issue 21: the launcher's test of a program not built takes what E.23 then says of `Os.workingDirectory`.
 - **Line 74**, its issue 22: the connection's writer of a file's later pieces gives way to `Http`'s.
-- **Line 75**, its issue 23: the connection's tests that read to a close take what a read after a reset then answers.
-- **Line 76**, its issue 24: the messages that write an `Io.Error`, `Config.reason`'s and §2's among them, take the words `Io` then gives.
-- **Line 77**, its issue 25: the README's *The process* takes what the guide or the run then says of finding it.
-- **Line 78**, its issue 26: the README's node paragraph is read against the refusal's new words.
-- **Line 79**, its issue 27: the lines the server writes on standard error are written by the stamping function `Io` then gives.
-- **Line 80**, its issue 28: `access-log`'s `not be empty` and the tests of an empty path take what E.17 then says.
+- **Line 75**, its issue 23: E.18 now has a close with unread bytes reset; the connection's tests that read to a close take what a read after a reset answers once Ernest's round on what a close holds decides it, and the refusal of a request whose client still sends is weighed again if the closer then reads and drops what arrives.
+- **Line 76**, its issue 24: the messages that end in `Io.show(error)`, `Config.reason`'s and §2's and §5's lines among them, take `Io.errorText`, the design first.
+- **Line 77**, its issue 25: the guide's sentence finds a run's process by `pgrep -f` on its program, as the README's *The process* does, and the line goes with the release.
+- **Line 78**, its issue 26: `ern run`'s refusal of a missing `--config-dir` names `ern config`, and the README's node paragraph is read against it.
+- **Line 79**, its issue 27: the lines the server writes for its log take `Io.log`, and its answers to the one who started it, the usage and a refused configuration, stay `Io.printlnError`, as Ernest's rule divides them, the design first.
+- **Line 80**, its issue 28: E.17 has the empty path `NotFound` everywhere; `access-log`'s `not be empty` stays, and a test of an empty path that expects `Invalid` takes `NotFound`.
 - **Line 81**, its issue 29: E.23 lists no `Left` of `readForever`, so the session's clause for one faults, as a shape the library rules out, or goes where the type then holds none.
 - **Line 82**, its issue 30: the connection reads a file's later pieces through the file it opened, and the known issue of a file replaced during its download goes.
 - **Line 83**, its issue 31: §5's escape is read against the refusal's then set, and its sentence names `ern`'s set where the two are one.
