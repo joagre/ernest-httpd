@@ -10,10 +10,7 @@ The round's R5, R9, R10 and R13 are done, as the log's *The round's sentences* s
 
 ### K, the second round at `8158bea`
 
-- **S2.** The README's stop writes a response "whole where it is no larger": a response a connection has handed to Ernest's runtime and that the kernel has not taken dies with the node, 4424 of 65536 bytes under a 4096-byte send buffer.
-- **S3.** The README's stop budget, `timeouts.write` and `timeouts.file` together, misses a close's wait after a write that times out, E.18's 5 seconds after a client's last take and up to 3 minutes: 10.59 s against 7.
 - **S6.** `pathLine` leaves U+061C, the Arabic letter mark, unescaped, and its page and §5 say "as `ern` writes a path in a refusal", where `ern` escapes control characters alone.
-- **SE1 to SE3.** Ernest's: `Tcp.write`'s "the host" reads as the operating system; `ern` writes a path's bidirectional controls raw in a refusal; the Os page's "the program's process" reads as the operating system's, and a kill of `ern_exec` is called a fault of the installation.
 
 ## The readers' lists
 

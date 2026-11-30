@@ -6,18 +6,17 @@
 /// spawns an acceptor, which alone calls `Tcp.accept`, one connection each
 /// time the listener asks, and gives it each socket; the listener itself
 /// waits on its mailbox alone, so that a `Stop` is taken at once. It
-/// counts its connections by what they tell it and by their ends: in all,
-/// where at the cap it asks for no accept until one ends, and by counted
-/// address, `Remote.counted`, where a socket past the cap is closed at
-/// once. Each connection is given its socket and the listener's address,
-/// adapted to `Told`.
+/// counts its connections from their start to their end: in all, where at
+/// the cap it asks for no accept until one ends, and by counted address,
+/// `Remote.counted`, where a socket past the cap is closed at once. Each
+/// connection is given its socket and the listener's address, adapted to
+/// `Told`, by which it tells the listener that it has become a shell.
 ///
 /// Told to `Stop`, the listener ends the acceptor, closes the listening
-/// socket, ends each connection that waits for a request or writes a
-/// file's later pieces, lets each that serves one otherwise write its
-/// response and then ends it, tells each that has become a shell to close
-/// with 1001, as a session tells its shell, and returns once every
-/// connection has ended.
+/// socket, ends every connection but a shell at once, cutting each
+/// response under way where it stands, tells each that has become a shell
+/// to close with 1001, as a session tells its shell, and returns once
+/// every connection has ended.
 
 //
 // Types
@@ -46,19 +45,9 @@ type Listening =
               told : Address(Connection.Told),
               acceptor : Address(AcceptorMsg))
 
-// A connection open: its counted address, and what it does by what it
-// told.
-type Open = Open(counted : String, doing : Doing)
-
-// What a connection does: it waits for a request, it serves one, having
-// told RequestRead and not yet Writing or ResponseWritten, it writes a
-// file's later pieces, having told Writing and not yet ResponseWritten, or
-// it is a shell, having told Upgraded with its address.
-type Doing =
-    AwaitingRequest
-  | ServingRequest
-  | WritingPieces
-  | ServingShell(Address(Shell.ShellMsg))
+// A connection open: its counted address, and its address as a shell once
+// it has told Upgraded, which the end closes with 1001.
+type Open = Open(counted : String, shell : Optional(Address(Shell.ShellMsg)))
 
 // Whether the listener has asked its acceptor for a connection: asked and
 // not yet answered, an alarm set to ask again after a failed accept, or
@@ -168,7 +157,7 @@ fn admitted(listening : Listening,
                     spawnMonitored(fn() = Connection.serve(socket, server, told), ConnectionEnded);
                 let process = Process.fromAddress(connection);
                 Tcp.give(socket, process);
-                Map.put(connections, process, Open(counted = address, doing = AwaitingRequest))
+                Map.put(connections, process, Open(counted = address, shell = None))
             } else {
                 Tcp.close(socket);
                 connections
@@ -185,17 +174,14 @@ fn admitted(listening : Listening,
 fn count(connections : Map(Process, Open), address : String) : Int =
     Map.fold(connections, 0, fn(acc, _, open) = if open.counted == address then acc + 1 else acc)
 
-// What a connection told, recorded where it is open; what one that has
-// ended told, which may come after its end, is dropped.
-fn recorded(connections : Map(Process, Open), told : Connection.Told) : Map(Process, Open) = {
-    let #(process, doing) = match told {
-        Connection.RequestRead(process) -> #(process, ServingRequest)
-      | Connection.Writing(process) -> #(process, WritingPieces)
-      | Connection.ResponseWritten(process) -> #(process, AwaitingRequest)
-      | Connection.Upgraded(shell) -> #(Process.fromAddress(shell), ServingShell(shell))
-    };
+// A connection that told Upgraded recorded as a shell, with its address,
+// where it is open; the word of one that has ended, which may come after
+// its end, is dropped.
+fn recorded(connections : Map(Process, Open),
+            Connection.Upgraded(shell) : Connection.Told) : Map(Process, Open) = {
+    let process = Process.fromAddress(shell);
     match Map.get(connections, process) {
-        Some(open) -> Map.put(connections, process, Open(..open, =doing))
+        Some(open) -> Map.put(connections, process, Open(..open, shell = Some(shell)))
       | None -> connections
     }
 }
@@ -205,20 +191,17 @@ fn recorded(connections : Map(Process, Open), told : Connection.Told) : Map(Proc
 //
 
 // The end: the acceptor ended and waited for, and the socket closed; then
-// what the connections told taken, each waiting for a request or writing a
-// file's later pieces ended, so that the end cuts a response its client
-// has not taken, each shell told to close with 1001, and each that tells
-// Writing or ResponseWritten after ended and each that tells Upgraded
-// after told to close, until every connection has ended.
+// what the connections told taken, each that is no shell ended, so that
+// the end cuts every response under way where it stands, and each shell
+// told to close with 1001, until every connection has ended.
 fn ending(listening : Listening, connections : Map(Process, Open)) : Unit receiving ListenerMsg = {
     kill(Process.fromAddress(listening.acceptor));
     let open = acceptorEnded(connections);
     Tcp.closeListener(listening.socket);
     let current = taken(open);
-    Map.forEach(current, fn(process, connection) = match connection.doing {
-        AwaitingRequest or WritingPieces -> kill(process)
-      | ServingRequest -> Unit
-      | ServingShell(shell) -> closingShell(shell)
+    Map.forEach(current, fn(process, connection) = match connection.shell {
+        None -> kill(process)
+      | Some(shell) -> closingShell(shell)
     });
     closing(current)
 }
@@ -242,20 +225,15 @@ fn taken(connections : Map(Process, Open)) : Map(Process, Open) receiving Listen
       | after 0 -> connections
     }
 
+// The wait for every connection's end. An Upgraded taken now asks for
+// nothing: a connection tells it once, and one that had not told it by the
+// time the end took what had come was ended then, so that it is a killed
+// connection's word, which its end follows.
 fn closing(connections : Map(Process, Open)) : Unit receiving ListenerMsg =
     if Map.isEmpty(connections) then
         Unit
     else receive {
-        Told(Connection.Writing(process)) or Told(Connection.ResponseWritten(process)) -> {
-            kill(process);
-            closing(connections)
-        }
-      | Told(Connection.Upgraded(shell) as told) -> {
-            closingShell(shell);
-            closing(recorded(connections, told))
-        }
-      | message ->
-            closing(ended(connections, message))
+        message -> closing(ended(connections, message))
     }
 
 // A message taken at the end: what a connection told and its end
@@ -281,14 +259,11 @@ fn ended(connections : Map(Process, Open), message : ListenerMsg) : Map(Process,
 //
 
 // What a test's process takes: the entries the connections tell the log,
-// the listener's end, the stand-ins for connections and for a shell a
-// test's listener spawned, what the shell's stand-in is told, and their
-// ends.
+// the listener's end, the stand-in for a shell a test's listener spawned,
+// what it is told, and the end of a process the test watches.
 type Seen =
     Logged(AccessLog.LogMsg)
   | Ended(Down)
-  | Spawned(idle : Process, serving : Process)
-  | ServingSpawned(Process)
   | ShellSpawned(Address(Shell.ShellMsg))
   | ShellTold(Session.Told)
   | Watched(Down)
@@ -327,11 +302,19 @@ fn configuration(idle : Int, connections : Int, perAddress : Int) : String =
 fn listening(idle : Int,
              connections : Int,
              perAddress : Int) : Either(String, #(Address(ListenerMsg), Int)) receiving Seen = {
+    let config <-
+        Either.mapLeft(Config.parse(configuration(idle, connections, perAddress)), Config.reason);
+    listeningUnder(config)
+}
+
+// A listener serving on a port of the loopback under the configuration,
+// its site prepared, monitored by the test's process, which is its log; its
+// address and its port.
+fn listeningUnder(config : Config.Config) : Either(String,
+                                                   #(Address(ListenerMsg), Int)) receiving Seen = {
     let _ <-
         Either.mapLeft(prepared(),
                        fn(error) = "cannot prepare " <> scratch <> ": " <> Io.show(error));
-    let config <-
-        Either.mapLeft(Config.parse(configuration(idle, connections, perAddress)), Config.reason);
     let server =
         Connection.Server(=config,
                           site = Static.site(config.root, config.contentTypes),
@@ -451,8 +434,7 @@ fn servingBeside(socket : Address(Tcp.ListenerMsg),
     let acceptor = spawnMonitored(fn() = accepting(socket, me, 60000), AcceptorEnded);
     send(acceptor, Accept);
     waiting(Listening(=socket, =server, told = adapted(me, Told), =acceptor),
-            Map.fromList([#(standIn,
-                            Open(counted = Remote.counted(remote), doing = AwaitingRequest))]),
+            Map.fromList([#(standIn, Open(counted = Remote.counted(remote), shell = None))]),
             Asked)
 }
 
@@ -499,10 +481,10 @@ fn logged(acc : List(String)) : List(String) receiving Seen =
     }
 
 // design §7: told to stop, the listener ends its acceptor, closes its
-// socket and ends each connection waiting for a request, the one that has
-// served a request and the one that has sent nothing, at once, though the
-// idle deadline is a minute; it returns once both have ended, the served
-// one's entry told, and nothing is taken on the port after.
+// socket and ends each connection, the one that has served a request and
+// the one that has sent nothing, at once, though the idle deadline is a
+// minute; it returns once both have ended, the served one's entry told,
+// and nothing is taken on the port after.
 let endsInOrder = Test.Case(name = "ends its connections when told to stop", run = fn() = {
     let result = {
         let #(listener, port) <- listening(60000, 4, 4);
@@ -575,12 +557,102 @@ let endsWritingPieces =
         Test.equal(result, Right(#(200, #("Returned", true), "fewer than the size", [])))
     })
 
-// Whether the process was spawned in serve, as the acceptor is.
-fn spawnedInServe(process : Process) : Bool =
-    match Process.status(process) {
-        Some(status) -> String.startsWith(status.site, "ErnestHttpd.Listener.serve:")
+// Whether a process was spawned in the function of this module named, as
+// the acceptor is in serve and a connection in admitted.
+fn spawnedIn(function : String) : (Process) -> Bool =
+    fn(process) = match Process.status(process) {
+        Some(status) -> String.startsWith(status.site, "ErnestHttpd.Listener." <> function <> ":")
       | None -> false
     }
+
+// Whether the connection waits in a call of its own socket, as a write
+// does that the host holds back (Appendix E.18, E.21).
+fn waitsOnItsSocket(connection : Process) : Test.Result =
+    match Process.status(connection) {
+        Some(Process.Status(activity = Process.Calling(callee = Some(callee)))) ->
+            if List.contains(Process.owned(connection), callee) then
+                Test.Passed
+            else
+                Test.Failed("it calls another")
+      | _ ->
+            Test.Failed("it calls nothing")
+    }
+
+// design §7: told to stop, the listener ends a connection in its
+// response's first write at once, `kill`, though that write waits and the
+// write deadline is ten minutes: a client pipelines a request for a
+// missing file, answered with the site's 404.html of 12 MiB in one write,
+// which the host takes whole (Appendix E.18), and a request for a file,
+// and reads nothing, so that the second response's first write waits
+// behind the first's bytes, past what both ends' kernels hold, for as long
+// as the client reads nothing. Told to stop once the first response is
+// told and the connection waits in that write, the listener returns well
+// within the deadline, the connection's process ended by the stop, Killed,
+// and the second response is never told, its write never answered; the
+// client then reads the first response whole and, after what the socket
+// may still send of the waiting write (Appendix E.18), the close.
+let endsAWaitingWrite =
+    Test.Case(name = "ends a connection whose response's first write waits", run = fn() = {
+        let page = Path(scratch <> "/site/404.html");
+        let result = {
+            let config <- Either.mapLeft(Config.parse(configuration(60000, 4, 4)), Config.reason);
+            let #(listener, port) <-
+                listeningUnder(Config.Config(..config, timeouts.write = 600000));
+            let _ <-
+                Either.mapLeft(Fs.write(page, Bytes.repeat(<<0x6e>>, longSize), 5000), Io.show);
+            let socket <- client(port);
+            let get =
+                fn(target) =
+                    Http.renderRequest(Http.Request(method = "GET",
+                                                    =target,
+                                                    version = Http.http11,
+                                                    headers = [Http.Header(name = "Host",
+                                                                           value = "localhost")]),
+                                       <<>>);
+            let _ <-
+                Either.mapLeft(Tcp.write(socket, get("/missing.txt") <> get("/a.txt"), 5000),
+                               Io.show);
+            let first = receive {
+                Logged(AccessLog.Entry(=request, =status, =size)) ->
+                    [Optional.withDefault(request, "-")
+                         <> " "
+                         <> Int.toString(status)
+                         <> " "
+                         <> Int.toString(size)]
+              | after 5000 ->
+                    ["no response told"]
+            };
+            let connection <-
+                Either.fromOptional(List.find(Process.live(), spawnedIn("admitted")),
+                                    "no connection");
+            monitor(connection, Watched);
+            let waits = Test.until(fn() = waitsOnItsSocket(connection), 5000);
+            let end = prompt(stopped(listener));
+            let connectionEnd = receive {
+                Watched(down) when down.process == connection -> Io.show(down.reason)
+              | after 5000 -> "the connection lives"
+            };
+            let read = {
+                let #(response, rest) <-
+                    Either.mapLeft(Http.readResponse(socket, <<>>, Http.defaultLimits, 5000),
+                                   Io.show);
+                let #(body, beyond) <-
+                    Either.mapLeft(Http.readResponseBody(socket, rest, response, longSize, 5000),
+                                   Io.show);
+                let _ <- countedToTheClose(socket, Bytes.size(beyond));
+                Right(#(response.status, Bytes.size(body)))
+            };
+            Right(#(first, waits, end, connectionEnd, read, logged([])))
+        };
+        let _ = Fs.remove(page, 5000);
+        Test.equal(result,
+                   Right(#(["GET /missing.txt HTTP/1.1 404 " <> Int.toString(longSize)],
+                           Test.Passed,
+                           #("Returned", true),
+                           "Killed",
+                           Right(#(404, longSize)),
+                           [])))
+    })
 
 // design §7: an acceptor that ends before the stop, here killed wherever it
 // stands in its round, ends the listener, which returns, no process of the
@@ -601,13 +673,13 @@ let endsWithItsAcceptor = Test.Case(name = "ends when its acceptor ends", run = 
         let _ = spawnMonitored(fn() = serve(socket, server), Ended);
         let spawned =
             Test.until(fn() =
-                           if List.any(Process.live(), spawnedInServe) then
+                           if List.any(Process.live(), spawnedIn("serve")) then
                                Test.Passed
                            else
                                Test.Failed("no acceptor"),
                        5000);
         let acceptor <-
-            Either.fromOptional(List.find(Process.live(), spawnedInServe), "no acceptor");
+            Either.fromOptional(List.find(Process.live(), spawnedIn("serve")), "no acceptor");
         monitor(acceptor, Watched);
         kill(acceptor);
         let acceptorEnd = receive {
@@ -618,7 +690,7 @@ let endsWithItsAcceptor = Test.Case(name = "ends when its acceptor ends", run = 
             Ended(down) -> Io.show(down.reason)
           | after 5000 -> "no end"
         };
-        Right(#(spawned, acceptorEnd, end, List.any(Process.live(), spawnedInServe)))
+        Right(#(spawned, acceptorEnd, end, List.any(Process.live(), spawnedIn("serve"))))
     });
     Test.equal(#(result, String.fromUtf8(captured.stderr)),
                #(Right(#(Test.Passed, "Killed", "Returned", false)), Some("")))
@@ -701,66 +773,6 @@ fn standing() : Unit receiving Unit =
         Unit -> Unit
     }
 
-// A listener at its end with an acceptor asked for nothing and two
-// stand-ins for connections, one serving a request and one not, which it
-// tells the test's process of.
-fn endingWithStandIns(me : Address(Seen),
-                      socket : Address(Tcp.ListenerMsg),
-                      server : Connection.Server) : Unit receiving ListenerMsg = {
-    let idle = Process.fromAddress(spawnMonitored(standing, ConnectionEnded));
-    let serving = Process.fromAddress(spawnMonitored(standing, ConnectionEnded));
-    let listener = self();
-    let acceptor = spawnMonitored(fn() = accepting(socket, listener, 60000), AcceptorEnded);
-    let open = Open(counted = "192.0.2.7", doing = AwaitingRequest);
-    send(me, Spawned(=idle, =serving));
-    ending(Listening(=socket, =server, told = adapted(listener, Told), =acceptor),
-           Map.fromList([#(idle, open), #(serving, Open(..open, doing = ServingRequest))]))
-}
-
-// design §7: at the end, a connection that serves a request, by what it
-// told, is ended once it tells ResponseWritten and not before, one that
-// does not is ended at once, and the listener returns once both have ended.
-let endsServingLast =
-    Test.Case(name = "ends a connection serving a request after its response", run = fn() = {
-        let me = self();
-        let result = {
-            let _ <- Either.mapLeft(prepared(), Io.show);
-            let config <- Either.mapLeft(Config.parse(configuration(5000, 4, 4)), Config.reason);
-            let socket <- Either.mapLeft(Tcp.listen("127.0.0.1", 0), Io.show);
-            let server =
-                Connection.Server(=config,
-                                  site = Static.site(config.root, config.contentTypes),
-                                  challenge = None,
-                                  log = adapted(me, Logged),
-                                  sessions = None);
-            let listener = spawnMonitored(fn() = endingWithStandIns(me, socket, server), Ended);
-            receive {
-                Spawned(=idle, =serving) -> {
-                    monitor(idle, Watched);
-                    monitor(serving, Watched);
-                    let first = receive {
-                        Watched(down) when down.process == idle -> Io.show(down.reason)
-                      | after 5000 -> "the idle one lives"
-                    };
-                    let standingStill = Process.status(serving) != None;
-                    send(listener, Told(Connection.ResponseWritten(serving)));
-                    let second = receive {
-                        Watched(down) when down.process == serving -> Io.show(down.reason)
-                      | after 5000 -> "the serving one lives"
-                    };
-                    let end = receive {
-                        Ended(down) -> Io.show(down.reason)
-                      | after 5000 -> "no end"
-                    };
-                    Right(#(first, standingStill, second, end))
-                }
-              | after 5000 ->
-                    Left("no stand-ins")
-            }
-        };
-        Test.equal(result, Right(#("Killed", true, "Killed", "Returned")))
-    })
-
 // A stand-in for a shell, which tells the test's process what it is told
 // and then waits until it is released, as a shell does while it closes.
 fn shellStandIn(test : Address(Seen)) : Unit receiving Shell.ShellMsg =
@@ -785,7 +797,7 @@ fn endingWithAShell(me : Address(Seen),
     send(me, ShellSpawned(shell));
     ending(Listening(=socket, =server, told = adapted(listener, Told), =acceptor),
            Map.fromList([#(Process.fromAddress(shell),
-                           Open(counted = "192.0.2.7", doing = ServingShell(shell)))]))
+                           Open(counted = "192.0.2.7", shell = Some(shell)))]))
 }
 
 // design §7: at the end a connection that told Upgraded, a shell, is not
@@ -832,20 +844,21 @@ let endsAShell = Test.Case(name = "closes a shell at its end", run = fn() = {
 })
 
 // A listener at its stop with an acceptor asked for nothing and a stand-in
-// for a connection serving a request, which it tells the test's process
-// of; it takes its Stop before anything else in its mailbox, so that a
-// socket given it before the Stop has not been placed.
+// for a connection that has told Upgraded, which it tells the test's
+// process of; it takes its Stop before anything else in its mailbox, so
+// that a socket given it before the Stop has not been placed.
 fn stoppingFirst(me : Address(Seen),
                  socket : Address(Tcp.ListenerMsg),
                  server : Connection.Server) : Unit receiving ListenerMsg = {
-    let serving = Process.fromAddress(spawnMonitored(standing, ConnectionEnded));
+    let shell = spawnMonitored(fn() = shellStandIn(me), ConnectionEnded);
     let listener = self();
     let acceptor = spawnMonitored(fn() = accepting(socket, listener, 60000), AcceptorEnded);
-    send(me, ServingSpawned(serving));
+    send(me, ShellSpawned(shell));
     receive {
         Stop ->
             ending(Listening(=socket, =server, told = adapted(listener, Told), =acceptor),
-                   Map.fromList([#(serving, Open(counted = "192.0.2.7", doing = ServingRequest))]))
+                   Map.fromList([#(Process.fromAddress(shell),
+                                   Open(counted = "192.0.2.7", shell = Some(shell)))]))
     }
 }
 
@@ -861,11 +874,10 @@ fn connectedPair() : Either(Io.Error, #(Address(Tcp.SocketMsg), Address(Tcp.Sock
 }
 
 // design §7: at the end a socket the acceptor gave that the listener had
-// not yet placed is closed at once, while a connection serving a request
-// holds the listener, no connection served on it: the test's process gives
-// a socket and tells Accepted as the acceptor does, and then Stop, which
-// the listener takes first; once the connection tells ResponseWritten the
-// listener returns.
+// not yet placed is closed at once, while a shell told to close holds the
+// listener, no connection served on it: the test's process gives a socket
+// and tells Accepted as the acceptor does, and then Stop, which the
+// listener takes first; once the shell has closed the listener returns.
 let closesAnUnplacedSocket =
     Test.Case(name = "closes a socket given at the stop and not yet placed", run = fn() = {
         let me = self();
@@ -880,9 +892,9 @@ let closesAnUnplacedSocket =
                                   log = adapted(me, Logged),
                                   sessions = None);
             let listener = spawnMonitored(fn() = stoppingFirst(me, socket, server), Ended);
-            let serving <- receive {
-                ServingSpawned(serving) -> Right(serving)
-              | after 5000 -> Left("no stand-in")
+            let shell <- receive {
+                ShellSpawned(shell) -> Right(shell)
+              | after 5000 -> Left("no shell")
             };
             let #(client, given) <- Either.mapLeft(connectedPair(), Io.show);
             Tcp.give(given, Process.fromAddress(listener));
@@ -890,7 +902,7 @@ let closesAnUnplacedSocket =
             send(listener, Stop);
             let closed = next(client);
             let listenerWaits = Process.status(Process.fromAddress(listener)) != None;
-            send(listener, Told(Connection.ResponseWritten(serving)));
+            send(shell, Shell.Closed);
             let end = receive {
                 Ended(down) -> Io.show(down.reason)
               | after 5000 -> "no end"
