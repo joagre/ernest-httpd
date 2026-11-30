@@ -37,8 +37,8 @@ What comes when its condition does.
 - **Line 80**, its issue 28: E.17 has the empty path `NotFound` everywhere; `access-log`'s `not be empty` stays, and a test of an empty path that expects `Invalid` takes `NotFound`.
 - **Line 81**, its issue 29: E.23 lists no `Left` of `readForever`, so the session's clause for one faults, as a shape the library rules out, or goes where the type then holds none.
 - **Line 82**, its issue 30: the connection reads a file's later pieces through the file it opened, and the known issue of a file replaced during its download goes.
-- **Line 83**, its issue 31: §5's escape is read against the refusal's then set, and its sentence names `ern`'s set where the two are one.
-- **Line 84**, its issue 32: the README's fault's line is read against what the Os page then says of the cause.
+- **Line 83**, its issue 31: a refusal holds no character of Bidi_Control nor U+2028 or U+2029, each written `\xHH`, the set §5 lists beside the control characters; §5's sentence names `ern`'s set in place of its list, read against report §11 then.
+- **Line 84**, its issue 32: the kernel kills a program when its helper `ern_exec` dies, E.23 saying the signal reaches the program and not what it started, and the Os page no longer calls the fault the installation's; the README's fault's line and the Session page's 1011 where the helper is killed, which has the helper end before the program, are read against them.
 
 **Ernest's site.** Design §11's messages stay as Ernest's site speaks them, and a change to them is told to Ernest's session before it is built.
 
