@@ -300,10 +300,10 @@ fn refused(path : Path, cause : Io.Error) : #(Http.Response, Body) = {
 /// U+007F to U+009F, and its characters that turn or break a line, the
 /// marks and the embeddings, overrides and isolates of bidirectional text
 /// and the line and paragraph separators, are each written as their bytes
-/// in UTF-8, `\xHH`, as `ern` writes a path in a refusal, so that a file's
-/// name cannot forge or reorder a line. `serve` and `error` say a file the
-/// file system refuses in it, and the connection a later piece it cannot
-/// read whole (design §6).
+/// in UTF-8, `\xHH`, in the form `ern` writes a control character in a
+/// refusal, so that a file's name cannot forge or reorder a line. `serve`
+/// and `error` say a file the file system refuses in it, and the connection
+/// a later piece it cannot read whole (design §6).
 ///
 /// ### Examples
 ///
@@ -316,7 +316,8 @@ export fn pathLine(path : Path, text : String) : String =
 
 // The text with each control character, U+0000 to U+001F and U+007F to
 // U+009F, and each character that turns or breaks a line written as its
-// bytes in UTF-8, `\xHH`, as ern writes a path in a refusal.
+// bytes in UTF-8, `\xHH`, in the form ern writes a control character in a
+// refusal.
 fn escaped(text : String) : String =
     String.join(List.map(String.toList(text), escapedChar), "")
 
@@ -330,11 +331,13 @@ fn escapedChar(char : Char) : String =
         Char.toString(char)
 
 // Whether the code point is a control character, or one that turns or
-// breaks a line: the marks and the embeddings, overrides and isolates of
-// the bidirectional text, and the line and paragraph separators.
+// breaks a line: the marks, the Arabic letter mark among them, and the
+// embeddings, overrides and isolates of the bidirectional text, and the line
+// and paragraph separators.
 fn isBreaking(codePoint : Int) : Bool =
     codePoint <= 0x1F
         || codePoint >= 0x7F && codePoint <= 0x9F
+        || codePoint == 0x061C
         || codePoint == 0x200E
         || codePoint == 0x200F
         || codePoint >= 0x2028 && codePoint <= 0x202E
@@ -1037,27 +1040,29 @@ let writesErrors = Test.Case(name = "writes an error's response", run = fn() = m
 
 // design §5: the line a refusal writes on standard error has the path's
 // control characters, U+001B, U+007F and U+009B among them, and its
-// characters that turn or break a line, U+202E, U+2028 and U+2069 among
-// them, each as its bytes in UTF-8, `\xHH`; a backslash and any other
+// characters that turn or break a line, U+061C, U+202E, U+2028 and U+2069
+// among them, each as its bytes in UTF-8, `\xHH`; a backslash and any other
 // character past ASCII stand as themselves.
 let escapesRefusedPaths = Test.Case(name = "escapes the path a refusal writes", run = fn() = {
     let path =
         Path(scratch
-                 <> "/\u{9B}31m\u{202E}txt.exe\u{2028}forged: line\u{1B}\u{7F}\\\u{E9}\u{2069}");
+                 <> "/\u{9B}31m\u{202E}txt.exe\u{2028}forged: line"
+                 <> "\u{1B}\u{7F}\\\u{E9}\u{2069}\u{61C}");
     let #(answer, captured) = Test.capture(fn() = compared(refused(path, Io.Denied)));
     Test.equal(#(answer, String.fromUtf8(captured.stderr)),
                #(plainError(500),
                  Some(scratch
                           <> "/\\xC2\\x9B31m\\xE2\\x80\\xAEtxt.exe\\xE2\\x80\\xA8forged: line"
-                          <> "\\x1B\\x7F\\\u{E9}\\xE2\\x81\\xA9: Io.Denied\n")))
+                          <> "\\x1B\\x7F\\\u{E9}\\xE2\\x81\\xA9\\xD8\\x9C: Io.Denied\n")))
 })
 
 // design §5: pathLine writes the path, `: ` and the text, the path's
-// characters that break or turn a line, U+000A and U+202E among them, each
-// as its bytes in UTF-8, `\xHH`, and the text as it is.
+// characters that break or turn a line, U+000A, U+202E and U+061C among
+// them, each as its bytes in UTF-8, `\xHH`, and the text as it is.
 let writesPathLines =
     Test.Case(name = "writes the line of a file's failure",
               run = fn() =
-                  Test.equal(pathLine(Path("site/a\n\u{202E}b.txt"),
+                  Test.equal(pathLine(Path("site/a\n\u{202E}\u{61C}b.txt"),
                                       "the file ended before its size"),
-                             "site/a\\x0A\\xE2\\x80\\xAEb.txt: the file ended before its size"))
+                             "site/a\\x0A\\xE2\\x80\\xAE\\xD8\\x9Cb.txt: "
+                                 <> "the file ended before its size"))
