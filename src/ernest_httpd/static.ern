@@ -102,9 +102,11 @@ export fn site(root : Path, contentTypes : Map(String, String)) : Site =
 /// followed, one that leads out of the root among them, and a segment that
 /// begins with `.` answers 404, but for `.` and `..`, which answer 400.
 ///
-/// A file whose size is at most a piece is answered whole, `Whole`, and a
-/// larger one `Pieces`: its first piece, its path and its size, with its
-/// size as `Content-Length`, the connection reading and writing the rest.
+/// A file is read from 0 to no more than its size as `Fs.stat` reads it.
+/// One whose size is at most a piece is answered whole, its bytes to that
+/// size, `Whole`, and a larger one `Pieces`: its first piece, its path and
+/// its size, with its size as `Content-Length`, the connection reading and
+/// writing the rest.
 ///
 /// `GET` and `HEAD` are served, and a `HEAD` answers the `GET`'s response
 /// with no body and, but for a 304, its body's size as `Content-Length`, a
@@ -242,9 +244,11 @@ fn index(site : Site, request : Http.Request, path : Path, ms : Int) : #(Http.Re
     }
 
 // A regular file, answered 304 where the request's If-Modified-Since is at
-// or after its modification time, and otherwise served: read whole where
-// its size is at most a piece, and otherwise its first piece read, in
-// pieces with its size as Content-Length.
+// or after its modification time, and otherwise served: read from 0 to no
+// more than its size as the entry holds it, so that a file grown since its
+// stat is not held whole; whole to that size where it is at most a piece,
+// and otherwise its first piece, in pieces with that size as
+// Content-Length.
 fn file(site : Site, request : Http.Request, entry : Fs.Entry, ms : Int) : #(Http.Response, Body) =
     if isUnmodified(request, entry) then
         #(response(304, []), Whole(<<>>))
@@ -253,7 +257,8 @@ fn file(site : Site, request : Http.Request, entry : Fs.Entry, ms : Int) : #(Htt
             [header("Content-Type", contentType(site, entry.path)),
              header("Last-Modified", Http.date(entry.modified))];
         let read = if entry.size <= piece then
-            Either.map(Fs.read(entry.path, ms), fn(bytes) = #(response(200, headers), Whole(bytes)))
+            Either.map(Fs.readRange(entry.path, 0, entry.size, ms),
+                       fn(bytes) = #(response(200, headers), Whole(bytes)))
         else Either.map(Fs.readRange(entry.path, 0, piece, ms), fn(first) = {
             let length = header("Content-Length", Int.toString(entry.size));
             #(response(200, headers <> [length]),
@@ -735,18 +740,25 @@ fn heldOf(bytes : Bytes, file : Bytes) : String =
 // design §5: a file whose size, as Fs.stat reads it, is a piece is served
 // whole; one of a piece and a byte in pieces, its first piece read from 0,
 // its path and its size, with its size as Content-Length after the file's
-// headers; and a HEAD of it answers Content-Length its size once, and its
-// body whole and empty.
+// headers; a HEAD of it answers Content-Length its size once, and its body
+// whole and empty; and a file larger than its size as its stat read it, as
+// one grown since, is served whole to that size and no further.
 let servesPieces = Test.Case(name = "serves a file larger than a piece in pieces", run = fn() = {
     let whole = patterned(piece);
     let larger = patterned(piece + 1);
+    let grown = patterned(100);
     let result = {
         let _ <- prepared();
         let _ <- bytesWritten("site/piece.bin", whole);
         let _ <- bytesWritten("site/larger.bin", larger);
+        let _ <- bytesWritten("site/grown.bin", grown);
+        let entry <- Fs.stat(Path(scratch <> "/site/grown.bin"), 5000);
+        let stated = Fs.Entry(..entry, size = 10);
         Right([pieced(serve(withPage, request("GET", "/piece.bin", []), 5000), whole),
                pieced(serve(withPage, request("GET", "/larger.bin", []), 5000), larger),
-               pieced(serve(withPage, request("HEAD", "/larger.bin", []), 5000), larger)])
+               pieced(serve(withPage, request("HEAD", "/larger.bin", []), 5000), larger),
+               pieced(file(withPage, request("GET", "/grown.bin", []), stated, 5000),
+                      Bytes.slice(grown, 0, 10))])
     };
     let typed =
         [header("Content-Type", "application/octet-stream"),
@@ -757,7 +769,8 @@ let servesPieces = Test.Case(name = "serves a file larger than a piece in pieces
                       #(200,
                         sized,
                         "Pieces(its first piece, " <> scratch <> "/site/larger.bin, 65537)"),
-                      #(200, sized, "Whole(none)")]))
+                      #(200, sized, "Whole(none)"),
+                      #(200, typed, "Whole(the file)")]))
 })
 
 // design §5: If-Modified-Since at or after the modification time answers
