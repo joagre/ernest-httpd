@@ -79,3 +79,5 @@ Ernest answered issues 2 to 12 on 2026-11-29: lines 64, 66 and 68 to 72, decline
     Taken: the style guide gives the rule, a string too long for its line split into strings joined by `<>` after each `\n` that more text follows and, where a line still does not fit, after the last space that fits, the space ending its string; `ern format` splits no string.
 
 87. **`Http`'s errors have no words, so a program that writes an `Io.Error` in words writes an `Http` error as a constructor.** Filed as Ernest's issue 38.
+
+    Taken: `Http.errorText : (Error) -> String`, `malformed`, `line too long`, `headers too large` and `body too large`, Ernest's item 196, in its next archive; a `SocketError` is worded by a `match`, its `Socket(error)` by `Io.errorText`.
