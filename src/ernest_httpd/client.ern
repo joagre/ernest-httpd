@@ -84,8 +84,7 @@ fn head(shell : Config.Shell) : String = {
                                   #("starts", starts)]));
     "const path = "
         <> Json.encode(Json.Text(shell.path))
-        <> ";\n"
-        <> "export const limits = "
+        <> ";\nexport const limits = "
         <> Json.encode(limits)
         <> ";\n"
 }
@@ -252,8 +251,8 @@ fn request(method : String) : Http.Request =
 // The served module's two lines before the text, as the test reads them.
 let served : String =
     "const path = \"/shell/session\";\n"
-        <> "export const limits = {\"lifetime\":300000,\"mostAtOnce\":6,"
-        <> "\"starts\":{\"count\":10,\"within\":3600000},\"warning\":60000};\n"
+        <> "export const limits = "
+        <> "{\"lifetime\":300000,\"mostAtOnce\":6,\"starts\":{\"count\":10,\"within\":3600000},\"warning\":60000};\n"
 
 // design §14: a GET answers 200 with the module, its type and no-store, and
 // the module is the head, the shell's path and the limits in the
@@ -311,15 +310,16 @@ let scratch : String = "build/client"
 // not one, two starts within a minute.
 let configuration : String =
     "{\"listeners\": [{\"kind\": \"plain\", \"address\": \"127.0.0.1\", \"port\": 0}],\n"
-        <> " \"root\": \"\{scratch}/root\", \"canonical-host\": \"client.localhost\","
-        <> " \"redirect-hosts\": [],\n"
+        <> " \"root\": \"\{scratch}/root\", \"canonical-host\": \"client.localhost\", "
+        <> "\"redirect-hosts\": [],\n"
         <> " \"timeouts\": {\"head\": 5000, \"idle\": 10000, \"write\": 5000, \"file\": 5000},\n"
         <> " \"limits\": {\"request-line\": 8192, \"headers\": 16384,\n"
         <> "            \"connections\": 32, \"connections-per-address\": 32},\n"
         <> " \"content-types\": {}, \"headers\": {}, \"access-log\": \"\{scratch}/access.log\",\n"
         <> " \"shell\": {\"path\": \"/shell/session\", \"client\": \"/shell/client.js\",\n"
         <> "           \"origins\": [\"http://client.localhost\"], \"command\": [\"sh\"],\n"
-        <> "           \"most-at-once\": 4, \"per-address\": 4, \"starts\": {\"count\": 2, \"within\": 60000},\n"
+        <> "           \"most-at-once\": 4, \"per-address\": 4, \"starts\": {\"count\": 2, "
+        <> "\"within\": 60000},\n"
         <> "           \"lifetime\": 4000, \"warning\": 2000,\n"
         <> "           \"message-limit\": 65536, \"hangup\": 1000}}\n"
 
@@ -440,7 +440,8 @@ let unavailable : String = "fourth ended unavailable"
 // The lines the page reports, in order, the scenario of design §14.
 let scenario : List(String) =
     ["globals added []",
-     "limits {\"lifetime\":4000,\"mostAtOnce\":4,\"starts\":{\"count\":2,\"within\":60000},\"warning\":2000}",
+     "limits "
+         <> "{\"lifetime\":4000,\"mostAtOnce\":4,\"starts\":{\"count\":2,\"within\":60000},\"warning\":2000}",
      "start faults RangeError TypeError",
      "first attached false",
      "first ended takenOver",
@@ -557,7 +558,8 @@ fn browsed(port : Int,
             Right(#(browser, reader))
         }
       | Left(Io.NotFound) ->
-            Left("chromium is not on PATH: make test runs the client's test in it, the package chromium")
+            Left("chromium is not on PATH: make test runs the client's test in it, the package "
+                     <> "chromium")
       | Left(error) ->
             Left("cannot start chromium: " <> Io.errorText(error))
     }

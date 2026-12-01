@@ -1043,13 +1043,14 @@ let writesErrors = Test.Case(name = "writes an error's response", run = fn() = m
 // character past ASCII stand as themselves.
 let escapesRefusedPaths = Test.Case(name = "escapes the path a refusal writes", run = fn() = {
     let path =
-        Path("\{scratch}/\u{9B}31m\u{202E}txt.exe\u{2028}forged: line"
-                 <> "\u{1B}\u{7F}\\\u{E9}\u{2069}\u{61C}");
+        Path("\{scratch}/\u{9B}31m\u{202E}txt.exe\u{2028}forged: "
+                 <> "line\u{1B}\u{7F}\\\u{E9}\u{2069}\u{61C}");
     let #(answer, captured) = Test.capture(fn() = compared(refused(path, Io.Denied)));
     Test.equal(#(answer, String.fromUtf8(captured.stderr)),
                #(plainError(500),
-                 Some("\{scratch}/\\xC2\\x9B31m\\xE2\\x80\\xAEtxt.exe\\xE2\\x80\\xA8forged: line"
-                          <> "\\x1B\\x7F\\\u{E9}\\xE2\\x81\\xA9\\xD8\\x9C: permission denied\n")))
+                 Some("\{scratch}/\\xC2\\x9B31m\\xE2\\x80\\xAEtxt.exe\\xE2\\x80\\xA8forged: "
+                          <> "line\\x1B\\x7F\\\u{E9}\\xE2\\x81\\xA9\\xD8\\x9C: permission "
+                          <> "denied\n")))
 })
 
 // design §5: pathLine writes the path, `: ` and the text, the path's
@@ -1060,5 +1061,5 @@ let writesPathLines =
               run = fn() =
                   Test.equal(pathLine(Path("site/a\n\u{202E}\u{61C}b.txt"),
                                       "the file ended before its size"),
-                             "site/a\\x0A\\xE2\\x80\\xAE\\xD8\\x9Cb.txt: "
-                                 <> "the file ended before its size"))
+                             "site/a\\x0A\\xE2\\x80\\xAE\\xD8\\x9Cb.txt: the file ended before its "
+                                 <> "size"))

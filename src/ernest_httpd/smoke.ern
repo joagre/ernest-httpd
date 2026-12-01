@@ -509,7 +509,7 @@ fn requested(target : String, headers : List(Http.Header)) : Http.Request =
 fn ioError(error : Http.SocketError) : Io.Error =
     match error {
         Http.Socket(cause) -> cause
-      | Http.Protocol(cause) -> Io.Other("the response is " <> Io.show(cause))
+      | Http.Protocol(cause) -> Io.Other("the response is " <> Http.errorText(cause))
     }
 
 //
@@ -623,10 +623,10 @@ let scratch : String = "build/scratch/smoke"
 // terminal, as a stand-in for `ern shell`.
 let configuration : String =
     "{\"listeners\": [{\"kind\": \"plain\", \"address\": \"127.0.0.1\", \"port\": 0},\n"
-        <> "  {\"kind\": \"redirect\", \"address\": \"127.0.0.1\", \"port\": 0,"
-        <> " \"acme-challenge\": \"\{scratch}/acme\"}],\n"
-        <> " \"root\": \"\{scratch}/site\", \"canonical-host\": \"localhost\","
-        <> " \"redirect-hosts\": [\"www.localhost\"],\n"
+        <> "  {\"kind\": \"redirect\", \"address\": \"127.0.0.1\", \"port\": 0, "
+        <> "\"acme-challenge\": \"\{scratch}/acme\"}],\n"
+        <> " \"root\": \"\{scratch}/site\", \"canonical-host\": \"localhost\", \"redirect-hosts\": "
+        <> "[\"www.localhost\"],\n"
         <> " \"timeouts\": {\"head\": 5000, \"idle\": 60000, \"write\": 5000, \"file\": 5000},\n"
         <> " \"limits\": {\"request-line\": 1024, \"headers\": 4096,\n"
         <> "            \"connections\": 16, \"connections-per-address\": 16},\n"
@@ -634,8 +634,10 @@ let configuration : String =
         <> " \"shell\": {\"path\": \"/shell/session\", \"client\": \"/shell/client.js\",\n"
         <> "           \"origins\": [\"http://localhost\"],\n"
         <> "           \"command\": [\"sh\", \"-c\",\n"
-        <> "                       \"read line && printf '3\\\\033[2m : Int\\\\033[22m\\\\n' && exec cat\"],\n"
-        <> "           \"most-at-once\": 2, \"per-address\": 2, \"starts\": {\"count\": 10, \"within\": 60000},\n"
+        <> "                       \"read line && printf '3\\\\033[2m : Int\\\\033[22m\\\\n' && "
+        <> "exec cat\"],\n"
+        <> "           \"most-at-once\": 2, \"per-address\": 2, \"starts\": {\"count\": 10, "
+        <> "\"within\": 60000},\n"
         <> "           \"lifetime\": 60000, \"warning\": 30000,\n"
         <> "           \"message-limit\": 1024, \"hangup\": 1000}}\n"
 
@@ -754,8 +756,8 @@ let checksASite = Test.Case(name = "checks a site and says what came", run = fn(
             };
             let ok = List.map(named(plainPort, redirectPort), fn(name) = "\{name}: ok");
             let shellName =
-                "http://localhost:\{plainPort}"
-                    <> "/shell/session runs 1 + 2 and closes with 4004 at a stop";
+                "http://localhost:\{plainPort}/shell/session runs 1 + 2 and closes with 4004 at a "
+                    <> "stop";
             let site = "http://localhost:\{plainPort}";
             let misdirected =
                 List.take(ok, 2)
@@ -958,7 +960,8 @@ let refusesTheCommandLine = Test.Case(name = "refuses a command line it cannot t
                         refused("\{missing}: cannot read the file: not found"),
                         refused("\{empty}: listeners is required"),
                         refused("\{unredirected}: redirect-hosts must not be empty: []"),
-                        refused("examples/site/config.json: listeners must hold a tls listener and a redirect listener")])))
+                        refused("examples/site/config.json: listeners must hold a tls listener and "
+                                    <> "a redirect listener")])))
 })
 
 // Each command line run by `ern run` on the module's compiled form, at

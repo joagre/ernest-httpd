@@ -791,7 +791,8 @@ let withoutShell : String =
         <> "  \"root\": \"/home/httpd/ernest-httpd/site\",\n"
         <> "  \"canonical-host\": \"ernest-lang.org\",\n"
         <> "  \"redirect-hosts\": [\"www.ernest-lang.org\", \"ernest-lang.se\"],\n"
-        <> "  \"timeouts\": { \"head\": 10000, \"idle\": 60000, \"write\": 30000, \"file\": 5000 },\n"
+        <> "  \"timeouts\": { \"head\": 10000, \"idle\": 60000, \"write\": 30000, \"file\": 5000 "
+        <> "},\n"
         <> "  \"limits\": { \"request-line\": 8192, \"headers\": 16384,\n"
         <> "               \"connections\": 1024, \"connections-per-address\": 32 },\n"
         <> "  \"content-types\": { \".wasm\": \"application/wasm\" },\n"
@@ -807,7 +808,8 @@ let example : String =
                        <> "  \"shell\": {\n"
                        <> "    \"path\": \"/shell/session\", \"client\": \"/shell/client.js\",\n"
                        <> "    \"origins\": [\"https://ernest-lang.org\"],\n"
-                       <> "    \"command\": [\"podman\", \"run\", \"-it\", \"--rm\", \"ernest-shell\"],\n"
+                       <> "    \"command\": [\"podman\", \"run\", \"-it\", \"--rm\", "
+                       <> "\"ernest-shell\"],\n"
                        <> "    \"most-at-once\": 10, \"per-address\": 2,\n"
                        <> "    \"starts\": { \"count\": 10, \"within\": 3600000 },\n"
                        <> "    \"lifetime\": 300000, \"warning\": 60000,\n"
@@ -916,13 +918,17 @@ let refusesTypes =
                               broken(edited("\"port\": 443", "\"port\": 443.0")),
                               broken(edited("\"root\": \"/home/httpd/ernest-httpd/site\"",
                                             "\"root\": 1")),
-                              broken(edited("\"redirect-hosts\": [\"www.ernest-lang.org\", \"ernest-lang.se\"]",
+                              broken(edited("\"redirect-hosts\": [\"www.ernest-lang.org\", "
+                                                <> "\"ernest-lang.se\"]",
                                             "\"redirect-hosts\": [\"www.ernest-lang.org\", 2]")),
-                              broken(edited("\"timeouts\": { \"head\": 10000, \"idle\": 60000, \"write\": 30000, \"file\": 5000 }",
+                              broken(edited("\"timeouts\": { \"head\": 10000, \"idle\": 60000, "
+                                                <> "\"write\": 30000, \"file\": 5000 }",
                                             "\"timeouts\": 5")),
                               broken(edited("\"application/wasm\"", "[]")),
                               broken("{\"listeners\": {}}"),
-                              broken("{\"listeners\": {\"kind\": \"plain\", \"address\": \"127.0.0.1\", \"port\": 8080, \"comment\": \"the one listener of the site\"}}")],
+                              broken("{\"listeners\": {\"kind\": \"plain\", \"address\": "
+                                         <> "\"127.0.0.1\", \"port\": 8080, \"comment\": \"the one "
+                                         <> "listener of the site\"}}")],
                              [Some(#("listeners[0].port", "be an integer", Some("\"443\""))),
                               Some(#("listeners[0].port", "be an integer", Some("443.0"))),
                               Some(#("root", "be a string", Some("1"))),
@@ -932,10 +938,9 @@ let refusesTypes =
                               Some(#("listeners", "be an array", Some("{}"))),
                               Some(#("listeners",
                                      "be an array",
-                                     Some("{\"address\":\"127.0.0.1\","
-                                              <> "\"comment\":\"the one listener of the site\","
-                                              <> "\"kind\":\"plain\","
-                                              <> "\"port\":8080}")))]))
+                                     Some("{\"address\":\"127.0.0.1\",\"comment\":\"the one "
+                                              <> "listener of the "
+                                              <> "site\",\"kind\":\"plain\",\"port\":8080}")))]))
 
 // design §4: the rules on values: a kind, a port, a count, an empty string
 // and an empty array, an empty redirect host, a host that names userinfo,
@@ -969,7 +974,8 @@ let refusesValues =
                               broken(edited("\"canonical-host\": \"ernest-lang.org\"",
                                             "\"canonical-host\": \":443\"")),
                               broken(edited("\"ernest-lang.se\"]", "\"ernest-lang.se:abc\"]")),
-                              broken(edited("\"command\": [\"podman\", \"run\", \"-it\", \"--rm\", \"ernest-shell\"]",
+                              broken(edited("\"command\": [\"podman\", \"run\", \"-it\", \"--rm\", "
+                                                <> "\"ernest-shell\"]",
                                             "\"command\": []")),
                               broken(edited("\"canonical-host\": \"ernest-lang.org\"",
                                             "\"canonical-host\": \"ernest\\u0000lang.org\"")),
@@ -1102,7 +1108,8 @@ let refusesRepeatedHeaders =
               run = fn() =
                   Test.equal(List.map(["\"X-A\": \"1\", \"x-a\": \"2\"",
                                        "\"x-a\": \"2\", \"X-A\": \"1\"",
-                                       "\"X-Content-Type-Options\": \"nosniff\", \"x-content-type-OPTIONS\": \"nosniff\"",
+                                       "\"X-Content-Type-Options\": \"nosniff\", "
+                                           <> "\"x-content-type-OPTIONS\": \"nosniff\"",
                                        "\"X-A\": \"\\u0001\", \"x-a\": \"2\"",
                                        "\"X-A\": \"1\", \"x-a\": \"2\", \"y\": \"\\u0001\"",
                                        "\"A\": \"\\u0001\", \"X-A\": \"1\", \"x-a\": \"2\"",
@@ -1268,7 +1275,9 @@ let refusesOrigins =
                                          "[\"http://localhost:70000\"]",
                                          "[\"http://[::1]\", \"http://[::1\"]"],
                                         fn(text) = broken(withOrigins(text))),
-                               Either.map(parse(withOrigins("[\"https://ernest-lang.org\", \"http://localhost:8080\", \"https://ernest-lang.org:80\", \"http://[::1]:8443\", \"http://127.0.0.1\", \"http://localhost:65535\", \"https://localhost:1\"]")),
+                               Either.map(parse(withOrigins("[\"https://ernest-lang.org\", "
+                                                                <> "\"http://localhost:8080\", "
+                                                                <> "\"https://ernest-lang.org:80\", \"http://[::1]:8443\", \"http://127.0.0.1\", \"http://localhost:65535\", \"https://localhost:1\"]")),
                                           fn(config) =
                                               Optional.map(config.shell,
                                                            fn(shell) = shell.origins))),
@@ -1377,7 +1386,9 @@ let hostRule : String = "be a host, with or without a port"
 // The rule of design §4's table on a header the server writes itself, as
 // the table writes it.
 let writtenByTheServer : String =
-    "be none of Allow, Cache-Control, Connection, Content-Length, Content-Type, Date, Last-Modified, Location, Sec-WebSocket-Accept, Sec-WebSocket-Version, Set-Cookie, Transfer-Encoding and Upgrade"
+    "be none of Allow, Cache-Control, Connection, Content-Length, Content-Type, Date, "
+        <> "Last-Modified, Location, Sec-WebSocket-Accept, Sec-WebSocket-Version, Set-Cookie, "
+        <> "Transfer-Encoding and Upgrade"
 
 // design §4: the fields are checked in the table's order, a row's rules in
 // theirs: a bad port before a bad root, a listener before the next, an
@@ -1395,13 +1406,16 @@ let checksInOrder =
                               broken(String.replace(edited("\"port\": 443", "\"port\": -1"),
                                                     "\"port\": 80",
                                                     "\"port\": -1")),
-                              broken(String.replace(edited("\"canonical-host\": \"ernest-lang.org\"",
+                              broken(String.replace(edited("\"canonical-host\": "
+                                                               <> "\"ernest-lang.org\"",
                                                            "\"canonical-host\": \"\""),
                                                     "\"ernest-lang.se\"]",
                                                     "\"\"]")),
-                              broken(edited("\"redirect-hosts\": [\"www.ernest-lang.org\", \"ernest-lang.se\"]",
+                              broken(edited("\"redirect-hosts\": [\"www.ernest-lang.org\", "
+                                                <> "\"ernest-lang.se\"]",
                                             "\"redirect-hosts\": [\"\", \"ernest-lang.org\"]")),
-                              broken(edited("\"redirect-hosts\": [\"www.ernest-lang.org\", \"ernest-lang.se\"]",
+                              broken(edited("\"redirect-hosts\": [\"www.ernest-lang.org\", "
+                                                <> "\"ernest-lang.se\"]",
                                             "\"redirect-hosts\": [\"user@ernest-lang.org\"]")),
                               broken(String.replace(edited("\"warning\": 60000",
                                                            "\"warning\": 151000"),

@@ -23,13 +23,12 @@
 ///
 /// ```ernest
 /// let text =
-///     "{\"listeners\": [{\"kind\": \"plain\", \"address\": \"::\", \"port\": 80}],"
-///         <> " \"root\": \"site\", \"canonical-host\": \"ernest-lang.org\","
-///         <> " \"redirect-hosts\": [\"www.ernest-lang.org\"],"
-///         <> " \"timeouts\": {\"head\": 1, \"idle\": 1, \"write\": 1, \"file\": 1},"
-///         <> " \"limits\": {\"request-line\": 1, \"headers\": 1, \"connections\": 1,"
-///         <> " \"connections-per-address\": 1}, \"content-types\": {}, \"headers\": {},"
-///         <> " \"access-log\": \"access.log\"}";
+///     "{\"listeners\": [{\"kind\": \"plain\", \"address\": \"::\", \"port\": 80}], \"root\": "
+///         <> "\"site\", \"canonical-host\": \"ernest-lang.org\", \"redirect-hosts\": "
+///         <> "[\"www.ernest-lang.org\"], \"timeouts\": {\"head\": 1, \"idle\": 1, \"write\": 1, "
+///         <> "\"file\": 1}, \"limits\": {\"request-line\": 1, \"headers\": 1, \"connections\": "
+///         <> "1, \"connections-per-address\": 1}, \"content-types\": {}, \"headers\": {}, "
+///         <> "\"access-log\": \"access.log\"}";
 /// let request =
 ///     Http.Request(method = "GET",
 ///                  target = "/docs?page=2",

@@ -21,7 +21,8 @@
 /// ```ernest
 /// ErnestHttpd.AccessLog.line(ErnestHttpd.AccessLog.Entry(remote = "192.0.2.7",
 ///                                                        time = 784111777000,
-///                                                        request = Some("GET /index.html HTTP/1.1"),
+///                                                        request = Some("GET /index.html "
+///                                                                           <> "HTTP/1.1"),
 ///                                                        status = 200,
 ///                                                        size = 2326))
 /// // => Some("192.0.2.7 - - [06/Nov/1994:08:49:37 +0000] \"GET /index.html HTTP/1.1\" 200 2326")
@@ -208,7 +209,8 @@ let writesLines =
                                          request = None,
                                          status = 408,
                                          size = 15))],
-                             [Some("192.0.2.7 - - [06/Nov/1994:08:49:37 +0000] \"GET /a.txt HTTP/1.1\" 200 5"),
+                             [Some("192.0.2.7 - - [06/Nov/1994:08:49:37 +0000] \"GET /a.txt "
+                                       <> "HTTP/1.1\" 200 5"),
                               Some("::1 - - [02/Nov/2026:13:55:36 +0000] \"-\" 408 15")]))
 
 // design §8: a request is written so that it forges no line: a quote and a
@@ -218,8 +220,8 @@ let escapesRequests =
     Test.Case(name = "escapes a request",
               run = fn() =
                   Test.equal(line(entry(Some("GET /\"a\\b\"\u{e9}\u{1}\u{7f} HTTP/1.1"))),
-                             Some("192.0.2.7 - - [06/Nov/1994:08:49:37 +0000] "
-                                      <> "\"GET /\\\"a\\\\b\\\"\\xC3\\xA9\\x01\\x7F HTTP/1.1\" 200 5")))
+                             Some("192.0.2.7 - - [06/Nov/1994:08:49:37 +0000] \"GET "
+                                      <> "/\\\"a\\\\b\\\"\\xC3\\xA9\\x01\\x7F HTTP/1.1\" 200 5")))
 
 // The file a test appends to, removed first, and the log's process that
 // appends to it.
@@ -256,8 +258,10 @@ let appendsBatches =
                       Test.equal(#(first, renamed, text(rotated), second, text(path)),
                                  #(Some(Unit),
                                    Right(Unit),
-                                   Right(Some(String.join(List.filterMap([entry(Some("GET /1 HTTP/1.1")),
-                                                                          entry(Some("GET /2 HTTP/1.1")),
+                                   Right(Some(String.join(List.filterMap([entry(Some("GET /1 "
+                                                                                         <> "HTTP/1.1")),
+                                                                          entry(Some("GET /2 "
+                                                                                         <> "HTTP/1.1")),
                                                                           entry(None)],
                                                                          line),
                                                           "\n")

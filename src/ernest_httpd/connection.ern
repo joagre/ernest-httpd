@@ -441,12 +441,13 @@ fn configuration(idle : Int, head : Int) : String =
     "{\"listeners\": [{\"kind\": \"plain\", \"address\": \"127.0.0.1\", \"port\": 0}],\n"
         <> " \"root\": \"\{scratch}/site\",\n"
         <> " \"canonical-host\": \"localhost\", \"redirect-hosts\": [\"www.localhost\"],\n"
-        <> " \"timeouts\": {\"head\": \{head}, \"idle\": \{idle},"
-        <> " \"write\": 5000, \"file\": 5000},\n"
+        <> " \"timeouts\": {\"head\": \{head}, \"idle\": \{idle}, \"write\": 5000, \"file\": "
+        <> "5000},\n"
         <> " \"limits\": {\"request-line\": 64, \"headers\": 256,\n"
         <> "            \"connections\": 4, \"connections-per-address\": 4},\n"
         <> " \"content-types\": {},\n"
-        <> " \"headers\": {\"X-Content-Type-Options\": \"nosniff\", \"Referrer-Policy\": \"no-referrer\"},\n"
+        <> " \"headers\": {\"X-Content-Type-Options\": \"nosniff\", \"Referrer-Policy\": "
+        <> "\"no-referrer\"},\n"
         <> " \"access-log\": \"\{scratch}/access.log\"}\n"
 
 // A client's socket to a connection served in a process of its own, with
@@ -606,11 +607,12 @@ fn received(client : Address(Tcp.SocketMsg),
             carried : Bytes,
             method : String) : Either(String, #(Answer, Bytes)) = {
     let #(response, rest) <-
-        Either.mapLeft(Http.readResponse(client, carried, Http.defaultLimits, 5000), Io.show);
+        Either.mapLeft(Http.readResponse(client, carried, Http.defaultLimits, 5000),
+                       socketErrorText);
     let #(body, beyond) <- if method == "HEAD" then
         Right(#(<<>>, rest))
     else
-        Either.mapLeft(Http.readResponseBody(client, rest, response, 65536, 5000), Io.show);
+        Either.mapLeft(Http.readResponseBody(client, rest, response, 65536, 5000), socketErrorText);
     Right(#(Answer(status = response.status,
                    headers = List.map(response.headers, dated),
                    body = String.fromUtf8(body)),
@@ -621,6 +623,14 @@ fn dated(header : Http.Header) : Http.Header =
     match Http.parseDate(header.value) {
         Some(_) when header.name == "Date" -> Http.Header(name = "Date", value = "a date")
       | _ -> header
+    }
+
+// An error over the socket in words: a response that is not HTTP as
+// Http.errorText writes it, the socket's as Io.errorText does.
+fn socketErrorText(error : Http.SocketError) : String =
+    match error {
+        Http.Protocol(error) -> Http.errorText(error)
+      | Http.Socket(error) -> Io.errorText(error)
     }
 
 // What the client's socket answers next: `closed` where the connection
@@ -1136,7 +1146,7 @@ fn largeResponses(bytes : Bytes, count : Int) : Either(String, #(Int, Optional(B
       | Right(Http.Incomplete) ->
             Left("a head cut short")
       | Left(error) ->
-            Left(Io.show(error))
+            Left(Http.errorText(error))
     }
 
 // What a client read to the close, as a test compares it: `the responses
@@ -1287,10 +1297,11 @@ let writesPieces =
                 Either.mapLeft(Tcp.write(client, Http.renderRequest(get, <<>>), 5000),
                                Io.errorText);
             let #(response, rest) <-
-                Either.mapLeft(Http.readResponse(client, <<>>, Http.defaultLimits, 5000), Io.show);
+                Either.mapLeft(Http.readResponse(client, <<>>, Http.defaultLimits, 5000),
+                               socketErrorText);
             let #(body, beyond) <-
                 Either.mapLeft(Http.readResponseBody(client, rest, response, piecesSize, 5000),
-                               Io.show);
+                               socketErrorText);
             let later <-
                 exchanged(client,
                           [request("HEAD", "/pieces.bin", 1, [host]),
@@ -1407,7 +1418,7 @@ let closesWhereAPieceWaits =
             let read = {
                 let #(response, rest) <-
                     Either.mapLeft(Http.readResponse(client, <<>>, Http.defaultLimits, 5000),
-                                   Io.show);
+                                   socketErrorText);
                 let body <- readToTheClose(client, rest);
                 Right(#(response, body))
             };
@@ -1426,7 +1437,9 @@ let closesWhereAPieceFails = Test.Case(name = "closes where a piece's write fail
     let result = {
         let #(client, _) <- longConnected(60000, patterned(longSize));
         let _ <- longAsked(client);
-        let _ <- Either.mapLeft(Http.readResponse(client, <<>>, Http.defaultLimits, 5000), Io.show);
+        let _ <-
+            Either.mapLeft(Http.readResponse(client, <<>>, Http.defaultLimits, 5000),
+                           socketErrorText);
         Tcp.close(client);
         Right(toldToTheEnd([]))
     };
@@ -1448,7 +1461,7 @@ fn changedWhileWritten(content : Bytes,
     let #(client, _) <- longConnected(5000, content);
     let _ <- longAsked(client);
     let #(response, rest) <-
-        Either.mapLeft(Http.readResponse(client, <<>>, Http.defaultLimits, 5000), Io.show);
+        Either.mapLeft(Http.readResponse(client, <<>>, Http.defaultLimits, 5000), socketErrorText);
     let firstPiece <- readAtLeast(client, rest, Static.piece);
     let _ <- change();
     let read = Either.map(readToTheClose(client, firstPiece), fn(body) = #(response, body));
@@ -1521,7 +1534,7 @@ let servesOverTls = Test.Case(name = "serves a connection over TLS", run = fn() 
                                              request("GET", "/a.txt", 1, [host]),
                                              <<>>,
                                              5000),
-                           Io.show);
+                           socketErrorText);
         let answered = unanswered(client);
         let returned = ended();
         Tcp.close(client);
@@ -1575,7 +1588,8 @@ let withShell : String =
                    "/access.log\",\n"
                        <> " \"shell\": {\"path\": \"/shell\", \"client\": \"/shell/client.js\",\n"
                        <> "           \"origins\": [\"http://localhost\"],\n"
-                       <> "           \"command\": [\"cat\"], \"most-at-once\": 2, \"per-address\": 2,\n"
+                       <> "           \"command\": [\"cat\"], \"most-at-once\": 2, "
+                       <> "\"per-address\": 2,\n"
                        <> "           \"starts\": {\"count\": 10, \"within\": 60000},\n"
                        <> "           \"lifetime\": 60000, \"warning\": 30000,\n"
                        <> "           \"message-limit\": 1024, \"hangup\": 1000}}\n")
@@ -1652,7 +1666,8 @@ let upgrades = Test.Case(name = "upgrades a request on the shell's path", run = 
                 <> Smoke.masked(WebSocket.Ping(String.toUtf8("carried")));
         let _ <- Either.mapLeft(Tcp.write(client, bytes, 5000), Io.errorText);
         let #(response, rest) <-
-            Either.mapLeft(Http.readResponse(client, <<>>, Http.defaultLimits, 5000), Io.show);
+            Either.mapLeft(Http.readResponse(client, <<>>, Http.defaultLimits, 5000),
+                           socketErrorText);
         let decoder = WebSocket.decoder(WebSocket.FromServer, 4096);
         let pong = framed(client, decoder, rest, 1);
         let _ <-

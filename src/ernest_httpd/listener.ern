@@ -282,8 +282,8 @@ fn configuration(idle : Int, connections : Int, perAddress : Int) : String =
         <> " \"root\": \"\{scratch}/site\",\n"
         <> " \"canonical-host\": \"localhost\", \"redirect-hosts\": [],\n"
         <> " \"timeouts\": {\"head\": 5000, \"idle\": \{idle}, \"write\": 5000, \"file\": 5000},\n"
-        <> " \"limits\": {\"request-line\": 1024, \"headers\": 4096,"
-        <> " \"connections\": \{connections}, \"connections-per-address\": \{perAddress}},\n"
+        <> " \"limits\": {\"request-line\": 1024, \"headers\": 4096, \"connections\": "
+        <> "\{connections}, \"connections-per-address\": \{perAddress}},\n"
         <> " \"content-types\": {}, \"headers\": {},\n"
         <> " \"access-log\": \"\{scratch}/access.log\"}\n"
 
@@ -336,7 +336,7 @@ fn got(socket : Address(Tcp.SocketMsg),
                      =target,
                      version = Http.http11,
                      headers = Http.Header(name = "Host", value = "localhost") :: headers);
-    let _ <- Either.mapLeft(Http.writeRequest(socket, request, <<>>, 5000), Io.show);
+    let _ <- Either.mapLeft(Http.writeRequest(socket, request, <<>>, 5000), socketErrorText);
     response(socket, ms)
 }
 
@@ -344,11 +344,19 @@ fn got(socket : Address(Tcp.SocketMsg),
 // milliseconds, and the size of its body, or the error.
 fn response(socket : Address(Tcp.SocketMsg), ms : Int) : Either(String, #(Int, Int)) = {
     let #(response, rest) <-
-        Either.mapLeft(Http.readResponse(socket, <<>>, Http.defaultLimits, ms), Io.show);
+        Either.mapLeft(Http.readResponse(socket, <<>>, Http.defaultLimits, ms), socketErrorText);
     let #(body, _) <-
-        Either.mapLeft(Http.readResponseBody(socket, rest, response, 4096, 5000), Io.show);
+        Either.mapLeft(Http.readResponseBody(socket, rest, response, 4096, 5000), socketErrorText);
     Right(#(response.status, Bytes.size(body)))
 }
+
+// An error over the socket in words: a response that is not HTTP as
+// Http.errorText writes it, the socket's as Io.errorText does.
+fn socketErrorText(error : Http.SocketError) : String =
+    match error {
+        Http.Protocol(error) -> Http.errorText(error)
+      | Http.Socket(error) -> Io.errorText(error)
+    }
 
 let close : Http.Header = Http.Header(name = "Connection", value = "close")
 
@@ -410,7 +418,7 @@ let capsConnections =
         };
         Test.equal(result,
                    Right(#(#(200, 5),
-                           Left("Http.Socket(Io.Timeout)"),
+                           Left("timed out"),
                            #(200, 5),
                            #(200, 5),
                            #(200, 5),
@@ -536,9 +544,10 @@ let endsWritingPieces =
                              target = "/long.bin",
                              version = Http.http11,
                              headers = [Http.Header(name = "Host", value = "localhost")]);
-            let _ <- Either.mapLeft(Http.writeRequest(socket, get, <<>>, 5000), Io.show);
+            let _ <- Either.mapLeft(Http.writeRequest(socket, get, <<>>, 5000), socketErrorText);
             let #(response, rest) <-
-                Either.mapLeft(Http.readResponse(socket, <<>>, Http.defaultLimits, 5000), Io.show);
+                Either.mapLeft(Http.readResponse(socket, <<>>, Http.defaultLimits, 5000),
+                               socketErrorText);
             let end = prompt(stopped(listener));
             let count <- countedToTheClose(socket, Bytes.size(rest));
             let read = if count < longSize then "fewer than the size" else Int.toString(count);
@@ -625,10 +634,10 @@ let endsAWaitingWrite =
             let read = {
                 let #(response, rest) <-
                     Either.mapLeft(Http.readResponse(socket, <<>>, Http.defaultLimits, 5000),
-                                   Io.show);
+                                   socketErrorText);
                 let #(body, beyond) <-
                     Either.mapLeft(Http.readResponseBody(socket, rest, response, longSize, 5000),
-                                   Io.show);
+                                   socketErrorText);
                 let _ <- countedToTheClose(socket, Bytes.size(beyond));
                 Right(#(response.status, Bytes.size(body)))
             };

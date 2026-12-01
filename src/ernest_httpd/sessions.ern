@@ -192,8 +192,8 @@ fn turnedAway(shell : Config.Shell,
     if running >= shell.mostAtOnce then
         Some("a shell was turned away by shell.most-at-once, \{running} running")
     else if fromAddress >= shell.perAddress then
-        Some("a shell was turned away by shell.per-address, \{fromAddress} "
-                 <> "running from its address")
+        Some("a shell was turned away by shell.per-address, \{fromAddress} running from its "
+                 <> "address")
     else if made >= shell.starts.count then
         Some("a shell was turned away by shell.starts, \{made} started from its address")
     else
@@ -722,9 +722,7 @@ let saysTheCapMet = Test.Case(name = "says the cap a shell is turned away by", r
                           threeFromOne(started(10, 2, 2, 60000), "both")]);
     let refused = #("Attached(New)", "Attached(New)", "Attached(New)", "Unavailable", true);
     let starts =
-        "a shell started, 1 running\n"
-            <> "a shell started, 2 running\n"
-            <> "a shell started, 3 running\n";
+        "a shell started, 1 running\na shell started, 2 running\na shell started, 3 running\n";
     let byAddress = "a shell was turned away by shell.per-address, 2 running from its address\n";
     let byStarts = "a shell was turned away by shell.starts, 2 started from its address\n";
     Test.equal(#(told, written(captured)),

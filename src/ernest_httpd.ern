@@ -214,8 +214,8 @@ let scratch : String = "build/scratch/ernest_httpd"
 // and a redirect host.
 fn configuration(listeners : String) : String =
     "{\"listeners\": [\{listeners}],\n"
-        <> " \"root\": \"\{scratch}/site\", \"canonical-host\": \"localhost\","
-        <> " \"redirect-hosts\": [\"www.localhost\"],\n"
+        <> " \"root\": \"\{scratch}/site\", \"canonical-host\": \"localhost\", \"redirect-hosts\": "
+        <> "[\"www.localhost\"],\n"
         <> " \"timeouts\": {\"head\": 5000, \"idle\": 60000, \"write\": 5000, \"file\": 5000},\n"
         <> " \"limits\": {\"request-line\": 1024, \"headers\": 4096,\n"
         <> "            \"connections\": 8, \"connections-per-address\": 8},\n"
@@ -228,14 +228,14 @@ fn plain(port : Int) : String =
 // A tls listener of the certificate's and the key's files, named under the
 // scratch directory.
 fn tls(certificate : String, key : String) : String =
-    "{\"kind\": \"tls\", \"address\": \"127.0.0.1\", \"port\": 0, \"certificate\": \""
-        <> "\{scratch}/\{certificate}\", \"key\": \"\{scratch}/\{key}\"}"
+    "{\"kind\": \"tls\", \"address\": \"127.0.0.1\", \"port\": 0, \"certificate\": "
+        <> "\"\{scratch}/\{certificate}\", \"key\": \"\{scratch}/\{key}\"}"
 
 // The redirect listener, its challenge's directory acme under the scratch
 // directory.
 let redirect : String =
-    "{\"kind\": \"redirect\", \"address\": \"127.0.0.1\", \"port\": 0, \"acme-challenge\": \""
-        <> "\{scratch}/acme\"}"
+    "{\"kind\": \"redirect\", \"address\": \"127.0.0.1\", \"port\": 0, \"acme-challenge\": "
+        <> "\"\{scratch}/acme\"}"
 
 // A self-signed certificate for localhost, EC P-256, made once with openssl
 // for the tests and valid to 2126, and its key; no key's file stands in the
@@ -354,8 +354,8 @@ let refusesStarts = Test.Case(name = "refuses what it cannot serve", run = fn() 
                                 "cannot listen on 127.0.0.1:\{port}: address already in use\n")),
                         Right(#(1,
                                 "",
-                                "cannot listen on 127.0.0.1:0: "
-                                    <> "\{scratch}/empty.pem: no certificate\n"))])
+                                "cannot listen on 127.0.0.1:0: \{scratch}/empty.pem: no "
+                                    <> "certificate\n"))])
       | Left(error) ->
             Test.Failed(Io.errorText(error))
     }
@@ -404,8 +404,8 @@ let launchesThroughItsPath = Test.Case(name = "launches through its own path", r
     };
     let cannotRun = fn(ern : String) = Right(#(127, "", "ernest_httpd: cannot run \{ern}\n"));
     let bareConfigDir =
-        "ernest_httpd: --config-dir takes a directory:"
-            <> " ernest_httpd --config-dir dir [argument]...\n";
+        "ernest_httpd: --config-dir takes a directory: ernest_httpd --config-dir dir "
+            <> "[argument]...\n";
     let notBuilt =
         "ernest_httpd: not built: make -C "
             <> Path.toString(Os.workingDirectory <> Path(unbuilt))
@@ -507,7 +507,8 @@ fn withShell(listeners : String) : String =
                    "/access.log\",\n"
                        <> " \"shell\": {\"path\": \"/shell\", \"client\": \"/shell/client.js\",\n"
                        <> "           \"origins\": [\"http://localhost\"],\n"
-                       <> "           \"command\": [\"cat\"], \"most-at-once\": 2, \"per-address\": 2,\n"
+                       <> "           \"command\": [\"cat\"], \"most-at-once\": 2, "
+                       <> "\"per-address\": 2,\n"
                        <> "           \"starts\": {\"count\": 10, \"within\": 60000},\n"
                        <> "           \"lifetime\": 60000, \"warning\": 30000,\n"
                        <> "           \"message-limit\": 1024, \"hangup\": 1000}}\n")

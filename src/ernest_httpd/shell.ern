@@ -163,8 +163,8 @@ fn accepted(headers : List(Http.Header), key : String) : Accepted = {
             let cookie = Bytes.toHex(Crypto.randomBytes(16));
             #(cookie,
               [Http.Header(name = "Set-Cookie",
-                           value = "__Host-shell=\{cookie}"
-                               <> "; Path=/; Secure; HttpOnly; SameSite=Strict")])
+                           value = "__Host-shell=\{cookie}; Path=/; Secure; HttpOnly; "
+                               <> "SameSite=Strict")])
         }
     };
     let response =
@@ -376,12 +376,14 @@ fn attaching(connected : Connected,
       | ReaderEnded(down) ->
             match down.reason {
                 Returned ->
-                    fault("no Read is outstanding while an attach is under way, so the reader waits")
+                    fault("no Read is outstanding while an attach is under way, so the reader "
+                              <> "waits")
               | _ ->
                     closed(connected, attachState, None)
             }
       | Received(_) or Failed(_) or Idle or Closed ->
-            fault("no Read is outstanding while an attach is under way, so the reader tells nothing")
+            fault("no Read is outstanding while an attach is under way, so the reader tells "
+                      <> "nothing")
       | SessionEnded(_) ->
             fault("the session is monitored once Attached comes, which ends the attach's wait")
       | after Int.max(0, since + connected.timeouts.idle - Clock.monotonic()) ->
@@ -556,7 +558,8 @@ fn toldBy(connected : Connected,
                 AttachedTo(=session, resizing = Outstanding(size)) ->
                     Some(AttachedTo(=session, resizing = toldSize(connected, session, size)))
               | AttachedTo(resizing = NoneOutstanding) or Unattached or Attaching() ->
-                    fault("Resized answers the one Resize outstanding, told once the shell is attached")
+                    fault("Resized answers the one Resize outstanding, told once the shell is "
+                              <> "attached")
             }
       | Session.Warning(seconds) -> {
             let text =
@@ -893,8 +896,8 @@ let acceptsUpgrades = Test.Case(name = "accepts an upgrade and sets its cookie",
                            response.headers
                                == first
                                    <> [Http.Header(name = "Set-Cookie",
-                                                   value = "__Host-shell=\{drawnCookie}"
-                                                       <> "; Path=/; Secure; HttpOnly; SameSite=Strict")],
+                                                   value = "__Host-shell=\{drawnCookie}; Path=/; "
+                                                       <> "Secure; HttpOnly; SameSite=Strict")],
                            isCookie(drawnCookie)));
     Test.equal(#(drawnSeen, kept),
                #(Some(#(101, true, true)),
