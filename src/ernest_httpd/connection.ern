@@ -402,13 +402,7 @@ fn lists(request : Http.Request, token : String) : Bool =
 // The request line as the client wrote it: the method, the target and the
 // version, parted by spaces.
 fn requestLine(request : Http.Request) : String =
-    request.method
-        <> " "
-        <> request.target
-        <> " HTTP/"
-        <> Int.toString(request.version.major)
-        <> "."
-        <> Int.toString(request.version.minor)
+    "\{request.method} \{request.target} HTTP/\{request.version.major}.\{request.version.minor}"
 
 //
 // Tests
@@ -434,8 +428,8 @@ let scratch : String = "build/scratch/connection"
 let modified : Int = 784111777000
 
 fn prepared() : Either(Io.Error, Unit) = {
-    let file = Path(scratch <> "/site/a.txt");
-    let _ <- Fs.makeDir(Path(scratch <> "/site"), 5000);
+    let file = Path("\{scratch}/site/a.txt");
+    let _ <- Fs.makeDir(Path("\{scratch}/site"), 5000);
     let _ <- Fs.write(file, String.toUtf8("alpha"), 5000);
     Fs.setModified(file, modified, 5000)
 }
@@ -445,22 +439,15 @@ fn prepared() : Either(Io.Error, Unit) = {
 // response carries in the order of their names.
 fn configuration(idle : Int, head : Int) : String =
     "{\"listeners\": [{\"kind\": \"plain\", \"address\": \"127.0.0.1\", \"port\": 0}],\n"
-        <> " \"root\": \""
-        <> scratch
-        <> "/site\",\n"
+        <> " \"root\": \"\{scratch}/site\",\n"
         <> " \"canonical-host\": \"localhost\", \"redirect-hosts\": [\"www.localhost\"],\n"
-        <> " \"timeouts\": {\"head\": "
-        <> Int.toString(head)
-        <> ", \"idle\": "
-        <> Int.toString(idle)
-        <> ", \"write\": 5000, \"file\": 5000},\n"
+        <> " \"timeouts\": {\"head\": \{head}, \"idle\": \{idle},"
+        <> " \"write\": 5000, \"file\": 5000},\n"
         <> " \"limits\": {\"request-line\": 64, \"headers\": 256,\n"
         <> "            \"connections\": 4, \"connections-per-address\": 4},\n"
         <> " \"content-types\": {},\n"
         <> " \"headers\": {\"X-Content-Type-Options\": \"nosniff\", \"Referrer-Policy\": \"no-referrer\"},\n"
-        <> " \"access-log\": \""
-        <> scratch
-        <> "/access.log\"}\n"
+        <> " \"access-log\": \"\{scratch}/access.log\"}\n"
 
 // A client's socket to a connection served in a process of its own, with
 // the deadlines given; the test's process is its log and its listener, and
@@ -499,9 +486,10 @@ fn served(idle : Int, head : Int) : Either(String, Server) receiving Seen =
 // The server of the configuration's text, with the sessions started where
 // it has a shell; the test's process is its log.
 fn serverOf(text : String) : Either(String, Server) receiving Seen = {
-    let _ <-
-        Either.mapLeft(prepared(),
-                       fn(error) = "cannot prepare " <> scratch <> ": " <> Io.show(error));
+    let _ <- Either.mapLeft(prepared(), fn(error) = {
+        let shownError = Io.show(error);
+        "cannot prepare \{scratch}: \{shownError}"
+    });
     let config <- Either.mapLeft(Config.parse(text), Config.reason);
     Right(Server(=config,
                  site = Static.site(config.root, config.contentTypes),
@@ -562,8 +550,8 @@ type Client = TlsClient | PlainClient
 // connection's first read runs.
 fn tlsConnected(client : Client) : Either(String, Address(Tcp.SocketMsg)) receiving Seen = {
     let server <- served(5000, 5000);
-    let certificateFile = Path(scratch <> "/certificate.pem");
-    let keyFile = Path(scratch <> "/key.pem");
+    let certificateFile = Path("\{scratch}/certificate.pem");
+    let keyFile = Path("\{scratch}/key.pem");
     let me = self();
     let connect = fn(port) = match client {
         TlsClient -> Tcp.connectTls("localhost", port, Tcp.Unverified, 5000)
@@ -679,8 +667,10 @@ fn plain(status : Int, last : List(Http.Header)) : Answer =
 
 // An error's plain text, as Static.error writes it: the status, its phrase,
 // Http.reason's, and a line feed.
-fn errorText(status : Int) : String =
-    Int.toString(status) <> " " <> Http.reason(status) <> "\n"
+fn errorText(status : Int) : String = {
+    let phrase = Http.reason(status);
+    "\{status} \{phrase}\n"
+}
 
 fn length(text : String) : Http.Header =
     Http.Header(name = "Content-Length", value = Int.toString(String.size(text)))
@@ -707,14 +697,10 @@ fn told(count : Int) : List(String) receiving Seen = {
 // request or `-`, its status and its size.
 fn shownEntry(message : AccessLog.LogMsg) : String =
     match message {
-        AccessLog.Entry(=remote, =request, =status, =size) ->
-            remote
-                <> " "
-                <> Optional.withDefault(request, "-")
-                <> " "
-                <> Int.toString(status)
-                <> " "
-                <> Int.toString(size)
+        AccessLog.Entry(=remote, =request, =status, =size) -> {
+            let requestText = Optional.withDefault(request, "-");
+            "\{remote} \{requestText} \{status} \{size}"
+        }
       | AccessLog.Flush(_) ->
             fault("a connection tells its log entries alone, and never a Flush")
     }
@@ -928,11 +914,10 @@ let refusesRequests = Test.Case(name = "refuses a request it does not serve", ru
 // past the limit with 414 and headers past theirs with 431, its body
 // naming its phrase, which Http.reason names none (design §5).
 let refusesHeads = Test.Case(name = "refuses a head it cannot read", run = fn() = {
-    fn entry(status : Int) : List(String) =
-        ["127.0.0.1 - "
-             <> Int.toString(status)
-             <> " "
-             <> Int.toString(String.size(errorText(status)))];
+    fn entry(status : Int) : List(String) = {
+        let size = String.size(errorText(status));
+        ["127.0.0.1 - \{status} \{size}"]
+    };
     let long = "GET /" <> String.repeat("a", 64) <> " HTTP/1.1\r\n\r\n";
     let large =
         "GET / HTTP/1.1\r\n"
@@ -970,7 +955,7 @@ let endless : Bytes =
 // arrived and no read had taken (Appendix E.18).
 fn trickled(client : Address(Tcp.SocketMsg), bytes : Bytes, index : Int) : Either(String, Bytes) =
     if index == Bytes.size(bytes) then
-        Left("the head's " <> Int.toString(index) <> " bytes ran out before an answer")
+        Left("the head's \{index} bytes ran out before an answer")
     else {
         let _ <-
             Either.mapLeft(Tcp.write(client, Bytes.slice(bytes, index, index + 1), 5000), Io.show);
@@ -1062,7 +1047,7 @@ let largeSize : Int = 1048576
 let mostUnread : Int = 33554432
 
 // The large file's entry, as `told` shows it.
-let largeEntry : String = "127.0.0.1 GET /large.bin HTTP/1.1 200 " <> Int.toString(largeSize)
+let largeEntry : String = "127.0.0.1 GET /large.bin HTTP/1.1 200 \{largeSize}"
 
 // The count of the requests for the large file a client writes, enough
 // that their responses pass `mostUnread`.
@@ -1077,7 +1062,7 @@ fn pipelined(write : Int) : Either(String,
                                      Address(Tcp.SocketMsg))) receiving Seen = {
     let server <- served(5000, 5000);
     let _ <-
-        Either.mapLeft(Fs.write(Path(scratch <> "/site/large.bin"),
+        Either.mapLeft(Fs.write(Path("\{scratch}/site/large.bin"),
                                 Bytes.repeat(<<0x6c>>, largeSize),
                                 5000),
                        Io.show);
@@ -1119,7 +1104,7 @@ fn cutShort(heard : List(String)) : String = {
     else if count < largeAsked then
         "cut short"
     else
-        "not held after " <> Int.toString(count) <> " responses"
+        "not held after \{count} responses"
 }
 
 // The bytes carried and then what the client's socket carries, until the
@@ -1145,7 +1130,7 @@ fn largeResponses(bytes : Bytes, count : Int) : Either(String, #(Int, Optional(B
             else
                 Right(#(count, Some(rest)))
       | Right(Http.Parsed(head = response)) ->
-            Left("answered " <> Int.toString(response.status))
+            Left("answered \{response.status}")
       | Right(Http.Incomplete) ->
             Left("a head cut short")
       | Left(error) ->
@@ -1165,13 +1150,10 @@ fn toTheClose(read : Either(String, #(Int, Optional(Bytes))), written : Int) : S
             && Bytes.size(body) >= Static.piece
             && Bytes.size(body) % Static.piece == 0 ->
             "the responses told, and the close"
-      | Right(#(count, cut)) ->
-            Int.toString(count)
-                <> " of "
-                <> Int.toString(written)
-                <> " told, then "
-                <> Io.show(Optional.map(cut, Bytes.size))
-                <> " bytes, and the close"
+      | Right(#(count, cut)) -> {
+            let shownCut = Io.show(Optional.map(cut, Bytes.size));
+            "\{count} of \{written} told, then \{shownCut} bytes, and the close"
+        }
       | Left(text) ->
             text
     }
@@ -1273,7 +1255,7 @@ fn patterned(size : Int) : Bytes =
 // modification time the tests'.
 fn siteFile(name : String, bytes : Bytes) : Either(String, Unit) =
     Either.mapLeft({
-                       let path = Path(scratch <> "/site/" <> name);
+                       let path = Path("\{scratch}/site/\{name}");
                        let _ <- Fs.write(path, bytes, 5000);
                        Fs.setModified(path, modified, 5000)
                    },
@@ -1334,7 +1316,7 @@ let writesPieces =
                            [Answer(status = 200, headers = sized, body = Some("")),
                             file([closing, Http.Header(name = "Content-Length", value = "5")])],
                            "closed",
-                           ["127.0.0.1 GET /pieces.bin HTTP/1.1 200 " <> Int.toString(piecesSize),
+                           ["127.0.0.1 GET /pieces.bin HTTP/1.1 200 \{piecesSize}",
                             "127.0.0.1 HEAD /pieces.bin HTTP/1.1 200 0",
                             "127.0.0.1 GET /a.txt HTTP/1.1 200 5"],
                            "Returned")))
@@ -1385,9 +1367,10 @@ fn cutShown(read : Either(String, #(Http.Response, Bytes)), file : Bytes) : Stri
                 "answered " <> Io.show(response)
             else if count < Static.piece
                 || count >= Bytes.size(file)
-                || count % Static.piece != 0 then
-                Int.toString(count) <> " bytes of the file's " <> Int.toString(Bytes.size(file))
-            else if body != Bytes.slice(file, 0, count) then
+                || count % Static.piece != 0 then {
+                let fileSize = Bytes.size(file);
+                "\{count} bytes of the file's \{fileSize}"
+            } else if body != Bytes.slice(file, 0, count) then
                 "other bytes than the file's"
             else
                 "cut after whole pieces"
@@ -1483,7 +1466,7 @@ fn changedWhileWritten(content : Bytes,
 let closesWhereAPieceIsShort =
     Test.Case(name = "closes where a file's piece is not read whole", run = fn() = {
         let content = patterned(longSize);
-        let path = Path(scratch <> "/site/long.bin");
+        let path = Path("\{scratch}/site/long.bin");
         let _ = Fs.setMode(path, 0o600, 5000);
         let truncate = fn() = siteFile("long.bin", Bytes.slice(content, 0, Static.piece));
         let lock = fn() = Either.mapLeft(Fs.setMode(path, 0, 5000), Io.show);
@@ -1496,9 +1479,9 @@ let closesWhereAPieceIsShort =
                      refused,
                      String.fromUtf8(whileRefused.stderr)),
                    #(closed,
-                     Some(Path.toString(path) <> ": the file ended before its size\n"),
+                     Some("\{path}: the file ended before its size\n"),
                      closed,
-                     Some(Path.toString(path) <> ": Io.Denied\n")))
+                     Some("\{path}: Io.Denied\n")))
     })
 
 // What a client of a TLS listener that wrote plain text reads first: `no
@@ -1613,7 +1596,7 @@ fn framed(client : Address(Tcp.SocketMsg),
                 WebSocket.Pong(bytes) ->
                     "Pong(" <> Optional.withDefault(String.fromUtf8(bytes), "?") <> ")"
               | WebSocket.Close(code = Some(code)) ->
-                    "Close(" <> Int.toString(code) <> ")"
+                    "Close(\{code})"
               | other ->
                     Io.show(other)
             });
@@ -1789,7 +1772,7 @@ let servesTheClient = Test.Case(name = "serves the client on its path", run = fn
                                          length(notAllowed)],
                                  body = Some(notAllowed))],
                          "closed",
-                         ["127.0.0.1 GET /shell/client.js?v=1 HTTP/1.1 200 " <> size,
+                         ["127.0.0.1 GET /shell/client.js?v=1 HTTP/1.1 200 \{size}",
                           "127.0.0.1 POST /shell/client.js HTTP/1.1 405 23"],
                          true,
                          Right(#([plain(404, [closing, length("404 Not Found\n")])],

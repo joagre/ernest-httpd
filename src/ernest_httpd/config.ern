@@ -166,8 +166,8 @@ export fn reason(error : Error) : String =
         Unreadable(Io.NotUtf8(_)) -> "cannot read the file: it is not UTF-8"
       | Unreadable(cause) -> "cannot read the file: " <> Io.show(cause)
       | NotJson(cause) -> notJson(cause)
-      | Invalid(=field, =rule, value = Some(value)) -> field <> " must " <> rule <> ": " <> value
-      | Invalid(=field, =rule, value = None) -> field <> " " <> rule
+      | Invalid(=field, =rule, value = Some(value)) -> "\{field} must \{rule}: \{value}"
+      | Invalid(=field, =rule, value = None) -> "\{field} \{rule}"
     }
 
 // Why a text is refused, in words: its end, or the line and the column
@@ -185,7 +185,7 @@ fn notJson(error : Json.Error) : String =
     }
 
 fn position(at : Json.Position) : String =
-    "line " <> Int.toString(at.line) <> ", column " <> Int.toString(at.column) <> ": "
+    "line \{at.line}, column \{at.column}: "
 
 // A byte not expected: a printable ASCII byte as Json.encode writes it, and
 // any other as two uppercase hexadecimal digits, since it may begin a
@@ -493,9 +493,9 @@ fn isOrigin(text : String) : Bool =
 fn isOriginAuthority(authority : String, own : Int) : Bool =
     match Uri.parseAuthority(authority) {
         Some(Uri.Authority(userinfo = None, =host, =port)) -> {
-            let bracketed = if String.contains(host, ":") then "[" <> host <> "]" else host;
+            let bracketed = if String.contains(host, ":") then "[\{host}]" else host;
             let portText = match port {
-                Some(number) -> ":" <> Int.toString(number)
+                Some(number) -> ":\{number}"
               | None -> ""
             };
             let isOriginPort = match port {
@@ -589,11 +589,11 @@ fn pathValue(path : Path) : Json.Value =
 // The field's name from the file's top: the prefix, a dot and the name, or
 // the name alone at the top.
 fn member(prefix : String, name : String) : String =
-    if String.isEmpty(prefix) then name else prefix <> "." <> name
+    if String.isEmpty(prefix) then name else "\{prefix}.\{name}"
 
 // An array's element named from the file's top, `listeners[0]`.
 fn element(field : String, index : Int) : String =
-    field <> "[" <> Int.toString(index) <> "]"
+    "\{field}[\{index}]"
 
 // The object's members of no field, the first in the order of their
 // names' code points, as the rule `is no field of` the object's name.
@@ -606,7 +606,7 @@ fn members(object : Map(String, Json.Value),
             Right(Unit)
       | key :: _ ->
             Left(Invalid(field = member(prefix, key),
-                         rule = "is no field of " <> name,
+                         rule = "is no field of \{name}",
                          value = None))
     }
 
@@ -1128,7 +1128,7 @@ let refusesRepeatedHeaders =
 // The example with its shell's command the JSON text given.
 fn withCommand(text : String) : String =
     edited("\"command\": [\"podman\", \"run\", \"-it\", \"--rm\", \"ernest-shell\"]",
-           "\"command\": " <> text)
+           "\"command\": \{text}")
 
 // design §4: the shell's command's first string, the program, is not
 // empty, refused as `shell.command[0]`, after its type and its control
@@ -1235,7 +1235,7 @@ let refusesWarnings =
 
 // The example with its shell's origins the JSON text given.
 fn withOrigins(text : String) : String =
-    edited("\"origins\": [\"https://ernest-lang.org\"]", "\"origins\": " <> text)
+    edited("\"origins\": [\"https://ernest-lang.org\"]", "\"origins\": \{text}")
 
 // design §4: `shell.origins` is an array, not empty, of origins as a
 // browser writes `Origin`: `http://` or `https://`, a host Config.host
@@ -1532,24 +1532,23 @@ let scratch : String = "build/scratch/config"
 // challenge's directories there, the certificate and the key files, the
 // key the user's alone, and the access log in it.
 fn prepared() : Either(Io.Error, String) = {
-    let _ <- Fs.makeDir(Path(scratch <> "/site"), 5000);
-    let _ <- Fs.makeDir(Path(scratch <> "/acme"), 5000);
-    let _ <- Fs.write(Path(scratch <> "/fullchain.pem"), <<>>, 5000);
-    let _ <- Fs.write(Path(scratch <> "/privkey.pem"), <<>>, 5000);
-    let _ <- Fs.setMode(Path(scratch <> "/privkey.pem"), 0o600, 5000);
+    let _ <- Fs.makeDir(Path("\{scratch}/site"), 5000);
+    let _ <- Fs.makeDir(Path("\{scratch}/acme"), 5000);
+    let _ <- Fs.write(Path("\{scratch}/fullchain.pem"), <<>>, 5000);
+    let _ <- Fs.write(Path("\{scratch}/privkey.pem"), <<>>, 5000);
+    let _ <- Fs.setMode(Path("\{scratch}/privkey.pem"), 0o600, 5000);
     Right(example
               |> String.replace("/home/httpd/ernest-httpd/node", scratch)
-              |> String.replace("/home/httpd/ernest-httpd/acme", scratch <> "/acme")
-              |> String.replace("/home/httpd/ernest-httpd/site", scratch <> "/site")
-              |> String.replace("/home/httpd/ernest-httpd/log/access.log",
-                                scratch <> "/access.log"))
+              |> String.replace("/home/httpd/ernest-httpd/acme", "\{scratch}/acme")
+              |> String.replace("/home/httpd/ernest-httpd/site", "\{scratch}/site")
+              |> String.replace("/home/httpd/ernest-httpd/log/access.log", "\{scratch}/access.log"))
 }
 
 // The first field that breaks a rule when the text is written to the
 // scratch directory and read from there, the rule and the value refused,
 // or the error that is no Invalid.
 fn brokenFile(text : String) : Either(Error, Optional(#(String, String, Optional(String)))) = {
-    let file = Path(scratch <> "/config.json");
+    let file = Path("\{scratch}/config.json");
     let _ <- Either.mapLeft(Fs.write(file, String.toUtf8(text), 5000), Unreadable);
     match read(file, 5000) {
         Right(_) -> Right(None)
@@ -1561,7 +1560,7 @@ fn brokenFile(text : String) : Either(Error, Optional(#(String, String, Optional
 // A path under the scratch directory as the refusal writes it, a JSON
 // string.
 fn scratchValue(name : String) : Optional(String) =
-    Some("\"" <> scratch <> "/" <> name <> "\"")
+    Some("\"\{scratch}/\{name}\"")
 
 // design §4: read checks the file system's rules after the rest, the
 // certificate and the key regular files, the certificate readable, the
@@ -1576,8 +1575,8 @@ let readsFiles =
     Test.Case(name = "reads the file and checks the file system's rules",
               run = fn() = match prepared() {
                   Right(text) -> {
-                      let key = Path(scratch <> "/privkey.pem");
-                      let chain = Path(scratch <> "/fullchain.pem");
+                      let key = Path("\{scratch}/privkey.pem");
+                      let chain = Path("\{scratch}/fullchain.pem");
                       let kept = brokenFile(text);
                       let _ = Fs.setMode(key, 0o640, 5000);
                       let loose = brokenFile(text);
@@ -1587,7 +1586,7 @@ let readsFiles =
                       let _ = Fs.setMode(chain, 0o000, 5000);
                       let unreadable = brokenFile(text);
                       let unreadableBeforeRoot =
-                          brokenFile(String.replace(text, scratch <> "/site", scratch <> "/none"));
+                          brokenFile(String.replace(text, "\{scratch}/site", "\{scratch}/none"));
                       let _ = Fs.setMode(chain, 0o644, 5000);
                       Test.equal([kept,
                                   loose,
@@ -1595,30 +1594,30 @@ let readsFiles =
                                   unreadable,
                                   unreadableBeforeRoot,
                                   brokenFile(String.replace(text,
-                                                            scratch <> "/fullchain.pem",
-                                                            scratch <> "/nothing.pem")),
+                                                            "\{scratch}/fullchain.pem",
+                                                            "\{scratch}/nothing.pem")),
                                   brokenFile(String.replace(text,
-                                                            scratch <> "/fullchain.pem",
-                                                            scratch <> "/site")),
+                                                            "\{scratch}/fullchain.pem",
+                                                            "\{scratch}/site")),
                                   brokenFile(String.replace(text,
-                                                            scratch <> "/acme",
-                                                            scratch <> "/none")),
+                                                            "\{scratch}/acme",
+                                                            "\{scratch}/none")),
                                   brokenFile(String.replace(text,
-                                                            scratch <> "/site",
-                                                            scratch <> "/privkey.pem")),
+                                                            "\{scratch}/site",
+                                                            "\{scratch}/privkey.pem")),
                                   brokenFile(String.replace(text,
-                                                            scratch <> "/access.log",
-                                                            scratch <> "/none/access.log")),
+                                                            "\{scratch}/access.log",
+                                                            "\{scratch}/none/access.log")),
                                   brokenFile(String.replace(String.replace(text,
                                                                            "\"port\": 443",
                                                                            "\"port\": -1"),
-                                                            scratch <> "/site",
-                                                            scratch <> "/none")),
+                                                            "\{scratch}/site",
+                                                            "\{scratch}/none")),
                                   brokenFile(String.replace(String.replace(text,
-                                                                           scratch <> "/access.log",
+                                                                           "\{scratch}/access.log",
                                                                            ""),
-                                                            scratch <> "/site",
-                                                            scratch <> "/none"))],
+                                                            "\{scratch}/site",
+                                                            "\{scratch}/none"))],
                                  [Right(None),
                                   Right(Some(#("listeners[0].key",
                                                "be readable by the program's user alone",
@@ -1650,8 +1649,10 @@ let readsFiles =
                                   Right(Some(#("listeners[0].port", "be 0 to 65535", Some("-1")))),
                                   Right(Some(#("access-log", "not be empty", Some("\"\""))))])
                   }
-                | Left(error) ->
-                      Test.Failed("cannot prepare " <> scratch <> ": " <> Io.show(error))
+                | Left(error) -> {
+                      let shownError = Io.show(error);
+                      Test.Failed("cannot prepare \{scratch}: \{shownError}")
+                  }
               })
 
 // design §4: the access log names no directory, a rule of the file
@@ -1659,27 +1660,29 @@ let readsFiles =
 let refusesALogDirectory =
     Test.Case(name = "refuses an access log that is a directory", run = fn() = match prepared() {
         Right(text) -> {
-            let logged = String.replace(text, scratch <> "/access.log", scratch <> "/acme");
+            let logged = String.replace(text, "\{scratch}/access.log", "\{scratch}/acme");
             Test.equal([brokenFile(logged),
-                        brokenFile(String.replace(logged, scratch <> "/site", scratch <> "/none")),
+                        brokenFile(String.replace(logged, "\{scratch}/site", "\{scratch}/none")),
                         brokenFile(String.replace(logged, "\"port\": 443", "\"port\": -1"))],
                        [Right(Some(#("access-log", "name no directory", scratchValue("acme")))),
                         Right(Some(#("root", "name a directory", scratchValue("none")))),
                         Right(Some(#("listeners[0].port", "be 0 to 65535", Some("-1"))))])
         }
-      | Left(error) ->
-            Test.Failed("cannot prepare " <> scratch <> ": " <> Io.show(error))
+      | Left(error) -> {
+            let shownError = Io.show(error);
+            Test.Failed("cannot prepare \{scratch}: \{shownError}")
+        }
     })
 
 // design §4: a file that cannot be read, and one that is not UTF-8, whose
 // reason writes none of its bytes: `{"caf\xE9"}`, Latin-1.
 let refusesUnreadable = Test.Case(name = "refuses a file that cannot be read", run = fn() = {
     let _ = Fs.makeDir(Path(scratch), 5000);
-    let _ = Fs.write(Path(scratch <> "/bytes.json"), <<255>>, 5000);
-    let _ = Fs.write(Path(scratch <> "/latin1.json"), <<123, 34, 99, 97, 102, 233, 34, 125>>, 5000);
-    Test.equal(#(read(Path(scratch <> "/nothing.json"), 5000),
-                 read(Path(scratch <> "/bytes.json"), 5000),
-                 Either.mapLeft(read(Path(scratch <> "/latin1.json"), 5000), reason)),
+    let _ = Fs.write(Path("\{scratch}/bytes.json"), <<255>>, 5000);
+    let _ = Fs.write(Path("\{scratch}/latin1.json"), <<123, 34, 99, 97, 102, 233, 34, 125>>, 5000);
+    Test.equal(#(read(Path("\{scratch}/nothing.json"), 5000),
+                 read(Path("\{scratch}/bytes.json"), 5000),
+                 Either.mapLeft(read(Path("\{scratch}/latin1.json"), 5000), reason)),
                #(Left(Unreadable(Io.NotFound)),
                  Left(Unreadable(Io.NotUtf8(<<255>>))),
                  Left("cannot read the file: it is not UTF-8")))

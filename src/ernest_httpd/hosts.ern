@@ -176,8 +176,7 @@ fn redirected(config : Config.Config,
     match Static.pathAndQuery(request) {
         Some(written) -> {
             let location =
-                Http.Header(name = "Location",
-                            value = "https://" <> config.canonicalHost <> written);
+                Http.Header(name = "Location", value = "https://\{config.canonicalHost}\{written}");
             Static.withoutBodyForHead(#(Http.Response(version = Http.http11,
                                                       status = 301,
                                                       headers = [location]),
@@ -204,25 +203,15 @@ let modified : Int = 784111777000
 // hosts given, as JSON.
 fn configured(canonicalHost : String, redirectHosts : String) : String =
     "{\"listeners\": [{\"kind\": \"redirect\", \"address\": \"127.0.0.1\", \"port\": 0,\n"
-        <> "                \"acme-challenge\": \""
-        <> scratch
-        <> "/acme\"}],\n"
-        <> " \"root\": \""
-        <> scratch
-        <> "/site\",\n"
-        <> " \"canonical-host\": \""
-        <> canonicalHost
-        <> "\",\n"
-        <> " \"redirect-hosts\": "
-        <> redirectHosts
-        <> ",\n"
+        <> "                \"acme-challenge\": \"\{scratch}/acme\"}],\n"
+        <> " \"root\": \"\{scratch}/site\",\n"
+        <> " \"canonical-host\": \"\{canonicalHost}\",\n"
+        <> " \"redirect-hosts\": \{redirectHosts},\n"
         <> " \"timeouts\": {\"head\": 5000, \"idle\": 5000, \"write\": 5000, \"file\": 5000},\n"
         <> " \"limits\": {\"request-line\": 1024, \"headers\": 4096,\n"
         <> "            \"connections\": 4, \"connections-per-address\": 4},\n"
         <> " \"content-types\": {}, \"headers\": {},\n"
-        <> " \"access-log\": \""
-        <> scratch
-        <> "/access.log\"}\n"
+        <> " \"access-log\": \"\{scratch}/access.log\"}\n"
 
 // The tests' configuration: its canonical host written in mixed case, and
 // two redirect hosts; and one whose canonical host and redirect host are
@@ -235,19 +224,21 @@ let withPorts : String = configured("localhost:8443", "[\"www.localhost:80\"]")
 // The challenge site as the entry process makes it, of the directory the
 // configuration names and its .well-known/acme-challenge below it.
 let challengeSite : Static.Site =
-    Static.site(Path(scratch <> "/acme") <> Path(".well-known/acme-challenge"), Map.empty)
+    Static.site(Path("\{scratch}/acme") <> Path(".well-known/acme-challenge"), Map.empty)
 
 // The challenge's directory with a token's file, and a directory beside it
 // with no index.html; and the configuration of the text.
 fn prepared(text : String) : Either(String, Config.Config) = {
-    let token = Path(scratch <> "/acme/.well-known/acme-challenge/token-1");
+    let token = Path("\{scratch}/acme/.well-known/acme-challenge/token-1");
     let files = {
-        let _ <- Fs.makeDir(Path(scratch <> "/acme/.well-known/acme-challenge/sub"), 5000);
+        let _ <- Fs.makeDir(Path("\{scratch}/acme/.well-known/acme-challenge/sub"), 5000);
         let _ <- Fs.write(token, String.toUtf8("token-1.key"), 5000);
         Fs.setModified(token, modified, 5000)
     };
-    let _ <-
-        Either.mapLeft(files, fn(error) = "cannot prepare " <> scratch <> ": " <> Io.show(error));
+    let _ <- Either.mapLeft(files, fn(error) = {
+        let shownError = Io.show(error);
+        "cannot prepare \{scratch}: \{shownError}"
+    });
     Either.mapLeft(Config.parse(text), Config.reason)
 }
 
@@ -320,10 +311,12 @@ fn moved(location : String) : Compared =
               body = Some(""))
 
 // An error's plain text, as Static.error writes it.
-fn plainError(status : Int) : Compared =
+fn plainError(status : Int) : Compared = {
+    let phrase = Http.reason(status);
     Responded(=status,
               headers = [Http.Header(name = "Content-Type", value = "text/plain; charset=utf-8")],
-              body = Some(Int.toString(status) <> " " <> Http.reason(status) <> "\n"))
+              body = Some("\{status} \{phrase}\n"))
+}
 
 // The challenge's file served.
 let tokenServed : Compared =

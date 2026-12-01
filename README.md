@@ -56,7 +56,7 @@ It serves the example site at http://localhost:8080, whose shell page runs your 
 
 ## Building
 
-It needs [Ernest](https://ernest-lang.org) on your `PATH`, the release `package.conf` names or a later one; an `ern` before 0.11 stops `make` at its first step, `ern: no job unpack`, and one of 0.11 at its second, `ern build: package.conf: written for ern from 0.12.0, and this is ern 0.11.0`. Before Ernest's 1.0 a later release may refuse the program, and the program is then brought to that release.
+It needs [Ernest](https://ernest-lang.org) on your `PATH`, the release `package.conf` names or a later one; an `ern` before 0.11 stops `make` at its first step, `ern: no job unpack`, and one of 0.11 or 0.12 at its second, `ern build: package.conf: written for ern from 0.13.0, and this is ern 0.12.0`. Before Ernest's 1.0 a later release may refuse the program, and the program is then brought to that release.
 
 `ERN=path/to/ern make` names another `ern`: its directory stands first on `PATH` for everything the build starts, so whatever names `ern` by its name, a test or the example's shell, runs that one too. The build runs the file `ERN` names whatever it is called, but what names `ern` by its name reaches that file only where it is called `ern`. An Ernest installed under a prefix of your own, `make install PREFIX=<prefix>` in its unpacked archive, builds it with `ERN=<prefix>/bin/ern make`. `make test` needs Chromium too, `chromium` on `PATH`, Debian's package of that name, since the client's test runs the client in it.
 

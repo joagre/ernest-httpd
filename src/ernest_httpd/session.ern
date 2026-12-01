@@ -174,7 +174,8 @@ export fn serve(shell : Config.Shell,
                     alarmed(state, shell, false))
         }
       | Left(error) -> {
-            Io.printlnError("cannot start " <> name <> ": " <> Io.show(error));
+            let shownError = Io.show(error);
+            Io.printlnError("cannot start \{name}: \{shownError}");
             unstarted(sessions, shell.hangup)
         }
     }
@@ -720,8 +721,8 @@ fn shown(told : Told) : String =
       | Unavailable -> "Unavailable"
       | Output(bytes) -> "Output(" <> Optional.withDefault(String.fromUtf8(bytes), "?") <> ")"
       | Resized -> "Resized"
-      | Warning(seconds) -> "Warning(" <> Int.toString(seconds) <> ")"
-      | Ended(code) -> "Ended(" <> Int.toString(code) <> ")"
+      | Warning(seconds) -> "Warning(\{seconds})"
+      | Ended(code) -> "Ended(\{code})"
     }
 
 // The next message the named shell is told, within 5000 milliseconds.
@@ -740,7 +741,7 @@ fn heard(name : String, text : String, acc : String) : String receiving Seen =
         Heard(shell = from, told = Output(bytes)) when from == name ->
             heard(name, text, acc <> Optional.withDefault(String.fromUtf8(bytes), "?"))
       | after 5000 ->
-            acc <> " and nothing more"
+            "\{acc} and nothing more"
     }
 
 // What the named shell is told but output until its Ended, within 5000
@@ -1029,8 +1030,10 @@ fn readUntil(program : Address(Os.ProgramMsg), text : String, acc : String) : St
     else match Os.read(program, 5000) {
         Right(Os.Stdout(bytes)) ->
             readUntil(program, text, acc <> Optional.withDefault(String.fromUtf8(bytes), "?"))
-      | other ->
-            acc <> " then " <> Io.show(other)
+      | other -> {
+            let shownRead = Io.show(other);
+            "\{acc} then \{shownRead}"
+        }
     }
 
 // design §12: a write that does not end within the deadline is not undone,
@@ -1309,7 +1312,7 @@ let callsItsEnd = Test.Case(name = "tells an attach passed as its end begins", r
         let attached = next("past");
         let end = next("past");
         let ended = endOf();
-        #(attached <> " " <> end, ended, Clock.monotonic() - since)
+        #("\{attached} \{end}", ended, Clock.monotonic() - since)
     };
     let #(failedTold, failedEnd, failedTook) = gonePast(spawn(gone), 5000);
     let #(unansweredTold, unansweredEnd, unansweredTook) = gonePast(calling, 300);
@@ -1424,7 +1427,7 @@ let startsWithPathAndHomeAlone =
             List.filterMap(["PATH", "HOME"],
                            fn(variable) =
                                Optional.map(Os.environment(variable),
-                                            fn(value) = variable <> "=" <> value));
+                                            fn(value) = "\{variable}=\{value}"));
         let another = Either.map(Os.run(Os.command("env", []), 5000), fn(finished) = {
             let text = Optional.withDefault(String.fromUtf8(finished.stdout), "");
             List.any(String.lines(text), fn(line) = !List.contains(wanted, line))
@@ -1487,7 +1490,8 @@ let endsWithItsHelpers =
                                    Test.Failed("the reader does not wait in its read"),
                            5000);
             List.forEach(spawnedInServe(keep), kill);
-            #(attached <> " " <> Io.show(settled), next("shell"), sessionEnded())
+            let shownSettled = Io.show(settled);
+            #("\{attached} \{shownSettled}", next("shell"), sessionEnded())
         };
         Test.equal([ending(isCalling), ending(isReceiving)],
                    [#("Attached(New) Test.Passed", "Ended(1011)", "Returned"),

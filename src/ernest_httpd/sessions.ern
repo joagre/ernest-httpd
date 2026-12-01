@@ -190,17 +190,12 @@ fn turnedAway(shell : Config.Shell,
               fromAddress : Int,
               made : Int) : Optional(String) =
     if running >= shell.mostAtOnce then
-        Some("a shell was turned away by shell.most-at-once, "
-                 <> Int.toString(running)
-                 <> " running")
+        Some("a shell was turned away by shell.most-at-once, \{running} running")
     else if fromAddress >= shell.perAddress then
-        Some("a shell was turned away by shell.per-address, "
-                 <> Int.toString(fromAddress)
-                 <> " running from its address")
+        Some("a shell was turned away by shell.per-address, \{fromAddress} "
+                 <> "running from its address")
     else if made >= shell.starts.count then
-        Some("a shell was turned away by shell.starts, "
-                 <> Int.toString(made)
-                 <> " started from its address")
+        Some("a shell was turned away by shell.starts, \{made} started from its address")
     else
         None
 
@@ -358,7 +353,7 @@ fn heard(name : String, text : String, acc : String) : String receiving Seen =
         Heard(shell = from, told = Session.Output(bytes)) when from == name ->
             heard(name, text, acc <> Optional.withDefault(String.fromUtf8(bytes), "?"))
       | after 5000 ->
-            acc <> " and nothing more"
+            "\{acc} and nothing more"
     }
 
 // A shell of a process of its own, which tells the test's process what it
@@ -429,9 +424,9 @@ fn shown(told : Session.Told) : String =
       | Session.Resized ->
             "Resized"
       | Session.Warning(seconds) ->
-            "Warning(" <> Int.toString(seconds) <> ")"
+            "Warning(\{seconds})"
       | Session.Ended(code) ->
-            "Ended(" <> Int.toString(code) <> ")"
+            "Ended(\{code})"
     }
 
 // The sessions stopped: whether the stop was answered within 5000
@@ -713,11 +708,11 @@ let saysEachStart = Test.Case(name = "says each start and the cap it meets first
 let saysTheCapMet = Test.Case(name = "says the cap a shell is turned away by", run = fn() = {
     // another address's session, and three from one address, the third
     // turned away, each shell's name begun with the name given
-    let threeFromOne = fn(sessions, name) = {
-        let other = attach(sessions, name <> " other", "a", "192.0.2.2");
-        let one = attach(sessions, name <> " one", "b", "192.0.2.1");
-        let two = attach(sessions, name <> " two", "c", "192.0.2.1");
-        let three = attach(sessions, name <> " three", "d", "192.0.2.1");
+    let threeFromOne = fn(sessions, name : String) = {
+        let other = attach(sessions, "\{name} other", "a", "192.0.2.2");
+        let one = attach(sessions, "\{name} one", "b", "192.0.2.1");
+        let two = attach(sessions, "\{name} two", "c", "192.0.2.1");
+        let three = attach(sessions, "\{name} three", "d", "192.0.2.1");
         #(other, one, two, three, stop(sessions))
     };
     let #(told, captured) =

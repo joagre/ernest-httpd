@@ -272,29 +272,20 @@ type Seen =
 let scratch : String = "build/scratch/listener"
 
 fn prepared() : Either(Io.Error, Unit) = {
-    let _ <- Fs.makeDir(Path(scratch <> "/site"), 5000);
-    Fs.write(Path(scratch <> "/site/a.txt"), String.toUtf8("alpha"), 5000)
+    let _ <- Fs.makeDir(Path("\{scratch}/site"), 5000);
+    Fs.write(Path("\{scratch}/site/a.txt"), String.toUtf8("alpha"), 5000)
 }
 
 // The tests' configuration, with the idle deadline and the caps given.
 fn configuration(idle : Int, connections : Int, perAddress : Int) : String =
     "{\"listeners\": [{\"kind\": \"plain\", \"address\": \"127.0.0.1\", \"port\": 0}],\n"
-        <> " \"root\": \""
-        <> scratch
-        <> "/site\",\n"
+        <> " \"root\": \"\{scratch}/site\",\n"
         <> " \"canonical-host\": \"localhost\", \"redirect-hosts\": [],\n"
-        <> " \"timeouts\": {\"head\": 5000, \"idle\": "
-        <> Int.toString(idle)
-        <> ", \"write\": 5000, \"file\": 5000},\n"
-        <> " \"limits\": {\"request-line\": 1024, \"headers\": 4096, \"connections\": "
-        <> Int.toString(connections)
-        <> ", \"connections-per-address\": "
-        <> Int.toString(perAddress)
-        <> "},\n"
+        <> " \"timeouts\": {\"head\": 5000, \"idle\": \{idle}, \"write\": 5000, \"file\": 5000},\n"
+        <> " \"limits\": {\"request-line\": 1024, \"headers\": 4096,"
+        <> " \"connections\": \{connections}, \"connections-per-address\": \{perAddress}},\n"
         <> " \"content-types\": {}, \"headers\": {},\n"
-        <> " \"access-log\": \""
-        <> scratch
-        <> "/access.log\"}\n"
+        <> " \"access-log\": \"\{scratch}/access.log\"}\n"
 
 // A listener serving on a port of the loopback with the idle deadline and
 // the caps given, monitored by the test's process, which is its log; its
@@ -312,9 +303,10 @@ fn listening(idle : Int,
 // address and its port.
 fn listeningUnder(config : Config.Config) : Either(String,
                                                    #(Address(ListenerMsg), Int)) receiving Seen = {
-    let _ <-
-        Either.mapLeft(prepared(),
-                       fn(error) = "cannot prepare " <> scratch <> ": " <> Io.show(error));
+    let _ <- Either.mapLeft(prepared(), fn(error) = {
+        let shownError = Io.show(error);
+        "cannot prepare \{scratch}: \{shownError}"
+    });
     let server =
         Connection.Server(=config,
                           site = Static.site(config.root, config.contentTypes),
@@ -469,13 +461,10 @@ let capsA64 = Test.Case(name = "counts the addresses of one /64 together", run =
 // the connections that told them have ended.
 fn logged(acc : List(String)) : List(String) receiving Seen =
     receive {
-        Logged(AccessLog.Entry(=request, =status, =size)) ->
-            logged(acc
-                       <> [Optional.withDefault(request, "-")
-                               <> " "
-                               <> Int.toString(status)
-                               <> " "
-                               <> Int.toString(size)])
+        Logged(AccessLog.Entry(=request, =status, =size)) -> {
+            let requestText = Optional.withDefault(request, "-");
+            logged(acc <> ["\{requestText} \{status} \{size}"])
+        }
       | after 0 ->
             acc
     }
@@ -536,7 +525,7 @@ let endsWritingPieces =
         let result = {
             let #(listener, port) <- listening(60000, 4, 4);
             let _ <-
-                Either.mapLeft(Fs.write(Path(scratch <> "/site/long.bin"),
+                Either.mapLeft(Fs.write(Path("\{scratch}/site/long.bin"),
                                         Bytes.repeat(<<0x6c>>, longSize),
                                         5000),
                                Io.show);
@@ -561,7 +550,7 @@ let endsWritingPieces =
 // the acceptor is in serve and a connection in admitted.
 fn spawnedIn(function : String) : (Process) -> Bool =
     fn(process) = match Process.status(process) {
-        Some(status) -> String.startsWith(status.site, "ErnestHttpd.Listener." <> function <> ":")
+        Some(status) -> String.startsWith(status.site, "ErnestHttpd.Listener.\{function}:")
       | None -> false
     }
 
@@ -593,7 +582,7 @@ fn waitsOnItsSocket(connection : Process) : Test.Result =
 // may still send of the waiting write (Appendix E.18), the close.
 let endsAWaitingWrite =
     Test.Case(name = "ends a connection whose response's first write waits", run = fn() = {
-        let page = Path(scratch <> "/site/404.html");
+        let page = Path("\{scratch}/site/404.html");
         let result = {
             let config <- Either.mapLeft(Config.parse(configuration(60000, 4, 4)), Config.reason);
             let #(listener, port) <-
@@ -613,12 +602,10 @@ let endsAWaitingWrite =
                 Either.mapLeft(Tcp.write(socket, get("/missing.txt") <> get("/a.txt"), 5000),
                                Io.show);
             let first = receive {
-                Logged(AccessLog.Entry(=request, =status, =size)) ->
-                    [Optional.withDefault(request, "-")
-                         <> " "
-                         <> Int.toString(status)
-                         <> " "
-                         <> Int.toString(size)]
+                Logged(AccessLog.Entry(=request, =status, =size)) -> {
+                    let requestText = Optional.withDefault(request, "-");
+                    ["\{requestText} \{status} \{size}"]
+                }
               | after 5000 ->
                     ["no response told"]
             };
@@ -646,7 +633,7 @@ let endsAWaitingWrite =
         };
         let _ = Fs.remove(page, 5000);
         Test.equal(result,
-                   Right(#(["GET /missing.txt HTTP/1.1 404 " <> Int.toString(longSize)],
+                   Right(#(["GET /missing.txt HTTP/1.1 404 \{longSize}"],
                            Test.Passed,
                            #("Returned", true),
                            "Killed",
@@ -699,7 +686,7 @@ let endsWithItsAcceptor = Test.Case(name = "ends when its acceptor ends", run = 
 // The tests' configuration with the idle deadline and the caps given,
 // written beside the site, and its path.
 fn configured(idle : Int, connections : Int, perAddress : Int) : Either(Io.Error, String) = {
-    let path = scratch <> "/config.json";
+    let path = "\{scratch}/config.json";
     let _ <- prepared();
     let _ <-
         Fs.write(Path(path), String.toUtf8(configuration(idle, connections, perAddress)), 5000);
@@ -720,7 +707,7 @@ fn errorLine(program : Address(Os.ProgramMsg), acc : String) : Either(Io.Error, 
               | Right(Os.Stdout(_)) ->
                     errorLine(program, acc)
               | Right(Os.Exited(status)) ->
-                    Left(Io.Other("exited with " <> Int.toString(status) <> " after " <> acc))
+                    Left(Io.Other("exited with \{status} after \{acc}"))
               | Left(error) ->
                     Left(error)
             }
@@ -820,7 +807,7 @@ let endsAShell = Test.Case(name = "closes a shell at its end", run = fn() = {
             ShellSpawned(shell) -> {
                 monitor(Process.fromAddress(shell), Watched);
                 let told = receive {
-                    ShellTold(Session.Ended(code)) -> "Ended(" <> Int.toString(code) <> ")"
+                    ShellTold(Session.Ended(code)) -> "Ended(\{code})"
                   | ShellTold(_) -> "told another"
                   | after 5000 -> "told nothing"
                 };

@@ -92,8 +92,12 @@ fn waiting(acc : List(LogMsg)) : List(LogMsg) receiving LogMsg =
 // said on standard error.
 fn appended(path : Path, lines : List(String), ms : Int) : Unit =
     match Fs.append(path, String.toUtf8(String.join(lines, "\n") <> "\n"), ms) {
-        Right(Unit) -> Unit
-      | Left(error) -> Io.printlnError(Path.toString(path) <> ": " <> Io.show(error))
+        Right(Unit) ->
+            Unit
+      | Left(error) -> {
+            let shownError = Io.show(error);
+            Io.printlnError("\{path}: \{shownError}")
+        }
     }
 
 //
@@ -121,16 +125,11 @@ fn appended(path : Path, lines : List(String), ms : Int) : Unit =
 /// ```
 export fn line(message : LogMsg) : Optional(String) =
     match message {
-        Entry(=remote, =time, =request, =status, =size) ->
-            Some(remote
-                     <> " - - ["
-                     <> civilTime(time)
-                     <> "] \""
-                     <> Optional.withDefault(Optional.map(request, escaped), "-")
-                     <> "\" "
-                     <> Int.toString(status)
-                     <> " "
-                     <> Int.toString(size))
+        Entry(=remote, =time, =request, =status, =size) -> {
+            let timeText = civilTime(time);
+            let requestText = Optional.withDefault(Optional.map(request, escaped), "-");
+            Some("\{remote} - - [\{timeText}] \"\{requestText}\" \{status} \{size}")
+        }
       | Flush(_) ->
             None
     }
@@ -225,7 +224,7 @@ let escapesRequests =
 // The file a test appends to, removed first, and the log's process that
 // appends to it.
 fn fresh(name : String) : Either(Io.Error, #(Path, Address(LogMsg))) = {
-    let path = Path(scratch <> "/" <> name);
+    let path = Path("\{scratch}/\{name}");
     let _ <- Fs.makeDir(Path(scratch), 5000);
     let _ <- match Fs.remove(path, 5000) {
         Right(Unit) or Left(Io.NotFound) -> Right(Unit)
@@ -246,7 +245,7 @@ let appendsBatches =
     Test.Case(name = "appends batches and answers a flush",
               run = fn() = match fresh("batches.log") {
                   Right(#(path, log)) -> {
-                      let rotated = Path(scratch <> "/batches.log.1");
+                      let rotated = Path("\{scratch}/batches.log.1");
                       send(log, entry(Some("GET /1 HTTP/1.1")));
                       send(log, entry(Some("GET /2 HTTP/1.1")));
                       send(log, entry(None));
@@ -265,10 +264,12 @@ let appendsBatches =
                                                   <> "\n")),
                                    Some(Unit),
                                    Right(Optional.map(line(entry(Some("GET /3 HTTP/1.1"))),
-                                                      fn(written) = written <> "\n"))))
+                                                      fn(written) = "\{written}\n"))))
                   }
-                | Left(error) ->
-                      Test.Failed("cannot prepare " <> scratch <> ": " <> Io.show(error))
+                | Left(error) -> {
+                      let shownError = Io.show(error);
+                      Test.Failed("cannot prepare \{scratch}: \{shownError}")
+                  }
               })
 
 // What a test's process takes: the log's process asking to go on, which
@@ -284,7 +285,7 @@ type Gate = Go(Reply(Unit))
 // from one process to another do (report §6.4).
 let appendsWhatWaitsInOne =
     Test.Case(name = "appends the entries waiting in one append", run = fn() = {
-        let path = Path(scratch <> "/none/batch.log");
+        let path = Path("\{scratch}/none/batch.log");
         let #(flushed, captured) = Test.capture(fn() = {
             let me = self();
             let log = spawn(fn() = {
@@ -301,7 +302,7 @@ let appendsWhatWaitsInOne =
             Address.call(log, Flush, 5000)
         });
         Test.equal(#(flushed, String.fromUtf8(captured.stderr)),
-                   #(Some(Unit), Some(Path.toString(path) <> ": Io.NotFound\n")))
+                   #(Some(Unit), Some("\{path}: Io.NotFound\n")))
     })
 
 // design §8: an append that fails is said on standard error with the path
@@ -311,10 +312,10 @@ let appendsWhatWaitsInOne =
 // meets.
 let losesFailedAppends = Test.Case(name = "answers a flush after a failed append", run = fn() = {
     let #(flushed, captured) = Test.capture(fn() = {
-        let log = start(Path(scratch <> "/none/access.log"), 5000);
+        let log = start(Path("\{scratch}/none/access.log"), 5000);
         send(log, entry(None));
         Address.call(log, Flush, 5000)
     });
     Test.equal(#(flushed, String.fromUtf8(captured.stderr)),
-               #(Some(Unit), Some(scratch <> "/none/access.log: Io.NotFound\n")))
+               #(Some(Unit), Some("\{scratch}/none/access.log: Io.NotFound\n")))
 })

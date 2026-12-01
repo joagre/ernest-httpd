@@ -10,6 +10,8 @@ Line 73 was found on 2026-11-30 against `ern 0.12.0`, by the launcher's test as 
 
 Lines 76 to 81 were found the same day against `ern 0.12.0`, by the release review's readers at `f488ca0` and by the agent that built §12's reader, and filed the same day by the Feedback form, issues 24 to 29. Line 82 was found the same day against `ern 0.12.0`, as the session checked the round's finding of a later piece's read, and filed so, issue 30. Lines 83 and 84 were found the same day against `ern 0.12.0`, by the release review's second round at `8158bea`, and filed so, issues 31 and 32.
 
+Lines 85 and 86 were found on 2026-12-01 against `ern 0.13.0+534071b4`, by the agent that rewrote the sources with interpolation, and filed the same day by the Feedback form, issues 36 and 37.
+
 Ernest answered lines 35 to 60 on 2026-11-26 with `ern 0.11.0+ab68ef61`; the lines it built, and those it declined for reasons agreed with, are gone (the log's *Ernest's answers to lines 35 to 60*), and each that stays has its answer beneath it. Lines 36, 37 and 61, built for 0.12.0, went at the floor's rise to `ern 0.12.0+99ee3c62`, and line 57, declined for a reason agreed with, the same day (the log's *Ernest's verdicts on c4553aa8*, *The floor at 0.12* and *The WebSocket stays the program's*).
 
 Ernest answered issues 2 to 12 on 2026-11-29: lines 64, 66 and 68 to 72, declined for reasons agreed with, are gone, line 65 keeps the half it took, and each line that stays has its answer beneath it (the log's *Ernest's verdicts on issues 2 to 12*); line 63 went at release 0.3.0, the refusal it quoted standing in Ernest's deployment (the log's *Release 0.3.0*).
@@ -69,3 +71,7 @@ Ernest answered issues 2 to 12 on 2026-11-29: lines 64, 66 and 68 to 72, decline
 83. **`ern`'s refusal writes a path's bidirectional controls raw, so a path can reorder the refusal's line on a terminal.** Filed as Ernest's issue 31.
 
 84. **The Os page calls `the runtime's helper ern_exec failed` a fault of the installation, and a kill of the helper from outside gives it.** Filed as Ernest's issue 32.
+
+85. **A hole fixes no type, so a parameter that `<>` made a `String` needs an annotation once its chain is an interpolation.** Filed as Ernest's issue 36.
+
+86. **The guide splits an interpolation too long for a line into literals joined by `<>` and does not say where, and `ern format` leaves it whole.** Filed as Ernest's issue 37.

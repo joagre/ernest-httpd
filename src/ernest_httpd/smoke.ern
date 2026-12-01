@@ -106,7 +106,7 @@ export fn main() : Unit =
                     Os.exit(if List.all(checked, passed) then 0 else 1)
                 }
               | Left(reason) -> {
-                    Io.printlnError("smoke: " <> path <> ": " <> reason);
+                    Io.printlnError("smoke: \{path}: \{reason}");
                     Os.exit(2)
                 }
             }
@@ -167,8 +167,8 @@ fn isRedirect(kind : Config.Kind) : Bool =
 // and the port where it is not HTTPS's own, 443.
 fn origin(canonicalHost : String, port : Int) : String = {
     let read = String.toAsciiLower(Optional.withDefault(Config.host(canonicalHost), canonicalHost));
-    let host = if String.contains(read, ":") then "[" <> read <> "]" else read;
-    if port == 443 then "https://" <> host else "https://" <> host <> ":" <> Int.toString(port)
+    let host = if String.contains(read, ":") then "[\{read}]" else read;
+    if port == 443 then "https://\{host}" else "https://\{host}:\{port}"
 }
 
 // The milliseconds the configuration's file is read within.
@@ -178,8 +178,8 @@ let fileMs : Int = 5000
 // what came where it failed.
 fn line(check : Check) : String =
     match check.result {
-        Right(Unit) -> check.name <> ": ok"
-      | Left(came) -> check.name <> ": failed: " <> came
+        Right(Unit) -> "\{check.name}: ok"
+      | Left(came) -> "\{check.name}: failed: \{came}"
     }
 
 fn passed(check : Check) : Bool =
@@ -219,22 +219,22 @@ export fn checks(scheme : String,
     // the host dialed without a port it names, each check dialing its
     // listener's, and asked for as it is given
     let dialed = Optional.withDefault(Config.host(host), host);
-    let canonical = "https://" <> canonicalHost <> "/";
-    let site = scheme <> "://" <> dialed <> ":" <> Int.toString(port);
-    let redirect = "http://" <> dialed <> ":" <> Int.toString(redirectPort);
-    [Check(name = site <> "/ answers 200",
+    let canonical = "https://\{canonicalHost}/";
+    let site = "\{scheme}://\{dialed}:\{port}";
+    let redirect = "http://\{dialed}:\{redirectPort}";
+    [Check(name = "\{site}/ answers 200",
            result = answered(opened(scheme, dialed, port), host, "200")),
-     Check(name = redirect <> "/ answers 301 to " <> canonical,
-           result = answered(opened("http", dialed, redirectPort), host, "301 " <> canonical)),
-     Check(name = site <> "/ for " <> redirectHost <> " answers 301 to " <> canonical,
-           result = answered(opened(scheme, dialed, port), redirectHost, "301 " <> canonical)),
-     Check(name = site <> "/ for elsewhere answers 421",
+     Check(name = "\{redirect}/ answers 301 to \{canonical}",
+           result = answered(opened("http", dialed, redirectPort), host, "301 \{canonical}")),
+     Check(name = "\{site}/ for \{redirectHost} answers 301 to \{canonical}",
+           result = answered(opened(scheme, dialed, port), redirectHost, "301 \{canonical}")),
+     Check(name = "\{site}/ for elsewhere answers 421",
            result = answered(opened(scheme, dialed, port), "elsewhere", "421"))]
         <> match shell {
             Some(#(path, client)) ->
-                [Check(name = site <> client <> " answers 200 as " <> javascript,
+                [Check(name = "\{site}\{client} answers 200 as \{javascript}",
                        result = clientAnswered(opened(scheme, dialed, port), client, host)),
-                 Check(name = site <> path <> " runs 1 + 2 and closes with 4004 at a stop",
+                 Check(name = "\{site}\{path} runs 1 + 2 and closes with 4004 at a stop",
                        result = shellAnswered(opened(scheme, dialed, port), path, host, origin))]
           | None ->
                 []
@@ -254,7 +254,7 @@ fn opened(scheme : String, host : String, port : Int) : Either(String, Address(T
       | "http" ->
             Either.mapLeft(Tcp.connect(host, port, socketMs), Io.show)
       | _ ->
-            Left("the scheme " <> scheme <> " is neither https nor http")
+            Left("the scheme \{scheme} is neither https nor http")
     }
 
 // What a GET of / naming the host answers over the connection, which is
@@ -280,18 +280,17 @@ fn clientAnswered(connection : Either(String, Address(Tcp.SocketMsg)),
     let got = get(socket, client, host, socketMs);
     Tcp.close(socket);
     let #(response, _) <- Either.mapLeft(got, Io.show);
-    let came =
-        Int.toString(response.status)
-            <> " "
-            <> Optional.withDefault(Http.header(response.headers, "Content-Type"), "with no type");
-    if came == "200 " <> javascript then Right(Unit) else Left(came)
+    let contentType =
+        Optional.withDefault(Http.header(response.headers, "Content-Type"), "with no type");
+    let came = "\{response.status} \{contentType}";
+    if came == "200 \{javascript}" then Right(Unit) else Left(came)
 }
 
 // A response as a check compares it: its status, and its Location after a
 // space where it has one.
 fn shown(#(response, _) : #(Http.Response, Bytes)) : String =
     match Http.header(response.headers, "Location") {
-        Some(location) -> Int.toString(response.status) <> " " <> location
+        Some(location) -> "\{response.status} \{location}"
       | None -> Int.toString(response.status)
     }
 
@@ -327,15 +326,12 @@ fn shellOver(socket : Address(Tcp.SocketMsg),
     // most 1 MiB
     let decoder = WebSocket.decoder(WebSocket.FromServer, 1048576);
     let #(attached, _, rest) <- readOutput(socket, decoder, carried, holdsTheAnswer, answerMs);
-    let _ <- if attached == "new" then
-        Right(Unit)
-    else
-        Left("attached " <> attached <> ", not new");
+    let _ <- if attached == "new" then Right(Unit) else Left("attached \{attached}, not new");
     let _ <-
         Either.mapLeft(Tcp.write(socket, masked(WebSocket.Text("{\"stop\": true}")), socketMs),
                        Io.show);
     let code <- closeCode(socket, rest, <<>>);
-    if code == 4004 then Right(Unit) else Left("Close(" <> Int.toString(code) <> ")")
+    if code == 4004 then Right(Unit) else Left("Close(\{code})")
 }
 
 // Whether the output holds `3 : Int` as the shell writes it at a terminal,
@@ -501,7 +497,7 @@ fn following(output : Bytes, came : String) : String = {
         Some(written) -> Io.show(written)
       | None -> Io.show(output)
     };
-    "output " <> text <> " then " <> came
+    "output \{text} then \{came}"
 }
 
 // A request of HTTP/1.1 for the target with the headers.
@@ -552,11 +548,7 @@ fn launcher(path : String, limit : Optional(Int)) : Os.Command =
     match limit {
         Some(count) ->
             Os.command("sh",
-                       ["-c",
-                        "ulimit -n " <> Int.toString(count) <> " && exec \"$@\"",
-                        "sh",
-                        "bin/ernest_httpd",
-                        path])
+                       ["-c", "ulimit -n \{count} && exec \"$@\"", "sh", "bin/ernest_httpd", path])
       | None ->
             Os.command("bin/ernest_httpd", [path])
     }
@@ -578,7 +570,7 @@ fn said(program : Address(Os.ProgramMsg),
       | Right(Os.Stderr(_)) ->
             said(program, acc, tail, count)
       | Right(Os.Exited(status)) ->
-            Left(Io.Other("exited with " <> Int.toString(status) <> " after " <> acc))
+            Left(Io.Other("exited with \{status} after \{acc}"))
       | Left(error) ->
             Left(error)
     }
@@ -587,7 +579,7 @@ fn said(program : Address(Os.ProgramMsg),
 // and `)`, as the launcher says it and nothing else (design §2).
 fn portSaid(line : String, kind : String) : Either(Io.Error, Int) = {
     let prefix = "listening on 127.0.0.1:";
-    let suffix = " (" <> kind <> ")";
+    let suffix = " (\{kind})";
     let digits =
         Optional.andThen(String.stripPrefix(line, prefix),
                          fn(rest) = String.stripSuffix(rest, suffix));
@@ -631,18 +623,14 @@ let scratch : String = "build/scratch/smoke"
 // terminal, as a stand-in for `ern shell`.
 let configuration : String =
     "{\"listeners\": [{\"kind\": \"plain\", \"address\": \"127.0.0.1\", \"port\": 0},\n"
-        <> "  {\"kind\": \"redirect\", \"address\": \"127.0.0.1\", \"port\": 0, \"acme-challenge\": \""
-        <> scratch
-        <> "/acme\"}],\n"
-        <> " \"root\": \""
-        <> scratch
-        <> "/site\", \"canonical-host\": \"localhost\", \"redirect-hosts\": [\"www.localhost\"],\n"
+        <> "  {\"kind\": \"redirect\", \"address\": \"127.0.0.1\", \"port\": 0,"
+        <> " \"acme-challenge\": \"\{scratch}/acme\"}],\n"
+        <> " \"root\": \"\{scratch}/site\", \"canonical-host\": \"localhost\","
+        <> " \"redirect-hosts\": [\"www.localhost\"],\n"
         <> " \"timeouts\": {\"head\": 5000, \"idle\": 60000, \"write\": 5000, \"file\": 5000},\n"
         <> " \"limits\": {\"request-line\": 1024, \"headers\": 4096,\n"
         <> "            \"connections\": 16, \"connections-per-address\": 16},\n"
-        <> " \"content-types\": {}, \"headers\": {}, \"access-log\": \""
-        <> scratch
-        <> "/access.log\",\n"
+        <> " \"content-types\": {}, \"headers\": {}, \"access-log\": \"\{scratch}/access.log\",\n"
         <> " \"shell\": {\"path\": \"/shell/session\", \"client\": \"/shell/client.js\",\n"
         <> "           \"origins\": [\"http://localhost\"],\n"
         <> "           \"command\": [\"sh\", \"-c\",\n"
@@ -654,10 +642,10 @@ let configuration : String =
 // The scratch site written, its page, the challenge's directory and the
 // configuration, and the configuration's path.
 fn written() : Either(Io.Error, String) = {
-    let path = scratch <> "/config.json";
-    let _ <- Fs.makeDir(Path(scratch <> "/site"), 5000);
-    let _ <- Fs.makeDir(Path(scratch <> "/acme"), 5000);
-    let _ <- Fs.write(Path(scratch <> "/site/index.html"), String.toUtf8("<p>smoke</p>\n"), 5000);
+    let path = "\{scratch}/config.json";
+    let _ <- Fs.makeDir(Path("\{scratch}/site"), 5000);
+    let _ <- Fs.makeDir(Path("\{scratch}/acme"), 5000);
+    let _ <- Fs.write(Path("\{scratch}/site/index.html"), String.toUtf8("<p>smoke</p>\n"), 5000);
     let _ <- Fs.write(Path(path), String.toUtf8(configuration), 5000);
     Right(path)
 }
@@ -755,34 +743,31 @@ let checksASite = Test.Case(name = "checks a site and says what came", run = fn(
                 plainPort,
                 redirectPort,
                 nothing)) -> {
-            let named = fn(port, redirect) = {
-                let site = "http://localhost:" <> Int.toString(port);
-                [site <> "/ answers 200",
-                 "http://localhost:"
-                     <> Int.toString(redirect)
-                     <> "/ answers 301 to https://localhost/",
-                 site <> "/ for www.localhost answers 301 to https://localhost/",
-                 site <> "/ for elsewhere answers 421",
-                 site <> "/shell/client.js answers 200 as text/javascript; charset=utf-8",
-                 site <> "/shell/session runs 1 + 2 and closes with 4004 at a stop"]
+            let named = fn(port : Int, redirect : Int) = {
+                let site = "http://localhost:\{port}";
+                ["\{site}/ answers 200",
+                 "http://localhost:\{redirect}/ answers 301 to https://localhost/",
+                 "\{site}/ for www.localhost answers 301 to https://localhost/",
+                 "\{site}/ for elsewhere answers 421",
+                 "\{site}/shell/client.js answers 200 as text/javascript; charset=utf-8",
+                 "\{site}/shell/session runs 1 + 2 and closes with 4004 at a stop"]
             };
-            let ok = List.map(named(plainPort, redirectPort), fn(name) = name <> ": ok");
+            let ok = List.map(named(plainPort, redirectPort), fn(name) = "\{name}: ok");
             let shellName =
-                "http://localhost:"
-                    <> Int.toString(plainPort)
+                "http://localhost:\{plainPort}"
                     <> "/shell/session runs 1 + 2 and closes with 4004 at a stop";
-            let site = "http://localhost:" <> Int.toString(plainPort);
+            let site = "http://localhost:\{plainPort}";
             let misdirected =
                 List.take(ok, 2)
-                    <> [site <> "/ for elsewhere answers 301 to https://localhost/: failed: 421"]
+                    <> ["\{site}/ for elsewhere answers 301 to https://localhost/: failed: 421"]
                     <> List.take(List.drop(ok, 3), 1);
             Test.equal(#(passing, withoutShell, refused, elsewhere, unanswered, status),
                        #(ok,
                          List.take(ok, 4),
-                         List.take(ok, 5) <> [shellName <> ": failed: 403"],
+                         List.take(ok, 5) <> ["\{shellName}: failed: 403"],
                          misdirected,
                          List.map(named(nothing, nothing),
-                                  fn(name) = name <> ": failed: Io.Refused"),
+                                  fn(name) = "\{name}: failed: Io.Refused"),
                          143))
         }
       | Left(error) ->
@@ -799,7 +784,7 @@ let checksASite = Test.Case(name = "checks a site and says what came", run = fn(
 // writes it.
 let checksACanonicalHostWithAPort =
     Test.Case(name = "checks a canonical host with a port", run = fn() = {
-        let moved = scratch <> "/ported.json";
+        let moved = "\{scratch}/ported.json";
         let result = {
             let _ <- written();
             let _ <-
@@ -830,14 +815,12 @@ let checksACanonicalHostWithAPort =
         };
         match result {
             Right(#(lines, status, plainPort, redirectPort)) -> {
-                let site = "http://localhost:" <> Int.toString(plainPort);
+                let site = "http://localhost:\{plainPort}";
                 let ok =
-                    [site <> "/ answers 200: ok",
-                     "http://localhost:"
-                         <> Int.toString(redirectPort)
-                         <> "/ answers 301 to https://localhost:8443/: ok",
-                     site <> "/ for www.localhost answers 301 to https://localhost:8443/: ok",
-                     site <> "/ for elsewhere answers 421: ok"];
+                    ["\{site}/ answers 200: ok",
+                     "http://localhost:\{redirectPort}/ answers 301 to https://localhost:8443/: ok",
+                     "\{site}/ for www.localhost answers 301 to https://localhost:8443/: ok",
+                     "\{site}/ for elsewhere answers 421: ok"];
                 Test.equal(#(lines, status), #(#(ok, ok), 143))
             }
           | Left(error) ->
@@ -904,7 +887,7 @@ let answersAnEndedProgram =
 let takesThePortsOfTheConfiguration =
     Test.Case(name = "takes the ports of the configuration", run = fn() = {
         let directory = "build/scratch/smoke-ports";
-        let moved = directory <> "/moved.json";
+        let moved = "\{directory}/moved.json";
         let deployed = text("src/ernest_httpd/smoke_config.json");
         let movedText =
             String.replace(String.replace(deployed, "\"port\": 443", "\"port\": 8443"),
@@ -942,9 +925,9 @@ type Ran = Ran(index : Int, outcome : Either(Io.Error, Os.Finished))
 // module's own compiled form, as make smoke runs it, at once.
 let refusesTheCommandLine = Test.Case(name = "refuses a command line it cannot take", run = fn() = {
     let directory = "build/scratch/smoke-refusal";
-    let missing = directory <> "/missing.json";
-    let empty = directory <> "/empty.json";
-    let unredirected = directory <> "/unredirected.json";
+    let missing = "\{directory}/missing.json";
+    let empty = "\{directory}/empty.json";
+    let unredirected = "\{directory}/unredirected.json";
     let deployed = text("src/ernest_httpd/smoke_config.json");
     let hosts = "[\"www.ernest-lang.org\", \"ernest-lang.se\", \"www.ernest-lang.se\"]";
     let result = {
@@ -966,15 +949,15 @@ let refusesTheCommandLine = Test.Case(name = "refuses a command line it cannot t
                           ["ernest-lang.org", "examples/site/config.json"]])))
     };
     let refusal = Right(#(2, Some(""), Some("usage: smoke host config.json\n")));
-    let refused = fn(said) = Right(#(2, Some(""), Some("smoke: " <> said <> "\n")));
+    let refused = fn(said : String) = Right(#(2, Some(""), Some("smoke: \{said}\n")));
     Test.equal(result,
                Right(#(true,
                        [refusal,
                         refusal,
                         refusal,
-                        refused(missing <> ": cannot read the file: Io.NotFound"),
-                        refused(empty <> ": listeners is required"),
-                        refused(unredirected <> ": redirect-hosts must not be empty: []"),
+                        refused("\{missing}: cannot read the file: Io.NotFound"),
+                        refused("\{empty}: listeners is required"),
+                        refused("\{unredirected}: redirect-hosts must not be empty: []"),
                         refused("examples/site/config.json: listeners must hold a tls listener and a redirect listener")])))
 })
 

@@ -163,8 +163,7 @@ fn accepted(headers : List(Http.Header), key : String) : Accepted = {
             let cookie = Bytes.toHex(Crypto.randomBytes(16));
             #(cookie,
               [Http.Header(name = "Set-Cookie",
-                           value = "__Host-shell="
-                               <> cookie
+                           value = "__Host-shell=\{cookie}"
                                <> "; Path=/; Secure; HttpOnly; SameSite=Strict")])
         }
     };
@@ -737,8 +736,12 @@ fn without(request : Http.Request, name : String, added : List(Http.Header)) : H
 // `accepted`.
 fn refused(request : Http.Request) : String =
     match handshake(configured(1, 60000, 30000, 1024), request) {
-        Left(Refusal(=status, =headers)) -> Int.toString(status) <> " " <> Io.show(headers)
-      | Right(_) -> "accepted"
+        Left(Refusal(=status, =headers)) -> {
+            let shownHeaders = Io.show(headers);
+            "\{status} \{shownHeaders}"
+        }
+      | Right(_) ->
+            "accepted"
     }
 
 // design §11: the handshake's refusals, each in its order: a method other
@@ -787,12 +790,12 @@ let refusesUpgrades = Test.Case(name = "refuses an upgrade it does not take", ru
                                 [Http.Header(name = "Sec-WebSocket-Key",
                                              value = Base64.encode(Crypto.randomBytes(15)))]))],
                ["405 [Http.Header(name = \"Allow\", value = \"GET\")]",
-                "426 " <> upgradeHeaders,
-                "426 " <> upgradeHeaders,
-                "426 " <> upgradeHeaders,
-                "426 " <> upgradeHeaders,
-                "426 " <> upgradeHeaders,
-                "426 " <> upgradeHeaders,
+                "426 \{upgradeHeaders}",
+                "426 \{upgradeHeaders}",
+                "426 \{upgradeHeaders}",
+                "426 \{upgradeHeaders}",
+                "426 \{upgradeHeaders}",
+                "426 \{upgradeHeaders}",
                 "403 []",
                 "403 []",
                 "403 []",
@@ -837,8 +840,8 @@ let readsUpgradeElements =
                                               "Connection",
                                               [Http.Header(name = "Connection",
                                                            value = ", UPGRADE ,")]))],
-                             ["426 " <> upgradeHeaders,
-                              "426 " <> upgradeHeaders,
+                             ["426 \{upgradeHeaders}",
+                              "426 \{upgradeHeaders}",
                               "accepted",
                               "accepted",
                               "accepted"])
@@ -863,17 +866,15 @@ let acceptsUpgrades = Test.Case(name = "accepts an upgrade and sets its cookie",
       | Left(_) -> None
     };
     let withoutCookie =
-        Http.Header(name = "Cookie", value = "theme=dark; __Host-shell=ABCDEF; shell=" <> cookie);
+        Http.Header(name = "Cookie", value = "theme=dark; __Host-shell=ABCDEF; shell=\{cookie}");
+    let laterCookie = String.repeat("f", 32);
     let withCookie =
         [Http.Header(name = "Cookie",
                      value = "theme=dark;shell="
                          <> String.repeat("e", 32)
                          <> ";__Host-shell=ABCDEF"),
          Http.Header(name = "Cookie",
-                     value = " __Host-shell = "
-                         <> cookie
-                         <> "; __Host-shell="
-                         <> String.repeat("f", 32))];
+                     value = " __Host-shell = \{cookie}; __Host-shell=\{laterCookie}")];
     let drawn =
         accepted(without(without(upgrade(sampleKey, [withoutCookie]),
                                  "Upgrade",
@@ -892,8 +893,7 @@ let acceptsUpgrades = Test.Case(name = "accepts an upgrade and sets its cookie",
                            response.headers
                                == first
                                    <> [Http.Header(name = "Set-Cookie",
-                                                   value = "__Host-shell="
-                                                       <> drawnCookie
+                                                   value = "__Host-shell=\{drawnCookie}"
                                                        <> "; Path=/; Secure; HttpOnly; SameSite=Strict")],
                            isCookie(drawnCookie)));
     Test.equal(#(drawnSeen, kept),
@@ -964,7 +964,7 @@ fn opened(sessions : Sessions.Sessions,
                        if response.status == 101 then
                            Right(Client(=socket, =decoder, pending = messages))
                        else
-                           Left(Io.Other("answered " <> Int.toString(response.status)))
+                           Left(Io.Other("answered \{response.status}"))
                    },
                    Io.show)
 
@@ -1012,7 +1012,7 @@ fn shown(message : WebSocket.Message) : String =
       | WebSocket.Pong(bytes) ->
             "Pong(" <> Optional.withDefault(String.fromUtf8(bytes), "?") <> ")"
       | WebSocket.Close(code = Some(code)) ->
-            "Close(" <> Int.toString(code) <> ")"
+            "Close(\{code})"
       | WebSocket.Close(code = None) ->
             "Close()"
       | other ->
@@ -1030,7 +1030,7 @@ fn typed(client : Client, text : String, acc : String) : #(String, Client) =
                   text,
                   acc <> String.replace(String.replace(message, "Binary(", ""), ")", ""))
       | #(message, next) ->
-            #(acc <> " then " <> message, next)
+            #("\{acc} then \{message}", next)
     }
 
 // The client's next messages, the count of them.
@@ -1147,7 +1147,7 @@ let closesIdle = Test.Case(name = "closes an unattached shell at the idle deadli
 let carriesASession = Test.Case(name = "carries a session through the sessions", run = fn() = {
     let #(outcome, captured) = Test.capture(fn() = {
         let sessions = Sessions.start(configured(1, 60000, 30000, 1024), deadlines(60000));
-        let carried = [Http.Header(name = "Cookie", value = "__Host-shell=" <> cookie)];
+        let carried = [Http.Header(name = "Cookie", value = "__Host-shell=\{cookie}")];
         let result = {
             let first <-
                 opened(sessions,
@@ -1246,7 +1246,7 @@ let mostUnread : Int = 33554432
 fn pinged(client : Client, count : Int) : #(String, Int) = {
     let sent = count * Bytes.size(pings);
     if sent > mostUnread then
-        #("not held after " <> Int.toString(sent) <> " bytes", count)
+        #("not held after \{sent} bytes", count)
     else match Tcp.write(client.socket, pings, 200) {
         Right(Unit) -> pinged(client, count + 1)
       | Left(Io.Timeout) -> #("held", count)
@@ -1366,7 +1366,7 @@ fn toldSession(message : Session.SessionMsg, shell : Process) : String =
         Session.Keys(shell = by, =bytes) when Process.fromAddress(by) == shell ->
             "Keys(" <> Optional.withDefault(String.fromUtf8(bytes), "?") <> ")"
       | Session.Resize(shell = by, =size) when Process.fromAddress(by) == shell ->
-            "Resize(" <> Int.toString(size.rows) <> ", " <> Int.toString(size.columns) <> ")"
+            "Resize(\{size.rows}, \{size.columns})"
       | Session.Extend(by) when Process.fromAddress(by) == shell ->
             "Extend"
       | Session.Stop(by) when Process.fromAddress(by) == shell ->
@@ -1582,7 +1582,7 @@ fn toTheClose(read : Either(String, Int), written : Int) : String =
         Right(count) when count == written || count == written + 1 ->
             "the outputs told, and the close"
       | Right(count) ->
-            Int.toString(count) <> " of " <> Int.toString(written) <> " told, and the close"
+            "\{count} of \{written} told, and the close"
       | Left(text) ->
             text
     }
@@ -1693,8 +1693,8 @@ fn settled(process : Process) : Test.Result =
 // The page's resize to the rows and the columns, masked as a client sends
 // it.
 fn resizeFrame(rows : Int, columns : Int) : Bytes = {
-    let size = Int.toString(rows) <> ", " <> Int.toString(columns);
-    Smoke.masked(page("{\"resize\": [" <> size <> "]}"))
+    let size = "\{rows}, \{columns}";
+    Smoke.masked(page("{\"resize\": [\{size}]}"))
 }
 
 // The visitor's keys of the text, masked as a client sends them.

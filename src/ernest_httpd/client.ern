@@ -311,15 +311,12 @@ let scratch : String = "build/client"
 // not one, two starts within a minute.
 let configuration : String =
     "{\"listeners\": [{\"kind\": \"plain\", \"address\": \"127.0.0.1\", \"port\": 0}],\n"
-        <> " \"root\": \""
-        <> scratch
-        <> "/root\", \"canonical-host\": \"client.localhost\", \"redirect-hosts\": [],\n"
+        <> " \"root\": \"\{scratch}/root\", \"canonical-host\": \"client.localhost\","
+        <> " \"redirect-hosts\": [],\n"
         <> " \"timeouts\": {\"head\": 5000, \"idle\": 10000, \"write\": 5000, \"file\": 5000},\n"
         <> " \"limits\": {\"request-line\": 8192, \"headers\": 16384,\n"
         <> "            \"connections\": 32, \"connections-per-address\": 32},\n"
-        <> " \"content-types\": {}, \"headers\": {}, \"access-log\": \""
-        <> scratch
-        <> "/access.log\",\n"
+        <> " \"content-types\": {}, \"headers\": {}, \"access-log\": \"\{scratch}/access.log\",\n"
         <> " \"shell\": {\"path\": \"/shell/session\", \"client\": \"/shell/client.js\",\n"
         <> "           \"origins\": [\"http://client.localhost\"], \"command\": [\"sh\"],\n"
         <> "           \"most-at-once\": 4, \"per-address\": 4, \"starts\": {\"count\": 2, \"within\": 60000},\n"
@@ -483,8 +480,10 @@ let runsInABrowser = Test.Case(name = "runs a session in a browser", run = fn() 
 // first that differs from the scenario's, or what kept it from running;
 // the server ended where the scenario did not end it.
 fn walked() : Either(String, List(String)) receiving Heard = {
-    let path <-
-        Either.mapLeft(written(), fn(error) = "cannot write " <> scratch <> ": " <> Io.show(error));
+    let path <- Either.mapLeft(written(), fn(error) = {
+        let shownError = Io.show(error);
+        "cannot write \{scratch}: \{shownError}"
+    });
     let #(server, ports) <- Either.mapLeft(Smoke.launch(path, ["plain"], None), Io.show);
     let port = match ports {
         [one] -> one
@@ -501,9 +500,9 @@ fn walked() : Either(String, List(String)) receiving Heard = {
 // The page and the configuration written under the scratch directory, and
 // the configuration's path.
 fn written() : Either(Io.Error, String) = {
-    let path = scratch <> "/config.json";
-    let _ <- Fs.makeDir(Path(scratch <> "/root"), 5000);
-    let _ <- Fs.write(Path(scratch <> "/root/index.html"), String.toUtf8(page), 5000);
+    let path = "\{scratch}/config.json";
+    let _ <- Fs.makeDir(Path("\{scratch}/root"), 5000);
+    let _ <- Fs.write(Path("\{scratch}/root/index.html"), String.toUtf8(page), 5000);
     let _ <- Fs.write(Path(path), String.toUtf8(configuration), 5000);
     Right(path)
 }
@@ -543,13 +542,13 @@ fn servedOn(server : Address(Os.ProgramMsg),
 fn browsed(port : Int,
            reportPort : Int) : Either(String,
                                       #(Address(Os.ProgramMsg), Address(Never))) receiving Heard = {
-    let profile = Os.workingDirectory <> Path(scratch <> "/profile");
+    let profile = Os.workingDirectory <> Path("\{scratch}/profile");
     let command =
         Os.command("chromium",
                    ["--headless=new",
-                    "--user-data-dir=" <> Path.toString(profile),
-                    "--host-resolver-rules=MAP client.localhost 127.0.0.1:" <> Int.toString(port),
-                    "http://client.localhost/?report=" <> Int.toString(reportPort)]);
+                    "--user-data-dir=\{profile}",
+                    "--host-resolver-rules=MAP client.localhost 127.0.0.1:\{port}",
+                    "http://client.localhost/?report=\{reportPort}"]);
     match Os.start(command) {
         Right(browser) -> {
             let me = self();
@@ -568,7 +567,7 @@ fn browsed(port : Int,
 // how it ended.
 fn reading(browser : Address(Os.ProgramMsg), test : Address(Heard)) : Unit =
     match Os.read(browser, scenarioMs) {
-        Right(Os.Exited(status)) -> send(test, BrowserEnded("exited with " <> Int.toString(status)))
+        Right(Os.Exited(status)) -> send(test, BrowserEnded("exited with \{status}"))
       | Right(_) or Left(Io.Timeout) -> reading(browser, test)
       | Left(error) -> send(test, BrowserEnded(Io.show(error)))
     }
@@ -612,7 +611,7 @@ fn answering(socket : Address(Tcp.SocketMsg), test : Address(Heard)) : Unit = {
             let line =
                 Uri.decode(String.drop(request.target, 1))
                     |> Optional.andThen(String.fromUtf8)
-                    |> Optional.withDefault("undecoded " <> request.target);
+                    |> Optional.withDefault("undecoded \{request.target}");
             let _ = Address.call(test, fn(reply) = Reported(=line, =reply), scenarioMs);
             let noContent =
                 Http.Response(version = Http.http11,
@@ -652,9 +651,8 @@ fn heard(expected : List(String),
                         #(acc <> [line], serverEnded || ends)
                 }
               | BrowserEnded(how) ->
-                    #(acc <> ["the browser " <> how], serverEnded)
+                    #(acc <> ["the browser \{how}"], serverEnded)
               | after Int.max(time - Clock.monotonic(), 0) ->
-                    #(acc <> ["nothing more within " <> Int.toString(scenarioMs) <> " ms"],
-                      serverEnded)
+                    #(acc <> ["nothing more within \{scenarioMs} ms"], serverEnded)
             }
     }

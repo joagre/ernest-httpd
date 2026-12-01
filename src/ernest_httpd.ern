@@ -64,7 +64,7 @@ fn started(path : String) : Unit receiving MainMsg =
     }
 
 fn refused(path : String, reason : String) : Unit = {
-    Io.printlnError(path <> ": " <> reason);
+    Io.printlnError("\{path}: \{reason}");
     Os.exit(1)
 }
 
@@ -119,13 +119,8 @@ fn listening(listener : Config.Listener,
     };
     match opened {
         Right(#(socket, port)) -> {
-            Io.println("listening on "
-                           <> listener.address
-                           <> ":"
-                           <> Int.toString(port)
-                           <> " ("
-                           <> kindName(listener.kind)
-                           <> ")");
+            let kind = kindName(listener.kind);
+            Io.println("listening on \{listener.address}:\{port} (\{kind})");
             spawnMonitored(fn() = Listener.serve(socket, server), ListenerEnded)
         }
       | Left(error) -> {
@@ -147,16 +142,11 @@ fn kindName(kind : Config.Kind) : String =
 // port and the error, and after Denied on a port below 1024 the capability
 // that binds one.
 fn listenFailure(listener : Config.Listener, error : Io.Error) : String = {
-    let said =
-        "cannot listen on "
-            <> listener.address
-            <> ":"
-            <> Int.toString(listener.port)
-            <> ": "
-            <> Io.show(error);
+    let shownError = Io.show(error);
+    let said = "cannot listen on \{listener.address}:\{listener.port}: \{shownError}";
     match error {
         Io.Denied when listener.port < 1024 ->
-            said <> ": a port below 1024 needs CAP_NET_BIND_SERVICE"
+            "\{said}: a port below 1024 needs CAP_NET_BIND_SERVICE"
       | _ ->
             said
     }
@@ -223,42 +213,29 @@ let scratch : String = "build/scratch/ernest_httpd"
 // A configuration of the scratch site, with the listeners given, as JSON,
 // and a redirect host.
 fn configuration(listeners : String) : String =
-    "{\"listeners\": ["
-        <> listeners
-        <> "],\n"
-        <> " \"root\": \""
-        <> scratch
-        <> "/site\", \"canonical-host\": \"localhost\", \"redirect-hosts\": [\"www.localhost\"],\n"
+    "{\"listeners\": [\{listeners}],\n"
+        <> " \"root\": \"\{scratch}/site\", \"canonical-host\": \"localhost\","
+        <> " \"redirect-hosts\": [\"www.localhost\"],\n"
         <> " \"timeouts\": {\"head\": 5000, \"idle\": 60000, \"write\": 5000, \"file\": 5000},\n"
         <> " \"limits\": {\"request-line\": 1024, \"headers\": 4096,\n"
         <> "            \"connections\": 8, \"connections-per-address\": 8},\n"
         <> " \"content-types\": {}, \"headers\": {},\n"
-        <> " \"access-log\": \""
-        <> scratch
-        <> "/access.log\"}\n"
+        <> " \"access-log\": \"\{scratch}/access.log\"}\n"
 
 fn plain(port : Int) : String =
-    "{\"kind\": \"plain\", \"address\": \"127.0.0.1\", \"port\": " <> Int.toString(port) <> "}"
+    "{\"kind\": \"plain\", \"address\": \"127.0.0.1\", \"port\": \{port}}"
 
 // A tls listener of the certificate's and the key's files, named under the
 // scratch directory.
 fn tls(certificate : String, key : String) : String =
     "{\"kind\": \"tls\", \"address\": \"127.0.0.1\", \"port\": 0, \"certificate\": \""
-        <> scratch
-        <> "/"
-        <> certificate
-        <> "\", \"key\": \""
-        <> scratch
-        <> "/"
-        <> key
-        <> "\"}"
+        <> "\{scratch}/\{certificate}\", \"key\": \"\{scratch}/\{key}\"}"
 
 // The redirect listener, its challenge's directory acme under the scratch
 // directory.
 let redirect : String =
     "{\"kind\": \"redirect\", \"address\": \"127.0.0.1\", \"port\": 0, \"acme-challenge\": \""
-        <> scratch
-        <> "/acme\"}"
+        <> "\{scratch}/acme\"}"
 
 // A self-signed certificate for localhost, EC P-256, made once with openssl
 // for the tests and valid to 2126, and its key; no key's file stands in the
@@ -288,17 +265,17 @@ let key : String =
 // the user's alone, an empty file the host refuses as either, also the
 // user's alone, and the challenge's directory with a token's file.
 fn written(name : String, text : String) : Either(Io.Error, String) = {
-    let path = scratch <> "/" <> name;
-    let challenges = scratch <> "/acme/.well-known/acme-challenge";
-    let _ <- Fs.makeDir(Path(scratch <> "/site"), 5000);
+    let path = "\{scratch}/\{name}";
+    let challenges = "\{scratch}/acme/.well-known/acme-challenge";
+    let _ <- Fs.makeDir(Path("\{scratch}/site"), 5000);
     let _ <- Fs.makeDir(Path(challenges), 5000);
-    let _ <- Fs.write(Path(scratch <> "/site/a.txt"), String.toUtf8("alpha"), 5000);
-    let _ <- Fs.write(Path(challenges <> "/token-1"), String.toUtf8("token-1.key"), 5000);
-    let _ <- Fs.write(Path(scratch <> "/certificate.pem"), String.toUtf8(certificate), 5000);
-    let _ <- Fs.write(Path(scratch <> "/key.pem"), String.toUtf8(key), 5000);
-    let _ <- Fs.setMode(Path(scratch <> "/key.pem"), 0o600, 5000);
-    let _ <- Fs.write(Path(scratch <> "/empty.pem"), <<>>, 5000);
-    let _ <- Fs.setMode(Path(scratch <> "/empty.pem"), 0o600, 5000);
+    let _ <- Fs.write(Path("\{scratch}/site/a.txt"), String.toUtf8("alpha"), 5000);
+    let _ <- Fs.write(Path("\{challenges}/token-1"), String.toUtf8("token-1.key"), 5000);
+    let _ <- Fs.write(Path("\{scratch}/certificate.pem"), String.toUtf8(certificate), 5000);
+    let _ <- Fs.write(Path("\{scratch}/key.pem"), String.toUtf8(key), 5000);
+    let _ <- Fs.setMode(Path("\{scratch}/key.pem"), 0o600, 5000);
+    let _ <- Fs.write(Path("\{scratch}/empty.pem"), <<>>, 5000);
+    let _ <- Fs.setMode(Path("\{scratch}/empty.pem"), 0o600, 5000);
     let _ <- Fs.write(Path(path), String.toUtf8(text), 5000);
     Right(path)
 }
@@ -371,17 +348,15 @@ let refusesStarts = Test.Case(name = "refuses what it cannot serve", run = fn() 
                         Right(#(2, "", usage)),
                         Right(#(2, "", usage)),
                         Right(#(2, "", usage)),
-                        Right(#(1, "", scratch <> "/bad.json: listeners is required\n")),
+                        Right(#(1, "", "\{scratch}/bad.json: listeners is required\n")),
                         Right(#(1,
                                 "",
-                                "cannot listen on 127.0.0.1:"
-                                    <> Int.toString(port)
-                                    <> ": Io.Other(\"address already in use\")\n")),
+                                "cannot listen on 127.0.0.1:\{port}: "
+                                    <> "Io.Other(\"address already in use\")\n")),
                         Right(#(1,
                                 "",
                                 "cannot listen on 127.0.0.1:0: Io.Other(\""
-                                    <> scratch
-                                    <> "/empty.pem: no certificate\")\n"))])
+                                    <> "\{scratch}/empty.pem: no certificate\")\n"))])
       | Left(error) ->
             Test.Failed(Io.show(error))
     }
@@ -400,35 +375,35 @@ let refusesStarts = Test.Case(name = "refuses what it cannot serve", run = fn() 
 // launcher and a link to that link, each running the checkout's program,
 // which refuses `--help` with its usage. Nothing is on standard output.
 let launchesThroughItsPath = Test.Case(name = "launches through its own path", run = fn() = {
-    let links = scratch <> "/links";
-    let link = links <> "/bin/ernest_httpd";
-    let linkToLink = links <> "/again/ernest_httpd";
-    let notExecutable = scratch <> "/not-executable";
-    let unbuilt = scratch <> "/unbuilt";
-    let unbuiltLauncher = unbuilt <> "/bin/ernest_httpd";
+    let links = "\{scratch}/links";
+    let link = "\{links}/bin/ernest_httpd";
+    let linkToLink = "\{links}/again/ernest_httpd";
+    let notExecutable = "\{scratch}/not-executable";
+    let unbuilt = "\{scratch}/unbuilt";
+    let unbuiltLauncher = "\{unbuilt}/bin/ernest_httpd";
     let withErn =
         fn(ern) =
             Os.Command(..launcher(["config.json"]), environment = Os.Inherited([#("ERN", ern)]));
     let result = {
-        let _ <- Fs.makeDir(Path(links <> "/bin"), 5000);
-        let _ <- Fs.makeDir(Path(links <> "/again"), 5000);
+        let _ <- Fs.makeDir(Path("\{links}/bin"), 5000);
+        let _ <- Fs.makeDir(Path("\{links}/again"), 5000);
         let _ = Fs.remove(Path(link), 5000);
         let _ = Fs.remove(Path(linkToLink), 5000);
         let _ <- Fs.makeSymlink(Path(link), Path("../../../../../bin/ernest_httpd"), 5000);
         let _ <- Fs.makeSymlink(Path(linkToLink), Path("../bin/ernest_httpd"), 5000);
         let _ <- Fs.write(Path(notExecutable), <<>>, 5000);
-        let _ <- Fs.makeDir(Path(unbuilt <> "/bin"), 5000);
+        let _ <- Fs.makeDir(Path("\{unbuilt}/bin"), 5000);
         let _ <- Fs.copy(Path("bin/ernest_httpd"), Path(unbuiltLauncher), 5000);
         Right(ran([launcher(["--config-dir"]),
                    launcher(["--config-dir", ""]),
                    withErn("no-such-ern"),
-                   withErn(scratch <> "/no-such-ern"),
+                   withErn("\{scratch}/no-such-ern"),
                    withErn(notExecutable),
                    Os.command(unbuiltLauncher, ["config.json"]),
                    Os.command(link, ["--help"]),
                    Os.command(linkToLink, ["--help"])]))
     };
-    let cannotRun = fn(ern) = Right(#(127, "", "ernest_httpd: cannot run " <> ern <> "\n"));
+    let cannotRun = fn(ern : String) = Right(#(127, "", "ernest_httpd: cannot run \{ern}\n"));
     let bareConfigDir =
         "ernest_httpd: --config-dir takes a directory:"
             <> " ernest_httpd --config-dir dir [argument]...\n";
@@ -440,7 +415,7 @@ let launchesThroughItsPath = Test.Case(name = "launches through its own path", r
                Right([Right(#(2, "", bareConfigDir)),
                       Right(#(2, "", bareConfigDir)),
                       cannotRun("no-such-ern"),
-                      cannotRun(scratch <> "/no-such-ern"),
+                      cannotRun("\{scratch}/no-such-ern"),
                       cannotRun(notExecutable),
                       Right(#(1, "", notBuilt)),
                       Right(#(2, "", usage)),
@@ -460,8 +435,8 @@ let saysListenFailures = Test.Case(name = "says what a listen that fails needs",
                 listenFailure(listenerOn(1023), Io.Denied),
                 listenFailure(listenerOn(1024), Io.Denied),
                 listenFailure(listenerOn(443), Io.Other("address already in use"))],
-               ["cannot listen on 0.0.0.0:80: Io.Denied" <> needs,
-                "cannot listen on 0.0.0.0:1023: Io.Denied" <> needs,
+               ["cannot listen on 0.0.0.0:80: Io.Denied\{needs}",
+                "cannot listen on 0.0.0.0:1023: Io.Denied\{needs}",
                 "cannot listen on 0.0.0.0:1024: Io.Denied",
                 "cannot listen on 0.0.0.0:443: Io.Other(\"address already in use\")"])
 })
@@ -476,7 +451,7 @@ fn got(socket : Address(Tcp.SocketMsg),
     let text =
         Http.header(response.headers, "Location")
             |> Optional.withDefault(Optional.withDefault(String.fromUtf8(body), "?"));
-    Right(Int.toString(response.status) <> " " <> text)
+    Right("\{response.status} \{text}")
 }
 
 // What the socket answers next: `closed` where the connection closed, and
@@ -589,8 +564,10 @@ fn closing(socket : Address(Tcp.SocketMsg), decoder : WebSocket.Decoder) : Strin
     match Tcp.read(socket, 5000) {
         Right(bytes) ->
             match WebSocket.decode(decoder, bytes) {
-                Right(#([WebSocket.Close(code = Some(code))], _)) ->
-                    "Close(" <> Int.toString(code) <> "), " <> next(socket)
+                Right(#([WebSocket.Close(code = Some(code))], _)) -> {
+                    let following = next(socket);
+                    "Close(\{code}), \{following}"
+                }
               | other ->
                     Io.show(other)
             }
@@ -615,14 +592,11 @@ fn closing(socket : Address(Tcp.SocketMsg), decoder : WebSocket.Decoder) : Strin
 // taken on the ports.
 let servesAndEnds = Test.Case(name = "serves the site and ends in order", run = fn() = {
     let result = {
+        let plainListener = plain(0);
+        let tlsListener = tls("certificate.pem", "key.pem");
         let path <-
-            written("serving.json",
-                    withShell(plain(0)
-                                  <> ", "
-                                  <> tls("certificate.pem", "key.pem")
-                                  <> ", "
-                                  <> redirect));
-        let _ <- match Fs.remove(Path(scratch <> "/access.log"), 5000) {
+            written("serving.json", withShell("\{plainListener}, \{tlsListener}, \{redirect}"));
+        let _ <- match Fs.remove(Path("\{scratch}/access.log"), 5000) {
             Right(Unit) or Left(Io.NotFound) -> Right(Unit)
           | Left(error) -> Left(error)
         };
@@ -642,7 +616,7 @@ let servesAndEnds = Test.Case(name = "serves the site and ends in order", run = 
         let unattachedEnd = closing(unattached, WebSocket.decoder(WebSocket.FromServer, 65536));
         let kept = List.map(sockets, next);
         let later = List.map([plainPort, tlsPort, redirectPort], connecting);
-        let text <- Fs.read(Path(scratch <> "/access.log"), 5000);
+        let text <- Fs.read(Path("\{scratch}/access.log"), 5000);
         Right(#(answers,
                 #(upgradeStatus, cookieSet, attached, typed, shellEnd, unattachedEnd),
                 status,
@@ -693,7 +667,7 @@ fn afterDigits(text : String) : String = {
 
 // A file of the example site, examples/site/, by its path under it.
 fn example(path : String) : Either(Io.Error, Bytes) =
-    Fs.read(Path("examples/site/" <> path), 5000)
+    Fs.read(Path("examples/site/\{path}"), 5000)
 
 // A response as the example's test compares it: its status, its Location
 // where it has one or else its Content-Type, and its body.
@@ -780,7 +754,7 @@ let servesTheExample = Test.Case(name = "serves the example site", run = fn() = 
         let image <- example("root/images/processes.svg");
         let guide <- example("root/guide/index.html");
         let notFound <- example("root/404.html");
-        let challenge <- example("acme" <> challengeTarget);
+        let challenge <- example("acme\{challengeTarget}");
         let html = "text/html; charset=utf-8";
         Right(#(#(served <> redirected, response.status, shellEnd, status, failed),
                 #([#(200, html, index),
