@@ -80,4 +80,4 @@ Ernest answered issues 2 to 12 on 2026-11-29: lines 64, 66 and 68 to 72, decline
 
 87. **`Http`'s errors have no words, so a program that writes an `Io.Error` in words writes an `Http` error as a constructor.** Filed as Ernest's issue 38.
 
-    Taken: `Http.errorText : (Error) -> String`, `malformed`, `line too long`, `headers too large` and `body too large`, Ernest's item 196, in its next archive; a `SocketError` is worded by a `match`, its `Socket(error)` by `Io.errorText`.
+    Taken: `Http.errorText : (Error) -> String`, `malformed`, `line too long`, `headers too large` and `body too large`, Ernest's item 196, in its candidate `ern 0.13.0+afc9f833`; a `SocketError` is worded by a `match`, its `Socket(error)` by `Io.errorText`.

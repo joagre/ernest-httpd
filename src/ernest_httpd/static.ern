@@ -813,9 +813,7 @@ let answersUnmodified = Test.Case(name = "answers a file not modified since", ru
     let unmodified = Answer(status = 304, headers = [], body = Some(""));
     fn since(value : String, expected : Answer) : Check =
         Check(site = withPage,
-              request = request("GET",
-                                "/a.txt",
-                                [Http.Header(name = "If-Modified-Since", value = value)]),
+              request = request("GET", "/a.txt", [Http.Header(name = "If-Modified-Since", =value)]),
               =expected);
     served([since(Http.date(modified), unmodified),
             since(Http.date(modified + 86400000), unmodified),

@@ -6,7 +6,7 @@ What remains to be built, in order, and the milestones done. Why anything is the
 
 - **Live:** release 0.2.0 serves Ernest's site at https://ernest-lang.org, with the shell, on `ern 0.12.0`, since the switch on 2026-11-29 (the log's *The switch*). `ernest-epx` releases after it (the log's *0.12.0 tagged*); release 0.3.0, tagged on 2026-11-30, is not deployed on its own, the site staying on 0.2.0 until Ernest's 0.13.0 is deployed (the log's *The site waits for 0.13.0*).
 - **Next:** milestone 4, the rise to Ernest's 0.13.0 once it is released.
-- **Ernest:** floor 0.13, built against Ernest's candidate `ern 0.13.0+534071b4`, installed on 2026-12-01 for the sources' interpolation (the log's *Interpolation on the candidate*), and `main` is pushed once 0.13.0 is published, since its sources build on no earlier release. Lines 35, 45, 50, 62, 65 and 67 of the language feedback wait on Ernest, each with its answer beneath it, and lines 73 to 84, 86 and 87 on their answers.
+- **Ernest:** floor 0.13, built against Ernest's candidate `ern 0.13.0+afc9f833`, installed on 2026-12-01 (the log's *Interpolation on the candidate* and *The candidate afc9f833*), and `main` is pushed once 0.13.0 is published, since its sources build on no earlier release. Lines 35, 45, 50, 62, 65 and 67 of the language feedback wait on Ernest, each with its answer beneath it, and lines 73 to 84, 86 and 87 on their answers.
 - **The site's deployment** is Ernest's since 2026-11-30, its `site/deploy/`, and the shell's cap read is its plan's item 185 (the log's *The split*).
 
 ## Milestone 4: Ernest's 0.13.0
@@ -38,8 +38,8 @@ What comes when its condition does.
 - **Line 82**, its issue 30: the connection reads a file's later pieces through the file it opened, and the known issue of a file replaced during its download goes.
 - **Line 83**, its issue 31: a refusal holds no character of Bidi_Control nor U+2028 or U+2029, each written `\xHH`, the set §5 lists beside the control characters; §5's sentence names `ern`'s set in place of its list, read against report §11 then.
 - **Line 84**, its issue 32: the kernel kills a program when its helper `ern_exec` dies, E.23 saying the signal reaches the program and not what it started, and the Os page no longer calls the fault the installation's; the README's fault's line and the Session page's 1011 where the helper is killed, which has the helper end before the program, are read against them.
-- **Line 86**, its issue 37: when an archive brings the style guide's sentence for a string too long for its line, the program's strings split by hand are split again by it.
-- **Line 87**, its issue 38: when an archive brings `Http.errorText`, the smoke test's `failed: ` line says an `Http` error by it, a `SocketError`'s `Socket(error)` by `Io.errorText`, the design first, and the program's other `Io.show` of an `Http` error follows.
+- **Line 86**, its issue 37: the program's strings split by hand are split again by the style guide's sentence for a string too long for its line, which the candidate carries.
+- **Line 87**, its issue 38: the smoke test's `failed: ` line says an `Http` error by `Http.errorText`, which the candidate carries, a `SocketError`'s `Socket(error)` by `Io.errorText`, the design first, and the program's other `Io.show` of an `Http` error follows.
 
 **Ernest's site.** Design §11's messages stay as Ernest's site speaks them, and a change to them is told to Ernest's session before it is built.
 
