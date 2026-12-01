@@ -76,6 +76,6 @@ Ernest answered issues 2 to 12 on 2026-11-29: lines 64, 66 and 68 to 72, decline
 
 86. **The guide splits an interpolation too long for a line into literals joined by `<>` and does not say where, and `ern format` leaves it whole.** Filed as Ernest's issue 37.
 
-    Taken: `ern format` will break strings joined by `<>` as its layout does, Ernest's item 195.
+    Taken: the style guide gives the rule, a string too long for its line split into strings joined by `<>` after each `\n` that more text follows and, where a line still does not fit, after the last space that fits, the space ending its string; `ern format` splits no string.
 
 87. **`Http`'s errors have no words, so a program that writes an `Io.Error` in words writes an `Http` error as a constructor.** Filed as Ernest's issue 38.

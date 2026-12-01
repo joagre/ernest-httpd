@@ -38,6 +38,7 @@ What comes when its condition does.
 - **Line 82**, its issue 30: the connection reads a file's later pieces through the file it opened, and the known issue of a file replaced during its download goes.
 - **Line 83**, its issue 31: a refusal holds no character of Bidi_Control nor U+2028 or U+2029, each written `\xHH`, the set §5 lists beside the control characters; §5's sentence names `ern`'s set in place of its list, read against report §11 then.
 - **Line 84**, its issue 32: the kernel kills a program when its helper `ern_exec` dies, E.23 saying the signal reaches the program and not what it started, and the Os page no longer calls the fault the installation's; the README's fault's line and the Session page's 1011 where the helper is killed, which has the helper end before the program, are read against them.
+- **Line 86**, its issue 37: when an archive brings the style guide's sentence for a string too long for its line, the program's strings split by hand are split again by it.
 
 **Ernest's site.** Design §11's messages stay as Ernest's site speaks them, and a change to them is told to Ernest's session before it is built.
 
