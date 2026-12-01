@@ -24,7 +24,7 @@
 /// - another count of arguments, with `usage: smoke host config.json`;
 /// - a configuration it cannot read, whose text `Config.parse` refuses, that
 ///   has no redirect host, or that lacks a `tls` or a `redirect` listener,
-///   with `smoke: `, the path, `: ` and the reason, the last two as
+///   with `smoke: `, the path, `: ` and the refusal, the last two as
 ///   `redirect-hosts must not be empty: []` and
 ///   `listeners must hold a tls listener and a redirect listener`.
 ///
@@ -105,8 +105,8 @@ export fn main() : Unit =
                     List.forEach(checked, fn(check) = Io.println(line(check)));
                     Os.exit(if List.all(checked, passed) then 0 else 1)
                 }
-              | Left(reason) -> {
-                    Io.printlnError("smoke: \{path}: \{reason}");
+              | Left(refusal) -> {
+                    Io.printlnError("smoke: \{path}: \{refusal}");
                     Os.exit(2)
                 }
             }
@@ -120,11 +120,11 @@ export fn main() : Unit =
 // the file system's checked: the files those rules name are the deployed
 // machine's, not the smoke test's; its first redirect host, whose check it
 // takes; and the ports of its first tls listener and its first redirect
-// listener, which the checks run on. A refusal is its reason: Config.reason
-// for a file Config refuses, and the smoke test's own for a configuration
+// listener, which the checks run on. A refusal is Config.errorText for a
+// file Config refuses, and the smoke test's own words for a configuration
 // without a redirect host or without either listener.
 fn configured(path : String) : Either(String, #(Config.Config, String, Int, Int)) = {
-    let config <- Either.mapLeft(parsed(path), Config.reason);
+    let config <- Either.mapLeft(parsed(path), Config.errorText);
     let redirectHost <- match config.redirectHosts {
         first :: _ -> Right(first)
       | [] -> Left("redirect-hosts must not be empty: []")
@@ -250,9 +250,9 @@ let javascript : String = "text/javascript; charset=utf-8"
 fn opened(scheme : String, host : String, port : Int) : Either(String, Address(Tcp.SocketMsg)) =
     match scheme {
         "https" ->
-            Either.mapLeft(Tcp.connectTls(host, port, Tcp.Verified(bundle), socketMs), Io.show)
+            Either.mapLeft(Tcp.connectTls(host, port, Tcp.Verified(bundle), socketMs), Io.errorText)
       | "http" ->
-            Either.mapLeft(Tcp.connect(host, port, socketMs), Io.show)
+            Either.mapLeft(Tcp.connect(host, port, socketMs), Io.errorText)
       | _ ->
             Left("the scheme \{scheme} is neither https nor http")
     }
@@ -266,7 +266,7 @@ fn answered(connection : Either(String, Address(Tcp.SocketMsg)),
     let socket <- connection;
     let got = Either.map(get(socket, "/", host, socketMs), shown);
     Tcp.close(socket);
-    let came <- Either.mapLeft(got, Io.show);
+    let came <- Either.mapLeft(got, Io.errorText);
     if came == wanted then Right(Unit) else Left(came)
 }
 
@@ -279,7 +279,7 @@ fn clientAnswered(connection : Either(String, Address(Tcp.SocketMsg)),
     let socket <- connection;
     let got = get(socket, client, host, socketMs);
     Tcp.close(socket);
-    let #(response, _) <- Either.mapLeft(got, Io.show);
+    let #(response, _) <- Either.mapLeft(got, Io.errorText);
     let contentType =
         Optional.withDefault(Http.header(response.headers, "Content-Type"), "with no type");
     let came = "\{response.status} \{contentType}";
@@ -316,12 +316,12 @@ fn shellOver(socket : Address(Tcp.SocketMsg),
              host : String,
              origin : String) : Either(String, Unit) = {
     let #(response, carried) <-
-        Either.mapLeft(upgrade(socket, path, host, origin, socketMs), Io.show);
+        Either.mapLeft(upgrade(socket, path, host, origin, socketMs), Io.errorText);
     let _ <- if response.status == 101 then Right(Unit) else Left(shown(#(response, <<>>)));
     let typed =
         masked(WebSocket.Text("{\"resize\": [24, 80]}"))
             <> masked(WebSocket.Binary(String.toUtf8("1 + 2\n")));
-    let _ <- Either.mapLeft(Tcp.write(socket, typed, socketMs), Io.show);
+    let _ <- Either.mapLeft(Tcp.write(socket, typed, socketMs), Io.errorText);
     // the server's messages, a piece of the terminal's output each, of at
     // most 1 MiB
     let decoder = WebSocket.decoder(WebSocket.FromServer, 1048576);
@@ -329,7 +329,7 @@ fn shellOver(socket : Address(Tcp.SocketMsg),
     let _ <- if attached == "new" then Right(Unit) else Left("attached \{attached}, not new");
     let _ <-
         Either.mapLeft(Tcp.write(socket, masked(WebSocket.Text("{\"stop\": true}")), socketMs),
-                       Io.show);
+                       Io.errorText);
     let code <- closeCode(socket, rest, <<>>);
     if code == 4004 then Right(Unit) else Left("Close(\{code})")
 }
@@ -356,7 +356,7 @@ fn closeCode(socket : Address(Tcp.SocketMsg),
             match Tcp.read(socket, socketMs) {
                 Right(bytes) -> closeCode(socket, rest, bytes)
               | Left(Io.Closed) -> Left("closed")
-              | Left(error) -> Left(Io.show(error))
+              | Left(error) -> Left(Io.errorText(error))
             }
     }
 }
@@ -457,7 +457,7 @@ fn outputUntil(socket : Address(Tcp.SocketMsg),
             match Tcp.read(socket, left) {
                 Right(bytes) -> outputUntil(socket, rest, bytes, test, word, output, time)
               | Left(Io.Timeout) -> Left(following(output, "nothing more within the time"))
-              | Left(error) -> Left(following(output, Io.show(error)))
+              | Left(error) -> Left(following(output, Io.errorText(error)))
             }
     }
 }
@@ -660,8 +660,8 @@ fn written() : Either(Io.Error, String) = {
 // while the rest pass, the client's among them; given a redirect
 // host the site does not have, its check fails with the 421, the check
 // asking for the host it is given; and against a port where nothing
-// listens every check fails and says `Io.Refused`, each in a connection of
-// its own. get, upgrade, masked and readOutput are the
+// listens every check fails and says `connection refused`, each in a
+// connection of its own. get, upgrade, masked and readOutput are the
 // requests they run with, and launch and terminate start and end the server
 // they run against.
 let checksASite = Test.Case(name = "checks a site and says what came", run = fn() = {
@@ -767,11 +767,11 @@ let checksASite = Test.Case(name = "checks a site and says what came", run = fn(
                          List.take(ok, 5) <> ["\{shellName}: failed: 403"],
                          misdirected,
                          List.map(named(nothing, nothing),
-                                  fn(name) = "\{name}: failed: Io.Refused"),
+                                  fn(name) = "\{name}: failed: connection refused"),
                          143))
         }
       | Left(error) ->
-            Test.Failed(Io.show(error))
+            Test.Failed(Io.errorText(error))
     }
 })
 
@@ -824,7 +824,7 @@ let checksACanonicalHostWithAPort =
                 Test.equal(#(lines, status), #(#(ok, ok), 143))
             }
           | Left(error) ->
-                Test.Failed(Io.show(error))
+                Test.Failed(Io.errorText(error))
         }
     })
 
@@ -920,7 +920,7 @@ type Ran = Ran(index : Int, outcome : Either(Io.Error, Os.Finished))
 // it cannot take, a file that is not there, one whose text breaks a rule,
 // `{}`, one with no redirect host, the fixture's emptied, and one
 // without a tls listener, the example site's, with `smoke: `, the path,
-// `: ` and the reason on standard error, nothing on standard output, and
+// `: ` and the refusal on standard error, nothing on standard output, and
 // the status 2, before any check runs; each is run by `ern run` on the
 // module's own compiled form, as make smoke runs it, at once.
 let refusesTheCommandLine = Test.Case(name = "refuses a command line it cannot take", run = fn() = {
@@ -955,7 +955,7 @@ let refusesTheCommandLine = Test.Case(name = "refuses a command line it cannot t
                        [refusal,
                         refusal,
                         refusal,
-                        refused("\{missing}: cannot read the file: Io.NotFound"),
+                        refused("\{missing}: cannot read the file: not found"),
                         refused("\{empty}: listeners is required"),
                         refused("\{unredirected}: redirect-hosts must not be empty: []"),
                         refused("examples/site/config.json: listeners must hold a tls listener and a redirect listener")])))

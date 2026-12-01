@@ -291,7 +291,7 @@ fn contentType(site : Site, path : Path) : String =
 // A file the file system refused to describe or to read, or did not answer
 // in time: said on standard error as pathLine writes it, and answered 500.
 fn refused(path : Path, cause : Io.Error) : #(Http.Response, Body) = {
-    Io.printlnError(pathLine(path, Io.show(cause)));
+    Io.printlnError(pathLine(path, Io.errorText(cause)));
     plain(500)
 }
 
@@ -308,8 +308,8 @@ fn refused(path : Path, cause : Io.Error) : #(Http.Response, Body) = {
 /// ### Examples
 ///
 /// ```ernest
-/// ErnestHttpd.Static.pathLine(Path("site/a\nb.txt"), "Io.Denied")
-/// // => "site/a\\x0Ab.txt: Io.Denied"
+/// ErnestHttpd.Static.pathLine(Path("site/a\nb.txt"), "permission denied")
+/// // => "site/a\\x0Ab.txt: permission denied"
 /// ```
 export fn pathLine(path : Path, text : String) : String = {
     let escapedPath = escaped(Path.toString(path));
@@ -582,8 +582,8 @@ fn served(checks : List(Check)) : Test.Result =
                                 fn(check) = compared(serve(check.site, check.request, 5000))),
                        List.map(checks, fn(check) = check.expected))
       | Left(error) -> {
-            let shownError = Io.show(error);
-            Test.Failed("cannot prepare \{scratch}: \{shownError}")
+            let errorText = Io.errorText(error);
+            Test.Failed("cannot prepare \{scratch}: \{errorText}")
         }
     }
 
@@ -1017,7 +1017,7 @@ let answersRefused = Test.Case(name = "answers a file it cannot read with 500", 
     let _ = Fs.setMode(secret, 0o600, 5000);
     let _ = Fs.setMode(locked, 0o600, 5000);
     Test.equal(#(result, String.fromUtf8(captured.stderr)),
-               #(Test.Passed, Some("\{secret}: Io.Denied\n\{locked}: Io.Denied\n")))
+               #(Test.Passed, Some("\{secret}: permission denied\n\{locked}: permission denied\n")))
 })
 
 // design §5: error answers a status's plain text, its phrase Http.reason's,
@@ -1033,8 +1033,8 @@ let writesErrors = Test.Case(name = "writes an error's response", run = fn() = m
                     plainError(404),
                     notFoundPage])
   | Left(cause) -> {
-        let shownError = Io.show(cause);
-        Test.Failed("cannot prepare \{scratch}: \{shownError}")
+        let errorText = Io.errorText(cause);
+        Test.Failed("cannot prepare \{scratch}: \{errorText}")
     }
 })
 
@@ -1051,7 +1051,7 @@ let escapesRefusedPaths = Test.Case(name = "escapes the path a refusal writes", 
     Test.equal(#(answer, String.fromUtf8(captured.stderr)),
                #(plainError(500),
                  Some("\{scratch}/\\xC2\\x9B31m\\xE2\\x80\\xAEtxt.exe\\xE2\\x80\\xA8forged: line"
-                          <> "\\x1B\\x7F\\\u{E9}\\xE2\\x81\\xA9\\xD8\\x9C: Io.Denied\n")))
+                          <> "\\x1B\\x7F\\\u{E9}\\xE2\\x81\\xA9\\xD8\\x9C: permission denied\n")))
 })
 
 // design §5: pathLine writes the path, `: ` and the text, the path's

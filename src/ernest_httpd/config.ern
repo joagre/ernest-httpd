@@ -8,7 +8,7 @@
 ///
 /// An error is a value: what kept the file from being read, a text that is
 /// not JSON, or the first field that breaks a rule, named from the file's
-/// top, `listeners[0].port`, with the value it refused. `reason` writes it
+/// top, `listeners[0].port`, with the value it refused. `errorText` writes it
 /// for the operator, who reads it after the file's path.
 ///
 /// A host is read from an authority, `host`, and compared in ASCII case: a
@@ -28,12 +28,12 @@
 /// What the operator reads, the value as JSON writes it:
 ///
 /// ```ernest
-/// #(ErnestHttpd.Config.reason(ErnestHttpd.Config.Invalid(field = "listeners[0].port",
-///                                                        rule = "be 0 to 65535",
-///                                                        value = Some("70000"))),
-///   ErnestHttpd.Config.reason(ErnestHttpd.Config.Invalid(field = "root",
-///                                                        rule = "is required",
-///                                                        value = None)))
+/// #(ErnestHttpd.Config.errorText(ErnestHttpd.Config.Invalid(field = "listeners[0].port",
+///                                                           rule = "be 0 to 65535",
+///                                                           value = Some("70000"))),
+///   ErnestHttpd.Config.errorText(ErnestHttpd.Config.Invalid(field = "root",
+///                                                           rule = "is required",
+///                                                           value = None)))
 /// // => #("listeners[0].port must be 0 to 65535: 70000", "root is required")
 /// ```
 
@@ -154,17 +154,16 @@ export fn parse(text : String) : Either(Error, Config) = {
                  =shell))
 }
 
-/// The error in prose, which the operator reads after the file's path:
-/// `cannot read the file: ` and the error, or `it is not UTF-8` in the
-/// error's place for a text that is not, without its bytes; `is not JSON: `
+/// The error in words, which the operator reads after the file's path:
+/// `cannot read the file: ` and the error as `Io.errorText` writes it,
+/// `not UTF-8` for a text that is not, without its bytes; `is not JSON: `
 /// and the error in words, where it stands and what was not expected or cannot
 /// be read; `names the member `, the name and ` twice`; or the field,
 /// ` must `, the rule, `: ` and the value refused, or, where there is no
 /// value, the field, a space and the rule.
-export fn reason(error : Error) : String =
+export fn errorText(error : Error) : String =
     match error {
-        Unreadable(Io.NotUtf8(_)) -> "cannot read the file: it is not UTF-8"
-      | Unreadable(cause) -> "cannot read the file: " <> Io.show(cause)
+        Unreadable(cause) -> "cannot read the file: " <> Io.errorText(cause)
       | NotJson(cause) -> notJson(cause)
       | Invalid(=field, =rule, value = Some(value)) -> "\{field} must \{rule}: \{value}"
       | Invalid(=field, =rule, value = None) -> "\{field} \{rule}"
@@ -870,7 +869,7 @@ let readsTheExample =
                                     messageLimit = 65536,
                                     hangup = 5000))))
       | Left(error) ->
-            Test.Failed(reason(error))
+            Test.Failed(errorText(error))
     })
 
 // design §4: a shell that is absent is None, and the rest stands.
@@ -1188,7 +1187,7 @@ let refusesControlNames =
                                      Some("\".w\\tasm\"")))]))
 
 // design §4: a text that names a member twice in one object is refused,
-// `NotJson`, a listener's and the configuration's, and its reason names the
+// `NotJson`, a listener's and the configuration's, and errorText names the
 // member as Json.encode writes it, U+007F as `\u007f`.
 let refusesRepeatedMembers =
     Test.Case(name = "refuses a member named twice",
@@ -1199,7 +1198,7 @@ let refusesRepeatedMembers =
                                        edited("\"root\": ",
                                               "\"d\u{7f}\": 1, \"d\u{7f}\": 2, \"root\": ")],
                                       fn(text) = match parse(text) {
-                                          Left(error) -> Some(#(error, reason(error)))
+                                          Left(error) -> Some(#(error, errorText(error)))
                                         | Right(_) -> None
                                       }),
                              [Some(#(NotJson(Json.RepeatedMember(name = "port")),
@@ -1469,27 +1468,29 @@ let readsCodePoints =
                                         fn(config) = Map.keys(config.contentTypes)),
                              Right([".\u{301}x"])))
 
-// design §4: the reasons in prose: a file that cannot be read, a text
+// design §4: the errors in words: a file that cannot be read, a text
 // that is not JSON, a rule broken by a value, the field, must, the rule and
 // the value, a field absent and a member of no field, the field and the
 // rule, and a value refused as parse refuses it.
-let writesReasons =
-    Test.Case(name = "writes an error in prose",
+let writesErrorTexts =
+    Test.Case(name = "writes an error in words",
               run = fn() =
-                  Test.equal([reason(Unreadable(Io.NotFound)),
-                              reason(NotJson(Json.UnexpectedEnd)),
-                              reason(Invalid(field = "limits.headers",
-                                             rule = "be above 0",
-                                             value = Some("0"))),
-                              reason(Invalid(field = "root", rule = "is required", value = None)),
-                              reason(Invalid(field = "roots",
-                                             rule = "is no field of the configuration",
-                                             value = None)),
+                  Test.equal([errorText(Unreadable(Io.NotFound)),
+                              errorText(NotJson(Json.UnexpectedEnd)),
+                              errorText(Invalid(field = "limits.headers",
+                                                rule = "be above 0",
+                                                value = Some("0"))),
+                              errorText(Invalid(field = "root",
+                                                rule = "is required",
+                                                value = None)),
+                              errorText(Invalid(field = "roots",
+                                                rule = "is no field of the configuration",
+                                                value = None)),
                               match parse(edited("\"port\": 8080", "\"port\": 70000")) {
-                                  Left(error) -> reason(error)
+                                  Left(error) -> errorText(error)
                                 | Right(_) -> "read"
                               }],
-                             ["cannot read the file: Io.NotFound",
+                             ["cannot read the file: not found",
                               "is not JSON: the text ends before its value does",
                               "limits.headers must be above 0: 0",
                               "root is required",
@@ -1513,7 +1514,7 @@ let writesJsonErrors =
                                        "{\n  \"a\": \"\\u12\"}",
                                        "[1E400]"],
                                       fn(text) = match parse(text) {
-                                          Left(error) -> reason(error)
+                                          Left(error) -> errorText(error)
                                         | Right(_) -> "read"
                                       }),
                              ["is not JSON: the text ends before its value does",
@@ -1650,8 +1651,8 @@ let readsFiles =
                                   Right(Some(#("access-log", "not be empty", Some("\"\""))))])
                   }
                 | Left(error) -> {
-                      let shownError = Io.show(error);
-                      Test.Failed("cannot prepare \{scratch}: \{shownError}")
+                      let errorText = Io.errorText(error);
+                      Test.Failed("cannot prepare \{scratch}: \{errorText}")
                   }
               })
 
@@ -1669,21 +1670,21 @@ let refusesALogDirectory =
                         Right(Some(#("listeners[0].port", "be 0 to 65535", Some("-1"))))])
         }
       | Left(error) -> {
-            let shownError = Io.show(error);
-            Test.Failed("cannot prepare \{scratch}: \{shownError}")
+            let errorText = Io.errorText(error);
+            Test.Failed("cannot prepare \{scratch}: \{errorText}")
         }
     })
 
 // design §4: a file that cannot be read, and one that is not UTF-8, whose
-// reason writes none of its bytes: `{"caf\xE9"}`, Latin-1.
+// errorText writes none of its bytes: `{"caf\xE9"}`, Latin-1.
 let refusesUnreadable = Test.Case(name = "refuses a file that cannot be read", run = fn() = {
     let _ = Fs.makeDir(Path(scratch), 5000);
     let _ = Fs.write(Path("\{scratch}/bytes.json"), <<255>>, 5000);
     let _ = Fs.write(Path("\{scratch}/latin1.json"), <<123, 34, 99, 97, 102, 233, 34, 125>>, 5000);
     Test.equal(#(read(Path("\{scratch}/nothing.json"), 5000),
                  read(Path("\{scratch}/bytes.json"), 5000),
-                 Either.mapLeft(read(Path("\{scratch}/latin1.json"), 5000), reason)),
+                 Either.mapLeft(read(Path("\{scratch}/latin1.json"), 5000), errorText)),
                #(Left(Unreadable(Io.NotFound)),
                  Left(Unreadable(Io.NotUtf8(<<255>>))),
-                 Left("cannot read the file: it is not UTF-8")))
+                 Left("cannot read the file: not UTF-8")))
 })

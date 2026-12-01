@@ -95,8 +95,8 @@ fn appended(path : Path, lines : List(String), ms : Int) : Unit =
         Right(Unit) ->
             Unit
       | Left(error) -> {
-            let shownError = Io.show(error);
-            Io.printlnError("\{path}: \{shownError}")
+            let errorText = Io.errorText(error);
+            Io.printlnError("\{path}: \{errorText}")
         }
     }
 
@@ -267,8 +267,8 @@ let appendsBatches =
                                                       fn(written) = "\{written}\n"))))
                   }
                 | Left(error) -> {
-                      let shownError = Io.show(error);
-                      Test.Failed("cannot prepare \{scratch}: \{shownError}")
+                      let errorText = Io.errorText(error);
+                      Test.Failed("cannot prepare \{scratch}: \{errorText}")
                   }
               })
 
@@ -302,7 +302,7 @@ let appendsWhatWaitsInOne =
             Address.call(log, Flush, 5000)
         });
         Test.equal(#(flushed, String.fromUtf8(captured.stderr)),
-                   #(Some(Unit), Some("\{path}: Io.NotFound\n")))
+                   #(Some(Unit), Some("\{path}: not found\n")))
     })
 
 // design §8: an append that fails is said on standard error with the path
@@ -317,5 +317,5 @@ let losesFailedAppends = Test.Case(name = "answers a flush after a failed append
         Address.call(log, Flush, 5000)
     });
     Test.equal(#(flushed, String.fromUtf8(captured.stderr)),
-               #(Some(Unit), Some("\{scratch}/none/access.log: Io.NotFound\n")))
+               #(Some(Unit), Some("\{scratch}/none/access.log: not found\n")))
 })

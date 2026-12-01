@@ -236,10 +236,10 @@ fn prepared(text : String) : Either(String, Config.Config) = {
         Fs.setModified(token, modified, 5000)
     };
     let _ <- Either.mapLeft(files, fn(error) = {
-        let shownError = Io.show(error);
-        "cannot prepare \{scratch}: \{shownError}"
+        let errorText = Io.errorText(error);
+        "cannot prepare \{scratch}: \{errorText}"
     });
-    Either.mapLeft(Config.parse(text), Config.reason)
+    Either.mapLeft(Config.parse(text), Config.errorText)
 }
 
 // An answer as a test compares it: served by the site, or the response's

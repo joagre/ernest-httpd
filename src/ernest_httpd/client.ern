@@ -481,10 +481,10 @@ let runsInABrowser = Test.Case(name = "runs a session in a browser", run = fn() 
 // the server ended where the scenario did not end it.
 fn walked() : Either(String, List(String)) receiving Heard = {
     let path <- Either.mapLeft(written(), fn(error) = {
-        let shownError = Io.show(error);
-        "cannot write \{scratch}: \{shownError}"
+        let errorText = Io.errorText(error);
+        "cannot write \{scratch}: \{errorText}"
     });
-    let #(server, ports) <- Either.mapLeft(Smoke.launch(path, ["plain"], None), Io.show);
+    let #(server, ports) <- Either.mapLeft(Smoke.launch(path, ["plain"], None), Io.errorText);
     let port = match ports {
         [one] -> one
       | _ -> fault("Smoke.launch answers a port for each kind")
@@ -519,11 +519,11 @@ fn terminated(server : Address(Os.ProgramMsg)) : Unit = {
 // ended at the scenario's line.
 fn servedOn(server : Address(Os.ProgramMsg),
             port : Int) : Either(String, #(List(String), Bool)) receiving Heard = {
-    let listening <- Either.mapLeft(Tcp.listen("127.0.0.1", 0), Io.show);
+    let listening <- Either.mapLeft(Tcp.listen("127.0.0.1", 0), Io.errorText);
     let me = self();
     let acceptor = spawn(fn() = accepting(listening, me));
     let outcome = {
-        let reportPort <- Either.mapLeft(Tcp.port(listening), Io.show);
+        let reportPort <- Either.mapLeft(Tcp.port(listening), Io.errorText);
         let #(browser, reader) <- browsed(port, reportPort);
         let lines = heard(scenario, [], server, false, Clock.monotonic() + scenarioMs);
         ended(browser, reader);
@@ -559,7 +559,7 @@ fn browsed(port : Int,
       | Left(Io.NotFound) ->
             Left("chromium is not on PATH: make test runs the client's test in it, the package chromium")
       | Left(error) ->
-            Left("cannot start chromium: " <> Io.show(error))
+            Left("cannot start chromium: " <> Io.errorText(error))
     }
 }
 
@@ -569,7 +569,7 @@ fn reading(browser : Address(Os.ProgramMsg), test : Address(Heard)) : Unit =
     match Os.read(browser, scenarioMs) {
         Right(Os.Exited(status)) -> send(test, BrowserEnded("exited with \{status}"))
       | Right(_) or Left(Io.Timeout) -> reading(browser, test)
-      | Left(error) -> send(test, BrowserEnded(Io.show(error)))
+      | Left(error) -> send(test, BrowserEnded(Io.errorText(error)))
     }
 
 // The browser ended by the termination signal and its end waited for, where

@@ -59,12 +59,12 @@ export fn main() : Unit receiving MainMsg =
 // path where it breaks a rule.
 fn started(path : String) : Unit receiving MainMsg =
     match Config.read(Path(path), 5000) {
-        Left(error) -> refused(path, Config.reason(error))
+        Left(error) -> refused(path, Config.errorText(error))
       | Right(config) -> serving(config)
     }
 
-fn refused(path : String, reason : String) : Unit = {
-    Io.printlnError("\{path}: \{reason}");
+fn refused(path : String, errorText : String) : Unit = {
+    Io.printlnError("\{path}: \{errorText}");
     Os.exit(1)
 }
 
@@ -142,8 +142,8 @@ fn kindName(kind : Config.Kind) : String =
 // port and the error, and after Denied on a port below 1024 the capability
 // that binds one.
 fn listenFailure(listener : Config.Listener, error : Io.Error) : String = {
-    let shownError = Io.show(error);
-    let said = "cannot listen on \{listener.address}:\{listener.port}: \{shownError}";
+    let errorText = Io.errorText(error);
+    let said = "cannot listen on \{listener.address}:\{listener.port}: \{errorText}";
     match error {
         Io.Denied when listener.port < 1024 ->
             "\{said}: a port below 1024 needs CAP_NET_BIND_SERVICE"
@@ -317,10 +317,10 @@ let usage : String = "usage: ernest_httpd [--config-dir dir] config.json\n"
 // line on standard error and nothing on standard output: a command line of
 // another count of arguments than one, or of a word that begins with `-`,
 // `--help` and `-`, with the usage and the status 2; a configuration that
-// breaks a rule with the path and the reason, and the status 1; and a
+// breaks a rule with the path and Config.errorText, and the status 1; and a
 // listen that fails, its port taken, and a TLS listen whose certificate's
 // file holds none, each with `cannot listen on`, the address, the port and
-// the error as Io.show writes it, the file's name and what is wrong for the
+// the error as Io.errorText writes it, the file's name and what is wrong for the
 // certificate, and the status 1.
 let refusesStarts = Test.Case(name = "refuses what it cannot serve", run = fn() = {
     let result = {
@@ -351,14 +351,13 @@ let refusesStarts = Test.Case(name = "refuses what it cannot serve", run = fn() 
                         Right(#(1, "", "\{scratch}/bad.json: listeners is required\n")),
                         Right(#(1,
                                 "",
-                                "cannot listen on 127.0.0.1:\{port}: "
-                                    <> "Io.Other(\"address already in use\")\n")),
+                                "cannot listen on 127.0.0.1:\{port}: address already in use\n")),
                         Right(#(1,
                                 "",
-                                "cannot listen on 127.0.0.1:0: Io.Other(\""
-                                    <> "\{scratch}/empty.pem: no certificate\")\n"))])
+                                "cannot listen on 127.0.0.1:0: "
+                                    <> "\{scratch}/empty.pem: no certificate\n"))])
       | Left(error) ->
-            Test.Failed(Io.show(error))
+            Test.Failed(Io.errorText(error))
     }
 })
 
@@ -435,10 +434,10 @@ let saysListenFailures = Test.Case(name = "says what a listen that fails needs",
                 listenFailure(listenerOn(1023), Io.Denied),
                 listenFailure(listenerOn(1024), Io.Denied),
                 listenFailure(listenerOn(443), Io.Other("address already in use"))],
-               ["cannot listen on 0.0.0.0:80: Io.Denied\{needs}",
-                "cannot listen on 0.0.0.0:1023: Io.Denied\{needs}",
-                "cannot listen on 0.0.0.0:1024: Io.Denied",
-                "cannot listen on 0.0.0.0:443: Io.Other(\"address already in use\")"])
+               ["cannot listen on 0.0.0.0:80: permission denied\{needs}",
+                "cannot listen on 0.0.0.0:1023: permission denied\{needs}",
+                "cannot listen on 0.0.0.0:1024: permission denied",
+                "cannot listen on 0.0.0.0:443: address already in use"])
 })
 
 // The response to a GET of the target naming the host, written to the
@@ -466,7 +465,7 @@ fn next(socket : Address(Tcp.SocketMsg)) : String =
 fn connecting(port : Int) : String =
     match Tcp.connect("127.0.0.1", port, 5000) {
         Right(_) -> "connected"
-      | Left(error) -> Io.show(error)
+      | Left(error) -> Io.errorText(error)
     }
 
 // The program's answers on its plain, its TLS and its redirect listener,
@@ -572,7 +571,7 @@ fn closing(socket : Address(Tcp.SocketMsg), decoder : WebSocket.Decoder) : Strin
                     Io.show(other)
             }
       | Left(error) ->
-            Io.show(error)
+            Io.errorText(error)
     }
 
 // design §1, §2, §3, §9, §11, §12: the program, its modules together, says
@@ -640,7 +639,7 @@ let servesAndEnds = Test.Case(name = "serves the site and ends in order", run = 
                        143,
                        true,
                        ["closed", "closed", "closed"],
-                       ["Io.Refused", "Io.Refused", "Io.Refused"],
+                       ["connection refused", "connection refused", "connection refused"],
                        Some(#(["\"GET /.well-known/acme-challenge/token-1 HTTP/1.1\" 200 11",
                                "\"GET /a.txt HTTP/1.1\" 200 5",
                                "\"GET /a.txt HTTP/1.1\" 200 5",
@@ -708,7 +707,7 @@ let servesTheExample = Test.Case(name = "serves the example site", run = fn() = 
         let _ <- Fs.makeDir(Path("build/examples/site"), 5000);
         let config <-
             Either.mapLeft(Config.read(Path("examples/site/config.json"), 5000),
-                           fn(error) = Io.Other(Config.reason(error)));
+                           fn(error) = Io.Other(Config.errorText(error)));
         let text <- example("config.json");
         let path <-
             written("example.json", portsZeroed(Optional.withDefault(String.fromUtf8(text), "")));
@@ -775,6 +774,6 @@ let servesTheExample = Test.Case(name = "serves the example site", run = fn() = 
     };
     match result {
         Right(#(outcome, wanted)) -> Test.equal(outcome, wanted)
-      | Left(error) -> Test.Failed(Io.show(error))
+      | Left(error) -> Test.Failed(Io.errorText(error))
     }
 })

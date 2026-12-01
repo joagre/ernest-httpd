@@ -174,8 +174,8 @@ export fn serve(shell : Config.Shell,
                     alarmed(state, shell, false))
         }
       | Left(error) -> {
-            let shownError = Io.show(error);
-            Io.printlnError("cannot start \{name}: \{shownError}");
+            let errorText = Io.errorText(error);
+            Io.printlnError("cannot start \{name}: \{errorText}");
             unstarted(sessions, shell.hangup)
         }
     }
@@ -1069,7 +1069,7 @@ let waitsOutATimedOutWrite = Test.Case(name = "waits out a write past its deadli
                        #("ready\r\n", "nothing", "Wrote", "[a]", "Wrote", "beta\r\n"))
         }
       | Left(error) ->
-            Test.Failed(Io.show(error))
+            Test.Failed(Io.errorText(error))
     }
 })
 
@@ -1453,7 +1453,7 @@ let refusesAnUnstartedCommand =
         });
         Test.equal(#(ended, String.fromUtf8(captured.stderr)),
                    #(#("Ended(4003)", "Returned"),
-                     Some("cannot start no-such-program-of-ernest-httpd: Io.NotFound\n")))
+                     Some("cannot start no-such-program-of-ernest-httpd: not found\n")))
     })
 
 // design §12: at the end a program that does not exit at the hangup of its

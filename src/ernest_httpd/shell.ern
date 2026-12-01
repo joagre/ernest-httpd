@@ -966,7 +966,7 @@ fn opened(sessions : Sessions.Sessions,
                        else
                            Left(Io.Other("answered \{response.status}"))
                    },
-                   Io.show)
+                   Io.errorText)
 
 fn sent(client : Client, message : WebSocket.Message) : Client = {
     let _ = Tcp.write(client.socket, Smoke.masked(message), 5000);
@@ -1001,7 +1001,7 @@ fn decodedNext(client : Client) : #(Either(String, WebSocket.Message), Client) =
               | Left(Io.Closed) ->
                     #(Left("closed"), client)
               | Left(error) ->
-                    #(Left(Io.show(error)), client)
+                    #(Left(Io.errorText(error)), client)
             }
     }
 
@@ -1250,7 +1250,7 @@ fn pinged(client : Client, count : Int) : #(String, Int) = {
     else match Tcp.write(client.socket, pings, 200) {
         Right(Unit) -> pinged(client, count + 1)
       | Left(Io.Timeout) -> #("held", count)
-      | Left(error) -> #(Io.show(error), count)
+      | Left(error) -> #(Io.errorText(error), count)
     }
 }
 
@@ -1297,7 +1297,8 @@ let holdsAClientThatReadsNothing =
             let client <- opened(sessions, timeouts, [], <<>>);
             let #(held, count) = pinged(client, 0);
             let _ <- if held == "held" then Right(Unit) else Left(held);
-            let client <- Either.mapLeft(drained(client, count * pingsAWrite * pongSize), Io.show);
+            let client <-
+                Either.mapLeft(drained(client, count * pingsAWrite * pongSize), Io.errorText);
             let _ = sent(client, WebSocket.Close(code = Some(1000), reason = ""));
             let #(closing, client) = afterPongs(client);
             Right(#(held, closing, messages(client, 1), ended()))
@@ -1569,7 +1570,7 @@ fn outputsToTheClose(socket : Address(Tcp.SocketMsg), acc : Bytes) : Either(Stri
                 Left(Int.toString(Bytes.size(acc)) <> " bytes, not whole outputs")
         }
       | Left(error) ->
-            Left(Io.show(error))
+            Left(Io.errorText(error))
     }
 
 // What the client read to the close, as a test compares it: `the outputs

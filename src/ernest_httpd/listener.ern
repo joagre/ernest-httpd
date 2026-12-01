@@ -98,7 +98,7 @@ fn accepted(socket : Address(Tcp.ListenerMsg),
       | Left(Io.Timeout) ->
             accepted(socket, listener, idle)
       | Left(error) -> {
-            Io.printlnError("cannot accept: " <> Io.show(error));
+            Io.printlnError("cannot accept: " <> Io.errorText(error));
             Left(error)
         }
     }
@@ -294,7 +294,8 @@ fn listening(idle : Int,
              connections : Int,
              perAddress : Int) : Either(String, #(Address(ListenerMsg), Int)) receiving Seen = {
     let config <-
-        Either.mapLeft(Config.parse(configuration(idle, connections, perAddress)), Config.reason);
+        Either.mapLeft(Config.parse(configuration(idle, connections, perAddress)),
+                       Config.errorText);
     listeningUnder(config)
 }
 
@@ -304,8 +305,8 @@ fn listening(idle : Int,
 fn listeningUnder(config : Config.Config) : Either(String,
                                                    #(Address(ListenerMsg), Int)) receiving Seen = {
     let _ <- Either.mapLeft(prepared(), fn(error) = {
-        let shownError = Io.show(error);
-        "cannot prepare \{scratch}: \{shownError}"
+        let errorText = Io.errorText(error);
+        "cannot prepare \{scratch}: \{errorText}"
     });
     let server =
         Connection.Server(=config,
@@ -318,11 +319,11 @@ fn listeningUnder(config : Config.Config) : Either(String,
                        let port <- Tcp.port(socket);
                        Right(#(spawnMonitored(fn() = serve(socket, server), Ended), port))
                    },
-                   Io.show)
+                   Io.errorText)
 }
 
 fn client(port : Int) : Either(String, Address(Tcp.SocketMsg)) =
-    Either.mapLeft(Tcp.connect("127.0.0.1", port, 5000), Io.show)
+    Either.mapLeft(Tcp.connect("127.0.0.1", port, 5000), Io.errorText)
 
 // The status of the response to a GET of the target written to the socket,
 // read within the milliseconds, and the size of its body, or the error.
@@ -437,10 +438,10 @@ fn servingBeside(socket : Address(Tcp.ListenerMsg),
 // `::1` is served and the second is closed at once, without a response.
 let capsA64 = Test.Case(name = "counts the addresses of one /64 together", run = fn() = {
     let result = {
-        let _ <- Either.mapLeft(prepared(), Io.show);
-        let config <- Either.mapLeft(Config.parse(configuration(60000, 4, 2)), Config.reason);
-        let socket <- Either.mapLeft(Tcp.listen("::1", 0), Io.show);
-        let port <- Either.mapLeft(Tcp.port(socket), Io.show);
+        let _ <- Either.mapLeft(prepared(), Io.errorText);
+        let config <- Either.mapLeft(Config.parse(configuration(60000, 4, 2)), Config.errorText);
+        let socket <- Either.mapLeft(Tcp.listen("::1", 0), Io.errorText);
+        let port <- Either.mapLeft(Tcp.port(socket), Io.errorText);
         let server =
             Connection.Server(=config,
                               site = Static.site(config.root, config.contentTypes),
@@ -448,9 +449,9 @@ let capsA64 = Test.Case(name = "counts the addresses of one /64 together", run =
                               log = adapted(self(), Logged),
                               sessions = None);
         let listener = spawnMonitored(fn() = servingBeside(socket, server, "::2"), Ended);
-        let first <- Either.mapLeft(Tcp.connect("::1", port, 5000), Io.show);
+        let first <- Either.mapLeft(Tcp.connect("::1", port, 5000), Io.errorText);
         let one <- got(first, "/a.txt", [], 5000);
-        let second <- Either.mapLeft(Tcp.connect("::1", port, 5000), Io.show);
+        let second <- Either.mapLeft(Tcp.connect("::1", port, 5000), Io.errorText);
         let refused = next(second);
         Right(#(one, refused, prompt(stopped(listener))))
     };
@@ -484,7 +485,7 @@ let endsInOrder = Test.Case(name = "ends its connections when told to stop", run
         let silentEnd = next(silent);
         let servedEnd = next(served);
         let refused = match Tcp.connect("127.0.0.1", port, 5000) {
-            Left(error) -> Io.show(error)
+            Left(error) -> Io.errorText(error)
           | Right(_) -> "connected"
         };
         Right(#(one, end, silentEnd, servedEnd, refused, logged([])))
@@ -494,7 +495,7 @@ let endsInOrder = Test.Case(name = "ends its connections when told to stop", run
                        #("Returned", true),
                        "closed",
                        "closed",
-                       "Io.Refused",
+                       "connection refused",
                        ["GET /a.txt HTTP/1.1 200 5"])))
 })
 
@@ -510,7 +511,7 @@ fn countedToTheClose(socket : Address(Tcp.SocketMsg), count : Int) : Either(Stri
     match Tcp.read(socket, 5000) {
         Right(bytes) -> countedToTheClose(socket, count + Bytes.size(bytes))
       | Left(Io.Closed) -> Right(count)
-      | Left(error) -> Left(Io.show(error))
+      | Left(error) -> Left(Io.errorText(error))
     }
 
 // design §7: told to stop, the listener ends a connection writing a file's
@@ -528,7 +529,7 @@ let endsWritingPieces =
                 Either.mapLeft(Fs.write(Path("\{scratch}/site/long.bin"),
                                         Bytes.repeat(<<0x6c>>, longSize),
                                         5000),
-                               Io.show);
+                               Io.errorText);
             let socket <- client(port);
             let get =
                 Http.Request(method = "GET",
@@ -584,11 +585,13 @@ let endsAWaitingWrite =
     Test.Case(name = "ends a connection whose response's first write waits", run = fn() = {
         let page = Path("\{scratch}/site/404.html");
         let result = {
-            let config <- Either.mapLeft(Config.parse(configuration(60000, 4, 4)), Config.reason);
+            let config <-
+                Either.mapLeft(Config.parse(configuration(60000, 4, 4)), Config.errorText);
             let #(listener, port) <-
                 listeningUnder(Config.Config(..config, timeouts.write = 600000));
             let _ <-
-                Either.mapLeft(Fs.write(page, Bytes.repeat(<<0x6e>>, longSize), 5000), Io.show);
+                Either.mapLeft(Fs.write(page, Bytes.repeat(<<0x6e>>, longSize), 5000),
+                               Io.errorText);
             let socket <- client(port);
             let get =
                 fn(target) =
@@ -600,7 +603,7 @@ let endsAWaitingWrite =
                                        <<>>);
             let _ <-
                 Either.mapLeft(Tcp.write(socket, get("/missing.txt") <> get("/a.txt"), 5000),
-                               Io.show);
+                               Io.errorText);
             let first = receive {
                 Logged(AccessLog.Entry(=request, =status, =size)) -> {
                     let requestText = Optional.withDefault(request, "-");
@@ -648,9 +651,9 @@ let endsAWaitingWrite =
 // which §7 rules out.
 let endsWithItsAcceptor = Test.Case(name = "ends when its acceptor ends", run = fn() = {
     let #(result, captured) = Test.capture(fn() = {
-        let _ <- Either.mapLeft(prepared(), Io.show);
-        let config <- Either.mapLeft(Config.parse(configuration(200, 4, 4)), Config.reason);
-        let socket <- Either.mapLeft(Tcp.listen("127.0.0.1", 0), Io.show);
+        let _ <- Either.mapLeft(prepared(), Io.errorText);
+        let config <- Either.mapLeft(Config.parse(configuration(200, 4, 4)), Config.errorText);
+        let socket <- Either.mapLeft(Tcp.listen("127.0.0.1", 0), Io.errorText);
         let server =
             Connection.Server(=config,
                               site = Static.site(config.root, config.contentTypes),
@@ -730,28 +733,25 @@ let retriesAtTheLimit =
         let idle = 1000;
         let limit = 64;
         let result = {
-            let path <- Either.mapLeft(configured(idle, 2 * limit, 2 * limit), Io.show);
+            let path <- Either.mapLeft(configured(idle, 2 * limit, 2 * limit), Io.errorText);
             let #(program, ports) <-
-                Either.mapLeft(Smoke.launch(path, ["plain"], Some(limit)), Io.show);
+                Either.mapLeft(Smoke.launch(path, ["plain"], Some(limit)), Io.errorText);
             let port = match ports {
                 [one] -> one
               | _ -> fault("Smoke.launch answers a port for each kind")
             };
             let since = Clock.monotonic();
             let held <- List.tryMap(List.repeat(port, limit), client);
-            let line <- Either.mapLeft(errorLine(program, ""), Io.show);
+            let line <- Either.mapLeft(errorLine(program, ""), Io.errorText);
             let waiting <- client(port);
             List.forEach(held, Tcp.close);
             let answer = got(waiting, "/a.txt", [close], idle + 5000);
             let waited = Clock.monotonic() - since >= idle;
-            let status <- Either.mapLeft(Smoke.terminate(program), Io.show);
+            let status <- Either.mapLeft(Smoke.terminate(program), Io.errorText);
             Right(#(line, answer, waited, status))
         };
         Test.equal(result,
-                   Right(#("cannot accept: Io.Other(\"too many open files\")",
-                           Right(#(200, 5)),
-                           true,
-                           143)))
+                   Right(#("cannot accept: too many open files", Right(#(200, 5)), true, 143)))
     })
 
 // A stand-in for a connection, which waits until it is ended.
@@ -793,9 +793,9 @@ fn endingWithAShell(me : Address(Seen),
 let endsAShell = Test.Case(name = "closes a shell at its end", run = fn() = {
     let me = self();
     let result = {
-        let _ <- Either.mapLeft(prepared(), Io.show);
-        let config <- Either.mapLeft(Config.parse(configuration(5000, 4, 4)), Config.reason);
-        let socket <- Either.mapLeft(Tcp.listen("127.0.0.1", 0), Io.show);
+        let _ <- Either.mapLeft(prepared(), Io.errorText);
+        let config <- Either.mapLeft(Config.parse(configuration(5000, 4, 4)), Config.errorText);
+        let socket <- Either.mapLeft(Tcp.listen("127.0.0.1", 0), Io.errorText);
         let server =
             Connection.Server(=config,
                               site = Static.site(config.root, config.contentTypes),
@@ -869,9 +869,9 @@ let closesAnUnplacedSocket =
     Test.Case(name = "closes a socket given at the stop and not yet placed", run = fn() = {
         let me = self();
         let result = {
-            let _ <- Either.mapLeft(prepared(), Io.show);
-            let config <- Either.mapLeft(Config.parse(configuration(5000, 4, 4)), Config.reason);
-            let socket <- Either.mapLeft(Tcp.listen("127.0.0.1", 0), Io.show);
+            let _ <- Either.mapLeft(prepared(), Io.errorText);
+            let config <- Either.mapLeft(Config.parse(configuration(5000, 4, 4)), Config.errorText);
+            let socket <- Either.mapLeft(Tcp.listen("127.0.0.1", 0), Io.errorText);
             let server =
                 Connection.Server(=config,
                                   site = Static.site(config.root, config.contentTypes),
@@ -883,7 +883,7 @@ let closesAnUnplacedSocket =
                 ShellSpawned(shell) -> Right(shell)
               | after 5000 -> Left("no shell")
             };
-            let #(client, given) <- Either.mapLeft(connectedPair(), Io.show);
+            let #(client, given) <- Either.mapLeft(connectedPair(), Io.errorText);
             Tcp.give(given, Process.fromAddress(listener));
             send(listener, Accepted(Right(given)));
             send(listener, Stop);

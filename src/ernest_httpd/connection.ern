@@ -327,7 +327,7 @@ fn readPiece(path : Path, offset : Int, count : Int, ms : Int) : Optional(Bytes)
             None
         }
       | Left(error) -> {
-            Io.printlnError(Static.pathLine(path, Io.show(error)));
+            Io.printlnError(Static.pathLine(path, Io.errorText(error)));
             None
         }
     }
@@ -476,7 +476,7 @@ fn sockets(server : Server) : Either(String,
                        serving(socket, server);
                        Right(#(client, socket))
                    },
-                   Io.show)
+                   Io.errorText)
 
 // The server of the scratch site, with the deadlines given, on a listener
 // that is not the redirect listener; the test's process is its log.
@@ -487,10 +487,10 @@ fn served(idle : Int, head : Int) : Either(String, Server) receiving Seen =
 // it has a shell; the test's process is its log.
 fn serverOf(text : String) : Either(String, Server) receiving Seen = {
     let _ <- Either.mapLeft(prepared(), fn(error) = {
-        let shownError = Io.show(error);
-        "cannot prepare \{scratch}: \{shownError}"
+        let errorText = Io.errorText(error);
+        "cannot prepare \{scratch}: \{errorText}"
     });
-    let config <- Either.mapLeft(Config.parse(text), Config.reason);
+    let config <- Either.mapLeft(Config.parse(text), Config.errorText);
     Right(Server(=config,
                  site = Static.site(config.root, config.contentTypes),
                  challenge = None,
@@ -579,7 +579,7 @@ fn tlsConnected(client : Client) : Either(String, Address(Tcp.SocketMsg)) receiv
                          | after 10000 -> Left(Io.Timeout)
                        }
                    },
-                   Io.show)
+                   Io.errorText)
 }
 
 // A response as a test compares it: its status, its headers, a Date that
@@ -592,7 +592,7 @@ fn exchanged(client : Address(Tcp.SocketMsg),
              requests : List(Http.Request)) : Either(String, List(Answer)) = {
     let bytes =
         List.foldLeft(requests, <<>>, fn(acc, request) = acc <> Http.renderRequest(request, <<>>));
-    let _ <- Either.mapLeft(Tcp.write(client, bytes, 5000), Io.show);
+    let _ <- Either.mapLeft(Tcp.write(client, bytes, 5000), Io.errorText);
     let #(_, answers) <- List.tryFold(requests, #(<<>>, []), fn(#(carried, acc), request) = {
         let #(response, rest) <- received(client, carried, request.method);
         Right(#(rest, response :: acc))
@@ -663,11 +663,11 @@ fn headOfFile(last : List(Http.Header)) : Answer =
 
 // The answer of an error's plain text.
 fn plain(status : Int, last : List(Http.Header)) : Answer =
-    Answer(=status, headers = first <> [textType] <> last, body = Some(errorText(status)))
+    Answer(=status, headers = first <> [textType] <> last, body = Some(errorBody(status)))
 
 // An error's plain text, as Static.error writes it: the status, its phrase,
 // Http.reason's, and a line feed.
-fn errorText(status : Int) : String = {
+fn errorBody(status : Int) : String = {
     let phrase = Http.reason(status);
     "\{status} \{phrase}\n"
 }
@@ -677,7 +677,7 @@ fn length(text : String) : Http.Header =
 
 // The answer of a refusal, which closes the connection.
 fn refused(status : Int) : Answer =
-    plain(status, [closing, length(errorText(status))])
+    plain(status, [closing, length(errorBody(status))])
 
 // The entries the connection told the log for its next `count` responses,
 // by remote address, request, status and size; nothing is waited for
@@ -761,7 +761,7 @@ fn written(idle : Int,
            head : Int,
            bytes : Bytes) : Either(String, #(Answer, String, List(String))) receiving Seen = {
     let client <- connected(idle, head);
-    let _ <- Either.mapLeft(Tcp.write(client, bytes, 5000), Io.show);
+    let _ <- Either.mapLeft(Tcp.write(client, bytes, 5000), Io.errorText);
     let #(response, _) <- received(client, <<>>, "GET");
     let entries = told(1);
     Right(#(response, next(client), entries))
@@ -915,7 +915,7 @@ let refusesRequests = Test.Case(name = "refuses a request it does not serve", ru
 // naming its phrase, which Http.reason names none (design §5).
 let refusesHeads = Test.Case(name = "refuses a head it cannot read", run = fn() = {
     fn entry(status : Int) : List(String) = {
-        let size = String.size(errorText(status));
+        let size = String.size(errorBody(status));
         ["127.0.0.1 - \{status} \{size}"]
     };
     let long = "GET /" <> String.repeat("a", 64) <> " HTTP/1.1\r\n\r\n";
@@ -958,11 +958,12 @@ fn trickled(client : Address(Tcp.SocketMsg), bytes : Bytes, index : Int) : Eithe
         Left("the head's \{index} bytes ran out before an answer")
     else {
         let _ <-
-            Either.mapLeft(Tcp.write(client, Bytes.slice(bytes, index, index + 1), 5000), Io.show);
+            Either.mapLeft(Tcp.write(client, Bytes.slice(bytes, index, index + 1), 5000),
+                           Io.errorText);
         match Tcp.read(client, 10) {
             Right(read) -> Right(read)
           | Left(Io.Timeout) -> trickled(client, bytes, index + 1)
-          | Left(error) -> Left(Io.show(error))
+          | Left(error) -> Left(Io.errorText(error))
         }
     }
 
@@ -1026,7 +1027,8 @@ let closesSilently = Test.Case(name = "closes a silent connection", run = fn() =
     };
     let gone = {
         let client <- connected(5000, 5000);
-        let _ <- Either.mapLeft(Tcp.write(client, String.toUtf8("GET /a.txt HT"), 5000), Io.show);
+        let _ <-
+            Either.mapLeft(Tcp.write(client, String.toUtf8("GET /a.txt HT"), 5000), Io.errorText);
         Tcp.close(client);
         Right(#("", ended()))
     };
@@ -1065,13 +1067,13 @@ fn pipelined(write : Int) : Either(String,
         Either.mapLeft(Fs.write(Path("\{scratch}/site/large.bin"),
                                 Bytes.repeat(<<0x6c>>, largeSize),
                                 5000),
-                       Io.show);
+                       Io.errorText);
     let timeouts = Config.Timeouts(..server.config.timeouts, =write);
     let #(client, socket) <-
         sockets(Server(..server, config = Config.Config(..server.config, =timeouts)));
     let requests =
         Bytes.repeat(Http.renderRequest(request("GET", "/large.bin", 1, [host]), <<>>), largeAsked);
-    let _ <- Either.mapLeft(Tcp.write(client, requests, 5000), Io.show);
+    let _ <- Either.mapLeft(Tcp.write(client, requests, 5000), Io.errorText);
     Right(#(client, socket))
 }
 
@@ -1113,7 +1115,7 @@ fn readToTheClose(client : Address(Tcp.SocketMsg), acc : Bytes) : Either(String,
     match Tcp.read(client, 5000) {
         Right(bytes) -> readToTheClose(client, acc <> bytes)
       | Left(Io.Closed) -> Right(acc)
-      | Left(error) -> Left(Io.show(error))
+      | Left(error) -> Left(Io.errorText(error))
     }
 
 // The large file's responses in the bytes a client read to the close,
@@ -1259,7 +1261,7 @@ fn siteFile(name : String, bytes : Bytes) : Either(String, Unit) =
                        let _ <- Fs.write(path, bytes, 5000);
                        Fs.setModified(path, modified, 5000)
                    },
-                   Io.show)
+                   Io.errorText)
 
 // What a client's GET of a file read, as a test compares it: `the file`
 // where it is the file's bytes, and otherwise their count.
@@ -1282,7 +1284,8 @@ let writesPieces =
             let client <- connectedTo(server);
             let get = request("GET", "/pieces.bin", 1, [host]);
             let _ <-
-                Either.mapLeft(Tcp.write(client, Http.renderRequest(get, <<>>), 5000), Io.show);
+                Either.mapLeft(Tcp.write(client, Http.renderRequest(get, <<>>), 5000),
+                               Io.errorText);
             let #(response, rest) <-
                 Either.mapLeft(Http.readResponse(client, <<>>, Http.defaultLimits, 5000), Io.show);
             let #(body, beyond) <-
@@ -1340,7 +1343,7 @@ fn longAsked(client : Address(Tcp.SocketMsg)) : Either(String, Unit) =
     Either.mapLeft(Tcp.write(client,
                              Http.renderRequest(request("GET", "/long.bin", 1, [host]), <<>>),
                              5000),
-                   Io.show)
+                   Io.errorText)
 
 // The bytes carried and then what the client's socket carries, until they
 // are at least the count.
@@ -1349,7 +1352,7 @@ fn readAtLeast(client : Address(Tcp.SocketMsg), acc : Bytes, count : Int) : Eith
         Right(acc)
     else match Tcp.read(client, 5000) {
         Right(bytes) -> readAtLeast(client, acc <> bytes, count)
-      | Left(error) -> Left(Io.show(error))
+      | Left(error) -> Left(Io.errorText(error))
     }
 
 // What a client read of the long file to the close, its response and its
@@ -1459,8 +1462,8 @@ fn changedWhileWritten(content : Bytes,
 // long file is cut to its first piece, so that each read the connection
 // makes after the cut answers none, said as the file ended before its
 // size, or its mode is made 0, so that each read is refused, said as
-// Io.Denied, while the connection's writes wait on a client that has read
-// its first piece; the client then reads on, whole pieces of the file,
+// `permission denied`, while the connection's writes wait on a client that
+// has read its first piece; the client then reads on, whole pieces of the file,
 // read before the change, fewer than all, and the close, and the
 // connection returns.
 let closesWhereAPieceIsShort =
@@ -1469,7 +1472,7 @@ let closesWhereAPieceIsShort =
         let path = Path("\{scratch}/site/long.bin");
         let _ = Fs.setMode(path, 0o600, 5000);
         let truncate = fn() = siteFile("long.bin", Bytes.slice(content, 0, Static.piece));
-        let lock = fn() = Either.mapLeft(Fs.setMode(path, 0, 5000), Io.show);
+        let lock = fn() = Either.mapLeft(Fs.setMode(path, 0, 5000), Io.errorText);
         let #(cut, whileCut) = Test.capture(fn() = changedWhileWritten(content, truncate));
         let #(refused, whileRefused) = Test.capture(fn() = changedWhileWritten(content, lock));
         let _ = Fs.setMode(path, 0o600, 5000);
@@ -1481,7 +1484,7 @@ let closesWhereAPieceIsShort =
                    #(closed,
                      Some("\{path}: the file ended before its size\n"),
                      closed,
-                     Some("\{path}: Io.Denied\n")))
+                     Some("\{path}: permission denied\n")))
     })
 
 // What a client of a TLS listener that wrote plain text reads first: `no
@@ -1589,7 +1592,7 @@ fn framed(client : Address(Tcp.SocketMsg),
         Right(#([], rest)) ->
             match Tcp.read(client, 5000) {
                 Right(bytes) -> framed(client, rest, bytes, count)
-              | Left(error) -> [Io.show(error)]
+              | Left(error) -> [Io.errorText(error)]
             }
       | Right(#(messages, rest)) -> {
             let shown = List.map(List.take(messages, count), fn(message) = match message {
@@ -1647,7 +1650,7 @@ let upgrades = Test.Case(name = "upgrades a request on the shell's path", run = 
         let bytes =
             Http.renderRequest(upgrade, <<>>)
                 <> Smoke.masked(WebSocket.Ping(String.toUtf8("carried")));
-        let _ <- Either.mapLeft(Tcp.write(client, bytes, 5000), Io.show);
+        let _ <- Either.mapLeft(Tcp.write(client, bytes, 5000), Io.errorText);
         let #(response, rest) <-
             Either.mapLeft(Http.readResponse(client, <<>>, Http.defaultLimits, 5000), Io.show);
         let decoder = WebSocket.decoder(WebSocket.FromServer, 4096);
@@ -1656,7 +1659,7 @@ let upgrades = Test.Case(name = "upgrades a request on the shell's path", run = 
             Either.mapLeft(Tcp.write(client,
                                      Smoke.masked(WebSocket.Close(code = Some(1000), reason = "")),
                                      5000),
-                           Io.show);
+                           Io.errorText);
         let close = framed(client, decoder, <<>>, 1);
         let upgradeEnd = next(client);
         let upgradeEntries = told(1);
