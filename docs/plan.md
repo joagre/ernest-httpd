@@ -39,6 +39,8 @@ What comes when its condition does.
 - **Line 83**, its issue 31: a refusal holds no character of Bidi_Control nor U+2028 or U+2029, each written `\xHH`, the set §5 lists beside the control characters; §5's sentence names `ern`'s set in place of its list, read against report §11 then.
 - **Line 84**, its issue 32: the kernel kills a program when its helper `ern_exec` dies, E.23 saying the signal reaches the program and not what it started, and the Os page no longer calls the fault the installation's; the README's fault's line and the Session page's 1011 where the helper is killed, which has the helper end before the program, are read against them.
 
+**The template's launcher.** When the template's tag that answers its issue 18 comes, after Ernest's 0.13.0, the launcher names the remedy, `ernest_httpd: cannot run ern: put ern on PATH, or name it with ERN=`, and the README's line on the launcher's refusals and the launcher's test take its text (the log's *The template's fix for issue 18*).
+
 **Ernest's site.** Design §11's messages stay as Ernest's site speaks them, and a change to them is told to Ernest's session before it is built.
 
 **The WebSocket.** When a second program asks for one, the user decides whether `web_socket.ern` becomes a package, of its own or under `Http`'s namespace in `ernest-http` (the log's *The WebSocket stays the program's*).
