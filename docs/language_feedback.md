@@ -107,3 +107,5 @@ Ernest answered issues 2 to 12 on 2026-11-29: lines 64, 66 and 68 to 72, decline
     Taken: §11.6 says each line of a doc example is measured with the indentation and the `/// ` before it, in Ernest's `cf2dca76`.
 
 91. **A test that captures a line `Io.log` writes sees the time before it where `ern test`'s standard error is a file or a pipe, and no time where it is a terminal.** Filed as Ernest's issue 43.
+
+    Taken: under `Test.capture`, `Io.log` will write no time, E.1's sentence on `log` gaining the clause, Ernest's MVP 4.5 item 198.
