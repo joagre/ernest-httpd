@@ -58,11 +58,15 @@ Ernest answered issues 2 to 12 on 2026-11-29: lines 64, 66 and 68 to 72, decline
 
 75. **A close with bytes it never read resets the connection and drops what the kernel holds, and the far end reads an orderly close.** Filed as Ernest's issue 23.
 
+    Taken: E.18 says a close drops what arrived unread, up to what the kernel's buffer for receiving holds as it begins, and a read after a reset answers `Closed`, in Ernest's 0.13.0; its candidate `afc9f833` carries the second alone.
+
 76. **No function writes an `Io.Error` in words, and `Io.show` writes `NotUtf8` with every byte.** Filed as Ernest's issue 24.
 
     Taken: `Io.errorText`, in Ernest's 0.13.0, which the program writes since its candidate.
 
 77. **A running program is `beam.smp` to the host, and a run that is no node writes no pid file.** Filed as Ernest's issue 25.
+
+    Taken in part: the deployment guide's *Stopping* finds a run that is no node by `pgrep -f` on its program, in Ernest's 0.13.0; a process under the program's name is not taken, the host naming a process by its executable, a reason agreed with.
 
 78. **`ern run`'s refusal of a `--config-dir` that names nothing does not name `ern config`.** Filed as Ernest's issue 26.
 
@@ -81,6 +85,8 @@ Ernest answered issues 2 to 12 on 2026-11-29: lines 64, 66 and 68 to 72, decline
     Taken: E.23 says `readForever` answers no `Left`, in Ernest's 0.13.0, and the session's clause for one faults since its candidate.
 
 82. **`Fs` reads no file kept open, so a file read in ranges is two files where another is renamed over it between them.** Filed as Ernest's issue 30.
+
+    Taken in part: E.17 says each call opens its path anew, in Ernest's 0.13.0; the read through a file kept open waits on Ernest's proposal, its MVP 4.5 item 186.
 
 83. **`ern`'s refusal writes a path's bidirectional controls raw, so a path can reorder the refusal's line on a terminal.** Filed as Ernest's issue 31.
 

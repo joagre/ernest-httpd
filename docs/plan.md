@@ -26,9 +26,9 @@ What comes when its condition does.
 - **Line 45**, Ernest's 285: `Smoke` matches `Io`'s error for a certificate that does not verify.
 - **Line 50**, its 308: the certificate, its key and `next`, copied between the tests' modules, and `Smoke`'s exported test helpers become declarations only tests see; `isControl` and the byte's escape, copied in `Config`, `Static` and `AccessLog`, and `lists`, in `Connection` and `Shell`, become one each that the modules share.
 - **Line 67**, its issue 7: `Config`'s `isAsciiLetter` gives way to `Char`'s.
-- **Line 75**, its issue 23: E.18 now has a close with unread bytes reset; the connection's tests that read to a close take what a read after a reset answers once Ernest's round on what a close holds decides it, and the refusal of a request whose client still sends is weighed again if the closer then reads and drops what arrives.
+- **Line 75**, its issue 23: a close drops what arrived unread, up to the kernel's buffer for receiving, and a read after a reset answers `Closed`; the connection's tests that read to a close take `Closed`, and the refusal of a request whose client still sends is weighed again against the drop.
 - **Line 77**, its issue 25: the guide's sentence finds a run's process by `pgrep -f` on its program, as the README's *The process* does, and the line goes with the release.
-- **Line 82**, its issue 30: the connection reads a file's later pieces through the file it opened, and the known issue of a file replaced during its download goes.
+- **Line 82**, its issue 30: once Ernest's proposal for a file kept open, its item 186, is built, the connection reads a file's later pieces through the file it opened, and the known issue of a file replaced during its download goes.
 - **Line 91**, its issue 43: a capture takes `Io.log`'s line with no time, so the tests compare a captured line as it comes, and `Smoke.untimed` stays for the end-to-end tests, which read the launched server's standard error on a pipe, its doc and design §13 following.
 
 **The template's launcher.** When the template's tag that answers its issue 18 comes, after Ernest's 0.13.0, the launcher names the remedy, `ernest_httpd: cannot run ern: put ern on PATH, or name it with ERN=`, and the README's line on the launcher's refusals and the launcher's test take its text (the log's *The template's fix for issue 18*).
