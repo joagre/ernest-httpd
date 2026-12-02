@@ -97,7 +97,7 @@ fn appended(path : Path, lines : List(String), ms : Int) : Unit =
             Unit
       | Left(error) -> {
             let errorText = Io.errorText(error);
-            Io.printlnError("\{path}: \{errorText}")
+            Io.log("\{path}: \{errorText}")
         }
     }
 
@@ -305,7 +305,7 @@ let appendsWhatWaitsInOne =
             };
             Address.call(log, Flush, 5000)
         });
-        Test.equal(#(flushed, String.fromUtf8(captured.stderr)),
+        Test.equal(#(flushed, Optional.map(String.fromUtf8(captured.stderr), Smoke.untimed)),
                    #(Some(Unit), Some("\{path}: not found\n")))
     })
 
@@ -320,6 +320,6 @@ let losesFailedAppends = Test.Case(name = "answers a flush after a failed append
         send(log, entry(None));
         Address.call(log, Flush, 5000)
     });
-    Test.equal(#(flushed, String.fromUtf8(captured.stderr)),
+    Test.equal(#(flushed, Optional.map(String.fromUtf8(captured.stderr), Smoke.untimed)),
                #(Some(Unit), Some("\{scratch}/none/access.log: not found\n")))
 })

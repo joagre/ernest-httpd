@@ -175,7 +175,7 @@ export fn serve(shell : Config.Shell,
         }
       | Left(error) -> {
             let errorText = Io.errorText(error);
-            Io.printlnError("cannot start \{name}: \{errorText}");
+            Io.log("cannot start \{name}: \{errorText}");
             unstarted(sessions, shell.hangup)
         }
     }
@@ -1451,7 +1451,7 @@ let refusesAnUnstartedCommand =
             send(session, Attach(shell("shell")));
             #(next("shell"), sessionEnded())
         });
-        Test.equal(#(ended, String.fromUtf8(captured.stderr)),
+        Test.equal(#(ended, Optional.map(String.fromUtf8(captured.stderr), Smoke.untimed)),
                    #(#("Ended(4003)", "Returned"),
                      Some("cannot start no-such-program-of-ernest-httpd: not found\n")))
     })

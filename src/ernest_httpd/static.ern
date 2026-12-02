@@ -291,7 +291,7 @@ fn contentType(site : Site, path : Path) : String =
 // A file the file system refused to describe or to read, or did not answer
 // in time: said on standard error as pathLine writes it, and answered 500.
 fn refused(path : Path, cause : Io.Error) : #(Http.Response, Body) = {
-    Io.printlnError(pathLine(path, Io.errorText(cause)));
+    Io.log(pathLine(path, Io.errorText(cause)));
     plain(500)
 }
 
@@ -1014,7 +1014,7 @@ let answersRefused = Test.Case(name = "answers a file it cannot read with 500", 
                                          plainError(500))]));
     let _ = Fs.setMode(secret, 0o600, 5000);
     let _ = Fs.setMode(locked, 0o600, 5000);
-    Test.equal(#(result, String.fromUtf8(captured.stderr)),
+    Test.equal(#(result, Optional.map(String.fromUtf8(captured.stderr), Smoke.untimed)),
                #(Test.Passed, Some("\{secret}: permission denied\n\{locked}: permission denied\n")))
 })
 
@@ -1046,7 +1046,7 @@ let escapesRefusedPaths = Test.Case(name = "escapes the path a refusal writes", 
         Path("\{scratch}/\u{9B}31m\u{202E}txt.exe\u{2028}forged: "
                  <> "line\u{1B}\u{7F}\\\u{E9}\u{2069}\u{61C}");
     let #(answer, captured) = Test.capture(fn() = compared(refused(path, Io.Denied)));
-    Test.equal(#(answer, String.fromUtf8(captured.stderr)),
+    Test.equal(#(answer, Optional.map(String.fromUtf8(captured.stderr), Smoke.untimed)),
                #(plainError(500),
                  Some("\{scratch}/\\xC2\\x9B31m\\xE2\\x80\\xAEtxt.exe\\xE2\\x80\\xA8forged: "
                           <> "line\\x1B\\x7F\\\u{E9}\\xE2\\x81\\xA9\\xD8\\x9C: permission "

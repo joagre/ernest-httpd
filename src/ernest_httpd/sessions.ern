@@ -160,7 +160,7 @@ fn admitted(held : Held,
     let fromAddress = Map.size(Map.filter(held.startedFrom, fn(_, from) = from == address));
     match turnedAway(held.shell, running, fromAddress, List.size(made)) {
         Some(line) -> {
-            Io.printlnError(line);
+            Io.log(line);
             send(shell, Session.Unavailable);
             held
         }
@@ -168,7 +168,7 @@ fn admitted(held : Held,
             let config = held.shell;
             let timeouts = held.timeouts;
             let sessions = adapted(self(), SessionEnding);
-            Io.printlnError("a shell started, " <> Int.toString(running + 1) <> " running");
+            Io.log("a shell started, " <> Int.toString(running + 1) <> " running");
             let session =
                 spawnMonitored(fn() = Session.serve(config, timeouts, size, sessions),
                                SessionEnded);
@@ -434,9 +434,10 @@ fn shown(told : Session.Told) : String =
 fn stop(sessions : Sessions) : Bool =
     Address.call(sessions.address, Stop, 5000) == Some(Unit)
 
-// What was written to standard error, as text.
+// What was written to standard error, as text, the time Io.log writes
+// before each line dropped.
 fn written(captured : Test.Captured) : String =
-    Optional.withDefault(String.fromUtf8(captured.stderr), "?")
+    Smoke.untimed(Optional.withDefault(String.fromUtf8(captured.stderr), "?"))
 
 // The lines written to standard error, the refusal dropped from those after
 // the first count, so that a poll that met it any number of times compares

@@ -58,7 +58,9 @@
 /// `masked`; and a shell's attach and its output read until a test passes,
 /// `readOutput`. So is the server they run against, started by its
 /// launcher on a configuration, under a limit of open files where one is
-/// given, `launch`, and ended by the termination signal, `terminate`.
+/// given, `launch`, and ended by the termination signal, `terminate`. The
+/// tests compare what the server says on standard error as `untimed` gives
+/// it, the time `Io.log` writes before each line dropped.
 ///
 /// ## Examples
 ///
@@ -608,6 +610,48 @@ fn exited(program : Address(Os.ProgramMsg)) : Either(Io.Error, Int) =
     }
 
 //
+// Standard error
+//
+
+/// The text without the time `Io.log` writes before a line, dropped from
+/// the start of each line that begins with one: RFC 3339 in UTC to the
+/// millisecond and a space, `2026-12-02T21:02:06.543Z `, a digit at each
+/// digit's place and each mark where it stands. Any other line stays as
+/// written, and so does each line feed. It stands for what `Test.capture`
+/// lacks, line 91 of docs/language_feedback.md: under `ern test` a capture
+/// holds the time where its standard error is a file or a pipe and none
+/// where it is a terminal.
+export fn untimed(text : String) : String =
+    String.fromList(untimedFrom(String.toList(text)))
+
+// The characters from a line's start on, the time dropped from the start of
+// that line and of each after it.
+fn untimedFrom(chars : List(Char)) : List(Char) = {
+    let #(line, rest) = List.splitWhile(timeDropped(chars), fn(char) = char != '\n');
+    match rest {
+        lineFeed :: next -> line <> (lineFeed :: untimedFrom(next))
+      | [] -> line
+    }
+}
+
+// The characters without the time Io.log writes where they begin with one.
+fn timeDropped(chars : List(Char)) : List(Char) = {
+    let count = List.size(timeForm);
+    let head = List.take(chars, count);
+    if List.size(head) == count && List.all(List.zip(head, timeForm), fitsTheForm) then
+        List.drop(chars, count)
+    else
+        chars
+}
+
+// The time Io.log writes before a line, a digit at each `0` and each other
+// character as it stands.
+let timeForm : List(Char) = String.toList("0000-00-00T00:00:00.000Z ")
+
+fn fitsTheForm(#(char, mark) : #(Char, Char)) : Bool =
+    if mark == '0' then Char.isAsciiDigit(char) else char == mark
+
+//
 // Tests
 //
 
@@ -876,6 +920,41 @@ let answersAnEndedProgram =
         };
         Test.equal(result, Right(#(3, 3)))
     })
+
+// design §13: the time Io.log writes first on a line the server says on
+// standard error, where Ernest's own lines carry one, is dropped by
+// untimed from the start of each line that begins with one, RFC 3339 in
+// UTC to the millisecond and a space: a line with one loses it and a line
+// without one stays; so does a line that only resembles one, a space for
+// its T, a digit too few, a letter for a digit or no space after its Z,
+// and a line with one past its start; and of several lines each is read
+// alone, the line feeds and an empty line kept.
+let dropsTheTimes = Test.Case(name = "drops the time Io.log writes before each line", run = fn() = {
+    let mixed =
+        "2026-12-02T21:02:06.543Z first\n"
+            <> "second\n"
+            <> "2026-12-02T21:02:07.001Z third\n\n"
+            <> " 2026-12-02T21:02:07.002Z indented\n"
+            <> "2026-12-02T21:02:07.003Z last, with no line feed";
+    let mixedUntimed =
+        "first\nsecond\nthird\n\n 2026-12-02T21:02:07.002Z indented\nlast, with no line feed";
+    Test.equal([untimed("2026-12-02T21:02:06.543Z a line by log\n"),
+                untimed("a line by printlnError\n"),
+                untimed("2026-12-02 21:02:06.543Z a space for its T\n"),
+                untimed("2026-12-02T21:02:06.54Z a digit too few\n"),
+                untimed("2026-12-02T21:02:O6.543Z a letter for a digit\n"),
+                untimed("2026-12-02T21:02:06.543Zno space after its Z\n"),
+                untimed("past its start 2026-12-02T21:02:06.543Z here\n"),
+                untimed(mixed)],
+               ["a line by log\n",
+                "a line by printlnError\n",
+                "2026-12-02 21:02:06.543Z a space for its T\n",
+                "2026-12-02T21:02:06.54Z a digit too few\n",
+                "2026-12-02T21:02:O6.543Z a letter for a digit\n",
+                "2026-12-02T21:02:06.543Zno space after its Z\n",
+                "past its start 2026-12-02T21:02:06.543Z here\n",
+                mixedUntimed])
+})
 
 // design §13: the checks run on the ports of the configuration's first tls
 // listener and its first redirect listener, 443 and 80 for the fixture,

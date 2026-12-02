@@ -124,7 +124,7 @@ fn listening(listener : Config.Listener,
             spawnMonitored(fn() = Listener.serve(socket, server), ListenerEnded)
         }
       | Left(error) -> {
-            Io.printlnError(listenFailure(listener, error));
+            Io.log(listenFailure(listener, error));
             Os.exit(1)
         }
     }
@@ -175,7 +175,7 @@ fn waiting(started : Started) : Unit receiving MainMsg =
         }
       | ListenerEnded(down) -> {
             stopped(started, List.size(started.listeners) - 1);
-            Io.printlnError("a listener ended: " <> Io.show(down.reason));
+            Io.log("a listener ended: " <> Io.show(down.reason));
             Os.exit(1)
         }
     }
@@ -321,7 +321,10 @@ let usage : String = "usage: ernest_httpd [--config-dir dir] config.json\n"
 // listen that fails, its port taken, and a TLS listen whose certificate's
 // file holds none, each with `cannot listen on`, the address, the port and
 // the error as Io.errorText writes it, the file's name and what is wrong for the
-// certificate, and the status 1.
+// certificate, and the status 1. Standard error is a pipe, where Ernest's own
+// lines carry a time: the two refusals are written by Io.printlnError, with
+// none, and each `cannot listen on` line by Io.log, its time first, each
+// line compared without it, as Smoke.untimed drops it.
 let refusesStarts = Test.Case(name = "refuses what it cannot serve", run = fn() = {
     let result = {
         let taken <- Tcp.listen("127.0.0.1", 0);
@@ -341,21 +344,30 @@ let refusesStarts = Test.Case(name = "refuses what it cannot serve", run = fn() 
         Tcp.closeListener(taken);
         Right(#(outcomes, port))
     };
+    // the status, standard output, standard error without the time Io.log
+    // writes, and whether its line began with one
+    let comparedUntimed =
+        fn(outcome) = Either.map(compared(outcome), fn(#(status, stdout, stderr)) = {
+            let said = Smoke.untimed(stderr);
+            #(status, stdout, said, said != stderr)
+        });
     match result {
         Right(#(outcomes, port)) ->
-            Test.equal(List.map(outcomes, compared),
-                       [Right(#(2, "", usage)),
-                        Right(#(2, "", usage)),
-                        Right(#(2, "", usage)),
-                        Right(#(2, "", usage)),
-                        Right(#(1, "", "\{scratch}/bad.json: listeners is required\n")),
+            Test.equal(List.map(outcomes, comparedUntimed),
+                       [Right(#(2, "", usage, false)),
+                        Right(#(2, "", usage, false)),
+                        Right(#(2, "", usage, false)),
+                        Right(#(2, "", usage, false)),
+                        Right(#(1, "", "\{scratch}/bad.json: listeners is required\n", false)),
                         Right(#(1,
                                 "",
-                                "cannot listen on 127.0.0.1:\{port}: address already in use\n")),
+                                "cannot listen on 127.0.0.1:\{port}: address already in use\n",
+                                true)),
                         Right(#(1,
                                 "",
                                 "cannot listen on 127.0.0.1:0: \{scratch}/empty.pem: no "
-                                    <> "certificate\n"))])
+                                    <> "certificate\n",
+                                true))])
       | Left(error) ->
             Test.Failed(Io.errorText(error))
     }

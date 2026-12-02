@@ -6,14 +6,14 @@ What remains to be built, in order, and the milestones done. Why anything is the
 
 - **Live:** release 0.2.0 serves Ernest's site at https://ernest-lang.org, with the shell, on `ern 0.12.0`, since the switch on 2026-11-29 (the log's *The switch*). `ernest-epx` releases after it (the log's *0.12.0 tagged*); release 0.3.0, tagged on 2026-11-30, is not deployed on its own, the site staying on 0.2.0 until Ernest's 0.13.0 is deployed (the log's *The site waits for 0.13.0*).
 - **Next:** milestone 4, the rise to Ernest's 0.13.0 once it is released.
-- **Ernest:** floor 0.13, built against Ernest's candidate `ern 0.13.0+afc9f833`, installed on 2026-12-01 (the log's *Interpolation on the candidate* and *The candidate afc9f833*), and `main` is pushed once 0.13.0 is published, since its sources build on no earlier release. Lines 35, 45, 50, 62, 65 and 67 of the language feedback wait on Ernest, each with its answer beneath it, and lines 73 to 84, 86 to 88 and 90 on their answers.
+- **Ernest:** floor 0.13, built against Ernest's candidate `ern 0.13.0+afc9f833`, installed on 2026-12-01 (the log's *Interpolation on the candidate* and *The candidate afc9f833*), and `main` is pushed once 0.13.0 is published, since its sources build on no earlier release. Lines 35, 45, 50, 62, 65 and 67 of the language feedback wait on Ernest, each with its answer beneath it, lines 73 to 84, 86 to 88 and 90 on their answers, and line 91 on its issue.
 - **The site's deployment** is Ernest's since 2026-11-30, its `site/deploy/`, and the shell's cap read is its plan's item 185 (the log's *The split*).
 
 ## Milestone 4: Ernest's 0.13.0
 
 What Ernest's 0.13.0 brings, each a step with its log entry when built.
 
-**The rise.** When Ernest releases 0.13.0, the program is built against the release in place of its candidate, `Http` comes as the package `http` that `make lib` fills, and each line it answers is taken as *Ernest's answers* says, line 74's `Http.writeBody` and line 79's `Io.log` among them.
+**The rise.** When Ernest releases 0.13.0, the program is built against the release in place of its candidate, `Http` comes as the package `http` that `make lib` fills, and each line whose answer the program took on the candidate goes, read against the release.
 
 ## Outside the milestones
 
@@ -25,15 +25,11 @@ What comes when its condition does.
 
 - **Line 45**, Ernest's 285: `Smoke` matches `Io`'s error for a certificate that does not verify.
 - **Line 50**, its 308: the certificate, its key and `next`, copied between the tests' modules, and `Smoke`'s exported test helpers become declarations only tests see; `isControl` and the byte's escape, copied in `Config`, `Static` and `AccessLog`, and `lists`, in `Connection` and `Shell`, become one each that the modules share.
-- **Line 62**, its issue 2: design §4's row of the key says that a key that is not the certificate's is refused at the start.
 - **Line 67**, its issue 7: `Config`'s `isAsciiLetter` gives way to `Char`'s.
 - **Line 75**, its issue 23: E.18 now has a close with unread bytes reset; the connection's tests that read to a close take what a read after a reset answers once Ernest's round on what a close holds decides it, and the refusal of a request whose client still sends is weighed again if the closer then reads and drops what arrives.
 - **Line 77**, its issue 25: the guide's sentence finds a run's process by `pgrep -f` on its program, as the README's *The process* does, and the line goes with the release.
-- **Line 78**, its issue 26: `ern run`'s refusal of a missing `--config-dir` names `ern config`, and the README's node paragraph is read against it.
-- **Line 79**, its issue 27: the lines the server writes for its log take `Io.log`, and its answers to the one who started it, the usage and a refused configuration, stay `Io.printlnError`, as Ernest's rule divides them, the design first.
 - **Line 82**, its issue 30: the connection reads a file's later pieces through the file it opened, and the known issue of a file replaced during its download goes.
-- **Line 83**, its issue 31: a refusal holds no character of Bidi_Control nor U+2028 or U+2029, each written `\xHH`, the set §5 lists beside the control characters; §5's sentence names `ern`'s set in place of its list, read against report §11 then.
-- **Line 84**, its issue 32: the kernel kills a program when its helper `ern_exec` dies, E.23 saying the signal reaches the program and not what it started, and the Os page no longer calls the fault the installation's; the README's fault's line and the Session page's 1011 where the helper is killed, which has the helper end before the program, are read against them.
+- **Line 91**, its issue 43: where a capture answers what `Io.log` wrote in one form, the tests compare it as it comes and `Smoke.untimed` goes.
 
 **The template's launcher.** When the template's tag that answers its issue 18 comes, after Ernest's 0.13.0, the launcher names the remedy, `ernest_httpd: cannot run ern: put ern on PATH, or name it with ERN=`, and the README's line on the launcher's refusals and the launcher's test take its text (the log's *The template's fix for issue 18*).
 

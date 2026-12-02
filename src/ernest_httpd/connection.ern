@@ -323,11 +323,11 @@ fn readPiece(path : Path, offset : Int, count : Int, ms : Int) : Optional(Bytes)
         Right(bytes) when Bytes.size(bytes) == count ->
             Some(bytes)
       | Right(_) -> {
-            Io.printlnError(Static.pathLine(path, "the file ended before its size"));
+            Io.log(Static.pathLine(path, "the file ended before its size"));
             None
         }
       | Left(error) -> {
-            Io.printlnError(Static.pathLine(path, Io.errorText(error)));
+            Io.log(Static.pathLine(path, Io.errorText(error)));
             None
         }
     }
@@ -1482,9 +1482,9 @@ let closesWhereAPieceIsShort =
         let _ = Fs.setMode(path, 0o600, 5000);
         let closed = Right(#([], "Returned", "cut after whole pieces"));
         Test.equal(#(cut,
-                     String.fromUtf8(whileCut.stderr),
+                     Optional.map(String.fromUtf8(whileCut.stderr), Smoke.untimed),
                      refused,
-                     String.fromUtf8(whileRefused.stderr)),
+                     Optional.map(String.fromUtf8(whileRefused.stderr), Smoke.untimed)),
                    #(closed,
                      Some("\{path}: the file ended before its size\n"),
                      closed,

@@ -10,7 +10,7 @@ Line 73 was found on 2026-11-30 against `ern 0.12.0`, by the launcher's test as 
 
 Lines 76 to 81 were found the same day against `ern 0.12.0`, by the release review's readers at `f488ca0` and by the agent that built §12's reader, and filed the same day by the Feedback form, issues 24 to 29. Line 82 was found the same day against `ern 0.12.0`, as the session checked the round's finding of a later piece's read, and filed so, issue 30. Lines 83 and 84 were found the same day against `ern 0.12.0`, by the release review's second round at `8158bea`, and filed so, issues 31 and 32.
 
-Line 86 was found on 2026-12-01 against `ern 0.13.0+534071b4`, by the agent that rewrote the sources with interpolation, and filed the same day by the Feedback form, issue 37. Line 87 was found the same day against it, by the agent that took `Io.errorText`, and filed so, issue 38. Lines 88 and 90 were found on 2026-12-02 against `ern 0.13.0+afc9f833`, by the agent that split the strings by the style guide, and filed so, issues 39 and 41.
+Line 86 was found on 2026-12-01 against `ern 0.13.0+534071b4`, by the agent that rewrote the sources with interpolation, and filed the same day by the Feedback form, issue 37. Line 87 was found the same day against it, by the agent that took `Io.errorText`, and filed so, issue 38. Lines 88 and 90 were found on 2026-12-02 against `ern 0.13.0+afc9f833`, by the agent that split the strings by the style guide, and filed so, issues 39 and 41. Line 91 was found the same day against it, as the session read the tests against line 79's `Io.log`, and filed so, issue 43.
 
 Ernest answered lines 35 to 60 on 2026-11-26 with `ern 0.11.0+ab68ef61`; the lines it built, and those it declined for reasons agreed with, are gone (the log's *Ernest's answers to lines 35 to 60*), and each that stays has its answer beneath it. Lines 36, 37 and 61, built for 0.12.0, went at the floor's rise to `ern 0.12.0+99ee3c62`, and line 57, declined for a reason agreed with, the same day (the log's *Ernest's verdicts on c4553aa8*, *The floor at 0.12* and *The WebSocket stays the program's*).
 
@@ -38,7 +38,7 @@ Ernest answered issues 2 to 12 on 2026-11-29: lines 64, 66 and 68 to 72, decline
 
 62. **`Tcp.listenTls` takes a key that is not the certificate's, and every handshake then fails.** Filed as Ernest's issue 2.
 
-    Taken, for after the launch: `listenTls` will refuse the key, Ernest's MVP 4.5's item 180.
+    Taken: `listenTls` refuses the key, `key.pem: not the certificate's key`, in Ernest's 0.13.0, and design §4's row of the key says so since its candidate.
 
 65. **The guide's passage on strings names `toString` alone.** Filed as Ernest's issue 5.
 
@@ -66,7 +66,11 @@ Ernest answered issues 2 to 12 on 2026-11-29: lines 64, 66 and 68 to 72, decline
 
 78. **`ern run`'s refusal of a `--config-dir` that names nothing does not name `ern config`.** Filed as Ernest's issue 26.
 
+    Taken: the refusal names `ern config --config-dir dir`, in Ernest's 0.13.0; the README's node paragraph, which has the directory made by `ern config` before the first run, stands.
+
 79. **On a standard error that is a file, the node's lines carry a time and the program's own do not.** Filed as Ernest's issue 27.
+
+    Taken: `Io.log`, in Ernest's 0.13.0, which writes every line the server says on standard error but its two refusals since its candidate.
 
 80. **An empty path is answered `NotFound` by `Fs` and `Invalid` by `Os`, and E.17 says neither.** Filed as Ernest's issue 28.
 
@@ -80,7 +84,11 @@ Ernest answered issues 2 to 12 on 2026-11-29: lines 64, 66 and 68 to 72, decline
 
 83. **`ern`'s refusal writes a path's bidirectional controls raw, so a path can reorder the refusal's line on a terminal.** Filed as Ernest's issue 31.
 
+    Taken: `ern` writes a path's bidirectional controls and line and paragraph separators as `\xHH`, in Ernest's 0.13.0, the set design §5 names since its candidate.
+
 84. **The Os page calls `the runtime's helper ern_exec failed` a fault of the installation, and a kill of the helper from outside gives it.** Filed as Ernest's issue 32.
+
+    Taken: E.23 calls the failure the runtime's own and says that on Linux the kernel kills the program with its helper, in Ernest's 0.13.0; the README's fault line and the Session page's 1011, the helper ending before the program, stand.
 
 86. **The guide splits an interpolation too long for a line into literals joined by `<>` and does not say where, and `ern format` leaves it whole.** Filed as Ernest's issue 37.
 
@@ -97,3 +105,5 @@ Ernest answered issues 2 to 12 on 2026-11-29: lines 64, 66 and 68 to 72, decline
 90. **Report §11.6 lays out a doc block's example and does not say whether its 100 columns count the `/// ` before it.** Filed as Ernest's issue 41.
 
     Taken: §11.6 says each line of a doc example is measured with the indentation and the `/// ` before it, in Ernest's `cf2dca76`.
+
+91. **A test that captures a line `Io.log` writes sees the time before it where `ern test`'s standard error is a file or a pipe, and no time where it is a terminal.** Filed as Ernest's issue 43.

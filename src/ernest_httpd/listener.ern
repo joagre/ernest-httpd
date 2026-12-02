@@ -98,7 +98,7 @@ fn accepted(socket : Address(Tcp.ListenerMsg),
       | Left(Io.Timeout) ->
             accepted(socket, listener, idle)
       | Left(error) -> {
-            Io.printlnError("cannot accept: " <> Io.errorText(error));
+            Io.log("cannot accept: " <> Io.errorText(error));
             Left(error)
         }
     }
@@ -751,7 +751,8 @@ let retriesAtTheLimit =
             };
             let since = Clock.monotonic();
             let held <- List.tryMap(List.repeat(port, limit), client);
-            let line <- Either.mapLeft(errorLine(program, ""), Io.errorText);
+            let line <-
+                Either.mapLeft(Either.map(errorLine(program, ""), Smoke.untimed), Io.errorText);
             let waiting <- client(port);
             List.forEach(held, Tcp.close);
             let answer = got(waiting, "/a.txt", [close], idle + 5000);
