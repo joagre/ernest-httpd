@@ -316,7 +316,7 @@ fn serving(started : Started, state : Serving) : Unit receiving SessionMsg =
       | Answered(Right(Os.Stderr(_))) ->
             fault("a terminal's read answers Stdout alone (report Appendix E.23)")
       | Answered(Left(_)) ->
-            serving(started, readNext(started, Serving(..state, reading = false)))
+            fault("Os.readForever answers no Left (report Appendix E.23)")
       | ReaderEnded(_) -> {
             // a read that faulted: the terminal is read no more, and the
             // program is killed at once

@@ -311,7 +311,7 @@ fn piecesSent(connection : Connection, path : Path, size : Int, written : Int) :
         let timeouts = connection.server.config.timeouts;
         let count = Int.min(Static.piece, size - written);
         let bytes <- readPiece(path, written, count, timeouts.file);
-        let _ <- Either.toOptional(writePiece(connection.socket, bytes, timeouts.write));
+        let _ <- Either.toOptional(Http.writeBody(connection.socket, bytes, timeouts.write));
         piecesSent(connection, path, size, written + count)
     }
 
@@ -331,15 +331,6 @@ fn readPiece(path : Path, offset : Int, count : Int, ms : Int) : Optional(Bytes)
             None
         }
     }
-
-// A later piece of a body Content-Length frames, written within the
-// milliseconds, the socket's error answered as Http.writeResponse answers
-// it. It stands for a function Http lacks, line 74 of
-// docs/language_feedback.md.
-fn writePiece(socket : Address(Tcp.SocketMsg),
-              bytes : Bytes,
-              ms : Int) : Either(Http.SocketError, Unit) =
-    Either.mapLeft(Tcp.write(socket, bytes, ms), Http.Socket)
 
 //
 // The request

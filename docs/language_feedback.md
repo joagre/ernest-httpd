@@ -50,7 +50,11 @@ Ernest answered issues 2 to 12 on 2026-11-29: lines 64, 66 and 68 to 72, decline
 
 73. **`Os.workingDirectory` may be the path a shell names or the one with its links resolved, and E.23 does not say which.** Filed as Ernest's issue 21.
 
+    Taken: E.23 says no segment of `workingDirectory` names a symbolic link, in Ernest's 0.13.0, which the launcher's test cites since its candidate.
+
 74. **`Http` writes no later piece of a body framed by `Content-Length`.** Filed as Ernest's issue 22.
+
+    Taken: `Http.writeBody`, in Ernest's 0.13.0, which writes the connection's later pieces since its candidate.
 
 75. **A close with bytes it never read resets the connection and drops what the kernel holds, and the far end reads an orderly close.** Filed as Ernest's issue 23.
 
@@ -66,7 +70,11 @@ Ernest answered issues 2 to 12 on 2026-11-29: lines 64, 66 and 68 to 72, decline
 
 80. **An empty path is answered `NotFound` by `Fs` and `Invalid` by `Os`, and E.17 says neither.** Filed as Ernest's issue 28.
 
+    Taken: E.17 and E.23 answer an empty path `NotFound`, in Ernest's 0.13.0; no test of the program expected `Invalid` of one.
+
 81. **E.23 says `readForever` answers as `read` does but for `Left(Timeout)`, and not which `Left` is left.** Filed as Ernest's issue 29.
+
+    Taken: E.23 says `readForever` answers no `Left`, in Ernest's 0.13.0, and the session's clause for one faults since its candidate.
 
 82. **`Fs` reads no file kept open, so a file read in ranges is two files where another is renamed over it between them.** Filed as Ernest's issue 30.
 

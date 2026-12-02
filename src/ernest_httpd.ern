@@ -362,14 +362,15 @@ let refusesStarts = Test.Case(name = "refuses what it cannot serve", run = fn() 
 })
 
 // design §13: the launcher refuses a leading --config-dir with no
-// directory after it and one with an empty directory with its own line,
+// directory after it and one with an empty argument with its own line,
 // which names the directory it takes, and the status 2; says an ern it
 // cannot run, ERN naming one that is not on PATH, a path where nothing
 // stands and a file that is not executable, before the run, as
 // `ernest_httpd: cannot run ` and that ern, with the status 127; says a
 // program not built, a copy of the launcher's file in a directory with no
 // build above it, before the run, as `ernest_httpd: not built: make -C `
-// and the directory above, with the status 1; and follows its own path
+// and the directory above, its links resolved as Os.workingDirectory's are
+// (report Appendix E.23), with the status 1; and follows its own path
 // through symbolic links, a link holding a relative path to the checkout's
 // launcher and a link to that link, each running the checkout's program,
 // which refuses `--help` with its usage. Nothing is on standard output.
