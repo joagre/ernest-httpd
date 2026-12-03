@@ -10,23 +10,17 @@ Line 73 was found on 2026-11-30 against `ern 0.12.0`, by the launcher's test as 
 
 Lines 76 to 81 were found the same day against `ern 0.12.0`, by the release review's readers at `f488ca0` and by the agent that built §12's reader, and filed the same day by the Feedback form, issues 24 to 29. Line 82 was found the same day against `ern 0.12.0`, as the session checked the round's finding of a later piece's read, and filed so, issue 30. Lines 83 and 84 were found the same day against `ern 0.12.0`, by the release review's second round at `8158bea`, and filed so, issues 31 and 32.
 
-Line 86 was found on 2026-12-01 against `ern 0.13.0+534071b4`, by the agent that rewrote the sources with interpolation, and filed the same day by the Feedback form, issue 37. Line 87 was found the same day against it, by the agent that took `Io.errorText`, and filed so, issue 38. Lines 88 and 90 were found on 2026-12-02 against `ern 0.13.0+afc9f833`, by the agent that split the strings by the style guide, and filed so, issues 39 and 41. Line 91 was found the same day against it, as the session read the tests against line 79's `Io.log`, and filed so, issue 43. Line 93 was found on 2026-12-03 against it, as the session read its known issues for what is Ernest's to answer, and filed so, issue 50; and lines 35, 45 and 50, carried by message before the tracker, were filed then too, issues 47 to 49.
+Line 86 was found on 2026-12-01 against `ern 0.13.0+534071b4`, by the agent that rewrote the sources with interpolation, and filed the same day by the Feedback form, issue 37. Line 87 was found the same day against it, by the agent that took `Io.errorText`, and filed so, issue 38. Lines 88 and 90 were found on 2026-12-02 against `ern 0.13.0+afc9f833`, by the agent that split the strings by the style guide, and filed so, issues 39 and 41. Line 91 was found the same day against it, as the session read the tests against line 79's `Io.log`, and filed so, issue 43.
+
+Line 93 was found on 2026-12-03 against `ern 0.13.0+afc9f833`, as the session read its known issues for what is Ernest's to answer, and filed so, issue 50; and lines 35, 45 and 50, carried by message before the tracker, were filed then too, issues 47 to 49. Ernest declined lines 35, 50 and 93 the same day for reasons agreed with, issues 47, 49 and 50, and they are gone (the log's *Ernest's verdicts on issues 47 to 50*).
 
 Ernest answered lines 35 to 60 on 2026-11-26 with `ern 0.11.0+ab68ef61`; the lines it built, and those it declined for reasons agreed with, are gone (the log's *Ernest's answers to lines 35 to 60*), and each that stays has its answer beneath it. Lines 36, 37 and 61, built for 0.12.0, went at the floor's rise to `ern 0.12.0+99ee3c62`, and line 57, declined for a reason agreed with, the same day (the log's *Ernest's verdicts on c4553aa8*, *The floor at 0.12* and *The WebSocket stays the program's*).
 
 Ernest answered issues 2 to 12 on 2026-11-29: lines 64, 66 and 68 to 72, declined for reasons agreed with, are gone, line 65 keeps the half it took, and each line that stays has its answer beneath it (the log's *Ernest's verdicts on issues 2 to 12*); line 63 went at release 0.3.0, the refusal it quoted standing in Ernest's deployment (the log's *Release 0.3.0*).
 
-35. **Nothing ends a socket and drops what its host holds: after a close or a kill the bytes go on to a far end the program has given up.** Filed as Ernest's issue 47.
-
-    Planned: Ernest's 270, carried by message before the tracker, its MVP 4.5's item 158, after the launch.
-
 45. **A TLS handshake that fails at the certificate is the host's state and source line.** Filed as Ernest's issue 48.
 
-    Carried by message before the tracker as Ernest's 285, a cause told by a text, which names a handshake that fails at the certificate.
-
-50. **A declaration is private or exported, and nothing between, so tests copy their fixtures.** Filed as Ernest's issue 49.
-
-    Carried by message before the tracker as Ernest's 308, no declaration between private and exported, which names these fixtures.
+    Placed: with Ernest's feedback 285 in its MVP 4.5 item 176, a family of the system's modules it decides with the user before 0.13.0.
 
 62. **`Tcp.listenTls` takes a key that is not the certificate's, and every handshake then fails.** Filed as Ernest's issue 2.
 
@@ -107,5 +101,3 @@ Ernest answered issues 2 to 12 on 2026-11-29: lines 64, 66 and 68 to 72, decline
 91. **A test that captures a line `Io.log` writes sees the time before it where `ern test`'s standard error is a file or a pipe, and no time where it is a terminal.** Filed as Ernest's issue 43.
 
     Taken: under `Test.capture`, `Io.log` writes no time, E.1's sentence on `log` saying so, built at Ernest's `7a178d1d` for 0.13.0.
-
-93. **`Os` passes no variable of the program's own environment on unread, so a program that passes on one that is not UTF-8 faults.** Filed as Ernest's issue 50.

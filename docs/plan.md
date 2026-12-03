@@ -6,7 +6,7 @@ What remains to be built, in order, and the milestones done. Why anything is the
 
 - **Live:** release 0.2.0 serves Ernest's site at https://ernest-lang.org, with the shell, on `ern 0.12.0`, since the switch on 2026-11-29 (the log's *The switch*). `ernest-epx` releases after it (the log's *0.12.0 tagged*); release 0.3.0, tagged on 2026-11-30, is not deployed on its own, the site staying on 0.2.0 until Ernest's 0.13.0 is deployed (the log's *The site waits for 0.13.0*).
 - **Next:** milestone 4, the rise to Ernest's 0.13.0 once it is released.
-- **Ernest:** floor 0.13, built against Ernest's candidate `ern 0.13.0+afc9f833`, installed on 2026-12-01 (the log's *Interpolation on the candidate* and *The candidate afc9f833*), and `main` is pushed once 0.13.0 is published, since its sources build on no earlier release. Lines 35, 45, 50, 62, 65 and 67 of the language feedback wait on Ernest, each with its answer beneath it, lines 73 to 84, 86 to 88 and 90 on their answers, line 91 on its answer, and line 93 on its issue.
+- **Ernest:** floor 0.13, built against Ernest's candidate `ern 0.13.0+afc9f833`, installed on 2026-12-01 (the log's *Interpolation on the candidate* and *The candidate afc9f833*), and `main` is pushed once 0.13.0 is published, since its sources build on no earlier release. Lines 45, 62, 65 and 67 of the language feedback wait on Ernest, each with its answer beneath it, lines 73 to 84, 86 to 88 and 90 on their answers, and line 91 on its answer.
 - **The site's deployment** is Ernest's since 2026-11-30, its `site/deploy/`, and the shell's cap read is its plan's item 185 (the log's *The split*).
 
 ## Milestone 4: Ernest's 0.13.0
@@ -19,17 +19,13 @@ What Ernest's 0.13.0 brings, each a step with its log entry when built.
 
 What comes when its condition does.
 
-**Line 35.** The close at a write past its deadline, which waits so that the caps count what the host holds, is opened again with Ernest's answer, its 270, planned after the launch (the log's *The closes decided*). So is the eviction of an idle connection for a newcomer, which the known issue *Enough addresses fill a listener* leaves, refused because a kill leaves the host sending for up to 3 minutes (the log's *Milestone 2, item 12: the caps by address*).
-
 **Ernest's answers.** When a release answers a line, the program takes the answer in place of its own (the log's *The lines and the known issues read* and *Ernest's verdicts on issues 2 to 12*). Line 65 changes Ernest's guide alone.
 
 - **Line 45**, Ernest's 285: `Smoke` matches `Io`'s error for a certificate that does not verify.
-- **Line 50**, its 308: the certificate, its key and `next`, copied between the tests' modules, and `Smoke`'s exported test helpers become declarations only tests see; `isControl` and the byte's escape, copied in `Config`, `Static` and `AccessLog`, and `lists`, in `Connection` and `Shell`, become one each that the modules share.
 - **Line 67**, its issue 7: `Config`'s `isAsciiLetter` gives way to `Char`'s.
 - **Line 77**, its issue 25: the guide's sentence finds a run's process by `pgrep -f` on its program, as the README's *The process* does, and the line goes with the release.
 - **Line 82**, its issue 30: once Ernest's proposal for a file kept open, its item 186, is built, the connection reads a file's later pieces through the file it opened, and the known issue of a file replaced during its download goes.
 - **Line 91**, its issue 43, built for 0.13.0 and in no candidate: a capture takes `Io.log`'s line with no time, so the tests compare a captured line as it comes, and `Smoke.untimed` stays for the end-to-end tests, which read the launched server's standard error on a pipe, its doc and design §13 following.
-- **Line 93**, its issue 50: where a program can be started with named variables of its own environment unread, a session's program has the server's `PATH` and `HOME` so, and the known issue of a server whose `PATH` or `HOME` is not UTF-8 goes.
 
 **The template's launcher.** When the template's tag that answers its issue 18 comes, after Ernest's 0.13.0, the launcher names the remedy, `ernest_httpd: cannot run ern: put ern on PATH, or name it with ERN=`, and the README's line on the launcher's refusals and the launcher's test take its text (the log's *The template's fix for issue 18*).
 
