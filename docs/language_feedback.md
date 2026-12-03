@@ -10,31 +10,23 @@ Line 73 was found on 2026-11-30 against `ern 0.12.0`, by the launcher's test as 
 
 Lines 76 to 81 were found the same day against `ern 0.12.0`, by the release review's readers at `f488ca0` and by the agent that built §12's reader, and filed the same day by the Feedback form, issues 24 to 29. Line 82 was found the same day against `ern 0.12.0`, as the session checked the round's finding of a later piece's read, and filed so, issue 30. Lines 83 and 84 were found the same day against `ern 0.12.0`, by the release review's second round at `8158bea`, and filed so, issues 31 and 32.
 
-Line 86 was found on 2026-12-01 against `ern 0.13.0+534071b4`, by the agent that rewrote the sources with interpolation, and filed the same day by the Feedback form, issue 37. Line 87 was found the same day against it, by the agent that took `Io.errorText`, and filed so, issue 38. Lines 88 and 90 were found on 2026-12-02 against `ern 0.13.0+afc9f833`, by the agent that split the strings by the style guide, and filed so, issues 39 and 41. Line 91 was found the same day against it, as the session read the tests against line 79's `Io.log`, and filed so, issue 43.
+Line 86 was found on 2026-12-01 against `ern 0.13.0+534071b4`, by the agent that rewrote the sources with interpolation, and filed the same day by the Feedback form, issue 37. Line 87 was found the same day against it, by the agent that took `Io.errorText`, and filed so, issue 38. Lines 88 and 90 were found on 2026-12-02 against `ern 0.13.0+afc9f833`, by the agent that split the strings by the style guide, and filed so, issues 39 and 41. Line 91 was found the same day against it, as the session read the tests against line 79's `Io.log`, and filed so, issue 43. Line 93 was found on 2026-12-03 against it, as the session read its known issues for what is Ernest's to answer, and filed so, issue 50; and lines 35, 45 and 50, carried by message before the tracker, were filed then too, issues 47 to 49.
 
 Ernest answered lines 35 to 60 on 2026-11-26 with `ern 0.11.0+ab68ef61`; the lines it built, and those it declined for reasons agreed with, are gone (the log's *Ernest's answers to lines 35 to 60*), and each that stays has its answer beneath it. Lines 36, 37 and 61, built for 0.12.0, went at the floor's rise to `ern 0.12.0+99ee3c62`, and line 57, declined for a reason agreed with, the same day (the log's *Ernest's verdicts on c4553aa8*, *The floor at 0.12* and *The WebSocket stays the program's*).
 
 Ernest answered issues 2 to 12 on 2026-11-29: lines 64, 66 and 68 to 72, declined for reasons agreed with, are gone, line 65 keeps the half it took, and each line that stays has its answer beneath it (the log's *Ernest's verdicts on issues 2 to 12*); line 63 went at release 0.3.0, the refusal it quoted standing in Ernest's deployment (the log's *Release 0.3.0*).
 
-35. **Nothing ends a socket and drops what its host holds: after a close or a kill the bytes go on to a far end the program has given up.** E.18 has the bytes a socket has taken sent "while the far end takes them", however the socket ends, and dropped 5 seconds after the far end's last take or 3 minutes after the end. `Tcp` has no function that ends a socket without them.
+35. **Nothing ends a socket and drops what its host holds: after a close or a kill the bytes go on to a far end the program has given up.** Filed as Ernest's issue 47.
 
-    A probe on `ern 0.10.0` over ernest-httpd's plain listener on the loopback, `timeouts.write` 2000: a client asks for a 1 MiB file 33 times in one write and reads nothing. The connection closes at its write past the deadline (its design §6), and its place in the caps was free 2.1 s after the request. A client that still read nothing was reset 5.0 s after that. One that then read everything received 4.00 MiB, and one that read 256 kB every 3 s received the 4.00 MiB over 54 s.
+    Planned: Ernest's 270, carried by message before the tracker, its MVP 4.5's item 158, after the launch.
 
-    With `limits.connections` 16, three waves of 16 such clients came, each client reading 4 kB a second once it was given up. Every client of every wave was answered, the places of the wave before being free. The node, 107 MiB resident before, stood at 162 after the first wave, 207 after the second and 225 after the third, with 32 descriptors beyond its 18. It was back at 113 MiB 12 s after the clients stopped reading.
+45. **A TLS handshake that fails at the certificate is the host's state and source line.** Filed as Ernest's issue 48.
 
-    So the program's caps count a connection until it gives the client up, and the host holds the megabytes after, where no cap of the program's counts them. Ernest's session says that its checkout has `close` answer once the bytes are with the kernel or dropped. The place is then held for that wait, 5 seconds against a client that takes nothing and E.18's 3 minutes against one that trickles, and a `kill` leaves the bytes as today.
+    Carried by message before the tracker as Ernest's 285, a cause told by a text, which names a handshake that fails at the certificate.
 
-    Principle 1: a reader predicts that a program which closes a connection at its deadline sends it nothing more. Principle 3: what a program holds for a connection is the program's to know and to end. Ask: `Tcp` gives a function that ends a socket at once and drops what its host holds, the far end reading a reset, and E.18 says so.
+50. **A declaration is private or exported, and nothing between, so tests copy their fixtures.** Filed as Ernest's issue 49.
 
-    Filed: Ernest's 270, its MVP 4.5's item 158, planned after the launch.
-
-45. **A TLS handshake that fails at the certificate is the host's state and source line.** ernest-httpd's smoke test, dialing a site of a self-signed certificate, is answered `Io.Other("TLS client: In state wait_cert_cr at ssl_handshake.erl:2306 generated CLIENT ALERT: Fatal - Bad Certificate\n selfsigned_peer")` (the review's K24): the cause is the last word, after a line feed, behind a state and a file of OTP's, and the program can match on none of it. Principle 1 and principle 3. Ask: an error of `Io`'s own for a certificate that does not verify, with the host's reason in it.
-
-    Filed: Ernest's 285, a cause told by a text, which names a handshake that fails at the certificate.
-
-50. **A declaration is private or exported, and nothing between, so tests copy their fixtures.** Report §9: "`fn parse` ... is exported as `Net.Http.parse` when marked `export`; otherwise it is private to its module." ernest-httpd's tests copy a certificate and its key, 27 lines, into two modules, and a helper `next` into three; `Smoke` exports six test helpers, which `ern doc` shows as its interface (the review's C15 and C26). Principle 2. Ask: a declaration that a module's tests and its package's tests see and its users do not.
-
-    Filed: Ernest's 308, no declaration between private and exported, which names these fixtures.
+    Carried by message before the tracker as Ernest's 308, no declaration between private and exported, which names these fixtures.
 
 62. **`Tcp.listenTls` takes a key that is not the certificate's, and every handshake then fails.** Filed as Ernest's issue 2.
 
@@ -115,3 +107,5 @@ Ernest answered issues 2 to 12 on 2026-11-29: lines 64, 66 and 68 to 72, decline
 91. **A test that captures a line `Io.log` writes sees the time before it where `ern test`'s standard error is a file or a pipe, and no time where it is a terminal.** Filed as Ernest's issue 43.
 
     Taken: under `Test.capture`, `Io.log` writes no time, E.1's sentence on `log` saying so, built at Ernest's `7a178d1d` for 0.13.0.
+
+93. **`Os` passes no variable of the program's own environment on unread, so a program that passes on one that is not UTF-8 faults.** Filed as Ernest's issue 50.
