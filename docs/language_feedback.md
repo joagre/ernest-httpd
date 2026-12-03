@@ -12,15 +12,11 @@ Lines 76 to 81 were found the same day against `ern 0.12.0`, by the release revi
 
 Line 86 was found on 2026-12-01 against `ern 0.13.0+534071b4`, by the agent that rewrote the sources with interpolation, and filed the same day by the Feedback form, issue 37. Line 87 was found the same day against it, by the agent that took `Io.errorText`, and filed so, issue 38. Lines 88 and 90 were found on 2026-12-02 against `ern 0.13.0+afc9f833`, by the agent that split the strings by the style guide, and filed so, issues 39 and 41. Line 91 was found the same day against it, as the session read the tests against line 79's `Io.log`, and filed so, issue 43.
 
-Line 93 was found on 2026-12-03 against `ern 0.13.0+afc9f833`, as the session read its known issues for what is Ernest's to answer, and filed so, issue 50; and lines 35, 45 and 50, carried by message before the tracker, were filed then too, issues 47 to 49. Ernest declined lines 35, 50 and 93 the same day for reasons agreed with, issues 47, 49 and 50, and they are gone (the log's *Ernest's verdicts on issues 47 to 50*).
+Line 93 was found on 2026-12-03 against `ern 0.13.0+afc9f833`, as the session read its known issues for what is Ernest's to answer, and filed so, issue 50; and lines 35, 45 and 50, carried by message before the tracker, were filed then too, issues 47 to 49. Ernest declined lines 35, 50 and 93 the same day for reasons agreed with, issues 47, 49 and 50, and they are gone (the log's *Ernest's verdicts on issues 47 to 50*). Line 45 went the same day, issue 48 declined for reasons agreed with, and line 94 was found as its verdict was read, issue 51 (the log's *Ernest's verdicts on issues 7 and 48*).
 
 Ernest answered lines 35 to 60 on 2026-11-26 with `ern 0.11.0+ab68ef61`; the lines it built, and those it declined for reasons agreed with, are gone (the log's *Ernest's answers to lines 35 to 60*), and each that stays has its answer beneath it. Lines 36, 37 and 61, built for 0.12.0, went at the floor's rise to `ern 0.12.0+99ee3c62`, and line 57, declined for a reason agreed with, the same day (the log's *Ernest's verdicts on c4553aa8*, *The floor at 0.12* and *The WebSocket stays the program's*).
 
 Ernest answered issues 2 to 12 on 2026-11-29: lines 64, 66 and 68 to 72, declined for reasons agreed with, are gone, line 65 keeps the half it took, and each line that stays has its answer beneath it (the log's *Ernest's verdicts on issues 2 to 12*); line 63 went at release 0.3.0, the refusal it quoted standing in Ernest's deployment (the log's *Release 0.3.0*).
-
-45. **A TLS handshake that fails at the certificate is the host's state and source line.** Filed as Ernest's issue 48.
-
-    Placed: with Ernest's feedback 285 in its MVP 4.5 item 176, a family of the system's modules it decides with the user before 0.13.0.
 
 62. **`Tcp.listenTls` takes a key that is not the certificate's, and every handshake then fails.** Filed as Ernest's issue 2.
 
@@ -32,7 +28,7 @@ Ernest answered issues 2 to 12 on 2026-11-29: lines 64, 66 and 68 to 72, decline
 
 67. **`Char` has no test of an ASCII letter.** Filed as Ernest's issue 7.
 
-    Planned, for after the launch, with Ernest's feedback 288, its MVP 4.5's item 176.
+    Taken: `Char.isAsciiLetter`, the letters A to Z and a to z alone (E.6), in Ernest's 0.13.0.
 
 73. **`Os.workingDirectory` may be the path a shell names or the one with its links resolved, and E.23 does not say which.** Filed as Ernest's issue 21.
 
@@ -101,3 +97,5 @@ Ernest answered issues 2 to 12 on 2026-11-29: lines 64, 66 and 68 to 72, decline
 91. **A test that captures a line `Io.log` writes sees the time before it where `ern test`'s standard error is a file or a pipe, and no time where it is a terminal.** Filed as Ernest's issue 43.
 
     Taken: under `Test.capture`, `Io.log` writes no time, E.1's sentence on `log` saying so, built at Ernest's `7a178d1d` for 0.13.0.
+
+94. **`Io.errorText` writes a failed TLS handshake on two lines: an `Other(text)` holds the host's description with its line feed, where §11.2 has a term of the host's stand on one line.** Filed as Ernest's issue 51.
