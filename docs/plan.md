@@ -28,7 +28,7 @@ What comes when its condition does.
 - **Line 67**, its issue 7: `Config`'s `isAsciiLetter` gives way to `Char`'s.
 - **Line 77**, its issue 25: the guide's sentence finds a run's process by `pgrep -f` on its program, as the README's *The process* does, and the line goes with the release.
 - **Line 82**, its issue 30: once Ernest's proposal for a file kept open, its item 186, is built, the connection reads a file's later pieces through the file it opened, and the known issue of a file replaced during its download goes.
-- **Line 91**, its issue 43: a capture takes `Io.log`'s line with no time, so the tests compare a captured line as it comes, and `Smoke.untimed` stays for the end-to-end tests, which read the launched server's standard error on a pipe, its doc and design §13 following.
+- **Line 91**, its issue 43, built for 0.13.0 and in no candidate: a capture takes `Io.log`'s line with no time, so the tests compare a captured line as it comes, and `Smoke.untimed` stays for the end-to-end tests, which read the launched server's standard error on a pipe, its doc and design §13 following.
 
 **The template's launcher.** When the template's tag that answers its issue 18 comes, after Ernest's 0.13.0, the launcher names the remedy, `ernest_httpd: cannot run ern: put ern on PATH, or name it with ERN=`, and the README's line on the launcher's refusals and the launcher's test take its text (the log's *The template's fix for issue 18*).
 
