@@ -1174,11 +1174,14 @@ fn socketEnded(socket : Address(Tcp.SocketMsg)) : Either(String, Unit) receiving
 
 // design §6: a write that fails closes the connection, and is not told to
 // the log: a client writes its requests for the large file in one write
-// and closes at once, and the connection's first write, the head and the
-// first piece, is taken, as a socket's host takes a write whole (Appendix
-// E.18), and resets the connection at the client's closed end; a write
-// held behind it, or one after the reset, fails, a later piece's or a
-// later response's head's, after the responses told whole. The connection
+// and closes at once, and its close drops what of the responses has
+// arrived, at most what its kernel's buffer for receiving held as the drop
+// began, and waits for no more, so that the responses' bytes that arrive
+// after it, many times what it takes, reset the connection at the client's
+// closed end (Appendix E.18). The connection's first write, the head and
+// the first piece, is taken, as a socket's host takes a write whole; a
+// write held behind it, or one after the reset, fails, a later piece's or
+// a later response's head's, after the responses told whole. The connection
 // returns well within the write deadline, 60000 milliseconds, so that the
 // write failed and did not end by its time. A regression test, written
 // after the code: it does not cover a write that fails otherwise than by a
@@ -1205,14 +1208,16 @@ let closesWhereAWriteFails = Test.Case(name = "closes where a write fails", run 
 // client began to connect. The client reads only after that end, so that
 // its reading frees no write before the deadline: each response told,
 // whole, the one cut short whole, after whole pieces or not at all, and
-// then the close, which over TCP follows the last byte, the requests few
-// enough for the connection's first read to take them all, since a close
-// that holds bytes no read took resets the connection and drops what the
-// client has not read. Once what the socket held is with the kernel the
-// close answers, and the connection returns. A regression test, written
-// after the code: it does not cover a deadline that passes while the host
-// takes a write, which it takes whole, nor a client that never reads,
-// whose bytes the close drops 5 seconds after its last take.
+// then the close, which over TCP follows the last byte, the requests
+// written long before the close and far fewer bytes than the kernel's
+// buffer for receiving holds, so that its drop takes what of them no read
+// took, since bytes of the client's that the drop leaves or that arrive
+// after it reset the connection and drop what the kernel's buffer for
+// sending still held for the client. Once what the socket held is with
+// the kernel the close answers, and the connection returns. A regression
+// test, written after the code: it does not cover a deadline that passes
+// while the host takes a write, which it takes whole, nor a client that
+// never reads, whose bytes the close drops 5 seconds after its last take.
 let closesWhereAWriteWaits =
     Test.Case(name = "closes where a write does not end in time", run = fn() = {
         let result = {
@@ -1421,9 +1426,13 @@ let closesWhereAPieceWaits =
 
 // design §6: a piece whose write fails closes the connection after what it
 // wrote, not told to the log: a client asks for the long file, reads its
-// head and closes, which resets the connection, and a later piece's write
-// fails. The connection returns well within the write deadline, 60000
-// milliseconds, so that the write failed and did not end by its time.
+// head and closes, and its close drops what has arrived, at most what its
+// kernel's buffer for receiving held as the drop began, and waits for no
+// more, so that the file's bytes that arrive after it, the file larger
+// than both ends' kernels hold, reset the connection (Appendix E.18), and
+// a later piece's write fails. The connection returns well within the
+// write deadline, 60000 milliseconds, so that the write failed and did not
+// end by its time.
 let closesWhereAPieceFails = Test.Case(name = "closes where a piece's write fails", run = fn() = {
     let result = {
         let #(client, _) <- longConnected(60000, patterned(longSize));

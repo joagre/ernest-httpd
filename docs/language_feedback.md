@@ -58,7 +58,7 @@ Ernest answered issues 2 to 12 on 2026-11-29: lines 64, 66 and 68 to 72, decline
 
 75. **A close with bytes it never read resets the connection and drops what the kernel holds, and the far end reads an orderly close.** Filed as Ernest's issue 23.
 
-    Taken: E.18 says a close drops what arrived unread, up to what the kernel's buffer for receiving holds as it begins, and a read after a reset answers `Closed`, in Ernest's 0.13.0; its candidate `afc9f833` carries the second alone.
+    Taken: E.18 says a close drops what arrived unread, up to what the kernel's buffer for receiving holds as it begins, and a read after a reset answers `Closed`, in Ernest's 0.13.0, which its candidate `afc9f833` carries and the connection's tests take since it.
 
 76. **No function writes an `Io.Error` in words, and `Io.show` writes `NotUtf8` with every byte.** Filed as Ernest's issue 24.
 
