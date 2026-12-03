@@ -4,7 +4,7 @@ The dated rationale for the design and the plan, newest last, and what was rejec
 
 ## Index
 
-**2026-12-03.** [Ernest's verdict on issue 44](2026-12-03.md#ernests-verdict-on-issue-44); [Ernest's answer to line 75 on the candidate](2026-12-03.md#ernests-answer-to-line-75-on-the-candidate); [Line 91's answer built](2026-12-03.md#line-91s-answer-built)
+**2026-12-03.** [Ernest's verdict on issue 44](2026-12-03.md#ernests-verdict-on-issue-44); [Ernest's answer to line 75 on the candidate](2026-12-03.md#ernests-answer-to-line-75-on-the-candidate); [Line 91's answer built](2026-12-03.md#line-91s-answer-built); [The candidate 485721a7, tried](2026-12-03.md#the-candidate-485721a7-tried)
 
 **2026-12-02.** [Strings split and Http's errors in words](2026-12-02.md#strings-split-and-https-errors-in-words); [Ernest's verdicts on issues 39 to 41](2026-12-02.md#ernests-verdicts-on-issues-39-to-41); [The template's fix for issue 18](2026-12-02.md#the-templates-fix-for-issue-18); [Ernest's answers to lines 73, 74, 80 and 81 on the candidate](2026-12-02.md#ernests-answers-to-lines-73-74-80-and-81-on-the-candidate); [Ernest's answers to lines 62, 78, 79, 83 and 84 on the candidate](2026-12-02.md#ernests-answers-to-lines-62-78-79-83-and-84-on-the-candidate); [Ernest's verdict on issue 43](2026-12-02.md#ernests-verdict-on-issue-43); [The language feedback and the known issues read](2026-12-02.md#the-language-feedback-and-the-known-issues-read); [The configuration's refusal and `Json.encode`](2026-12-02.md#the-configurations-refusal-and-jsonencode)
 

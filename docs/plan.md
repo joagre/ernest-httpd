@@ -13,7 +13,7 @@ What remains to be built, in order, and the milestones done. Why anything is the
 
 What Ernest's 0.13.0 brings, each a step with its log entry when built.
 
-**The rise.** When Ernest releases 0.13.0, the program is built against the release in place of its candidate, `Http` comes as the package `http` that `make lib` fills, and each line whose answer the program took on the candidate goes, read against the release.
+**The rise.** When Ernest releases 0.13.0 and `ernest-http` its first release, the program is built against them in place of the candidate, `Http` coming as the package `http` that `make lib` fills, since Ernest's candidates after `afc9f833` carry no `Http` (the log's *The candidate 485721a7, tried*), and each line whose answer the program took on the candidate goes, read against the release.
 
 ## Outside the milestones
 
