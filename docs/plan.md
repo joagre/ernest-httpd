@@ -15,6 +15,8 @@ What Ernest's 0.13.0 brings, each a step with its log entry when built.
 
 **The rise.** When Ernest releases 0.13.0 and `ernest-http` its first release, the program is built against them in place of the candidate, `Http` coming as the package `http` that `make lib` fills, since Ernest's candidates after `afc9f833` carry no `Http` (the log's *The candidate 485721a7, tried*), and each line whose answer the program took on the candidate goes, read against the release.
 
+**A renewed certificate.** At the rise, design §2 and the README's *Under a service manager* say what E.18 says at 0.13.0: a certificate and a key written over a `tls` listener's files are served within 2 minutes with no restart, unchecked as `Tcp.listenTls` checks a pair at the start, and a pair the host then cannot read or refuses fails each handshake (the log's *A renewed certificate, read without a restart*).
+
 ## Outside the milestones
 
 What comes when its condition does.
