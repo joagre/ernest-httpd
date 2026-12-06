@@ -5,7 +5,7 @@ What remains to be built, in order, and the milestones done. Why anything is the
 ## Where we are
 
 - **Live:** release 0.2.0 serves Ernest's site at https://ernest-lang.org, with the shell, on `ern 0.12.0`, since the switch on 2026-11-29 (the log's *The switch*). `ernest-epx` releases after it (the log's *0.12.0 tagged*); release 0.3.0, tagged on 2026-11-30, is not deployed on its own, the site staying on 0.2.0 until Ernest's 0.13.0 is deployed (the log's *The site waits for 0.13.0*).
-- **Next:** release 0.4.0, tagged on 2026-12-06, is pushed and published on GitHub on the user's word, and its archive is then told to Ernest's session, whose plan deploys it. No milestone is planned after it.
+- **Next:** no milestone is planned. Release 0.4.0, published on 2026-12-06, is told to Ernest's session, whose plan deploys it (the log's *Release 0.4.0*).
 - **Ernest:** floor 0.13, built against Ernest's 0.13.0 from its release archive and `http` 0.1.0, ernest-http's first release, since 2026-12-06 (the log's *The rise to 0.13.0 and Http 0.1.0*), and `main` is pushed on the user's word. Lines 95 and 96 of the language feedback wait on Ernest.
 - **The site's deployment** is Ernest's since 2026-11-30, its `site/deploy/`, and the shell's cap read is its plan's item 185 (the log's *The split*).
 
