@@ -13,8 +13,6 @@ What remains to be built, in order, and the milestones done. Why anything is the
 
 What Ernest's 0.13.0 brings, each a step with its log entry when built.
 
-**A renewed certificate.** Design §2 and the README's *Under a service manager* say what E.18 says at 0.13.0: a certificate and a key written over a `tls` listener's files are served within 2 minutes with no restart, unchecked as `Tcp.listenTls` checks a pair at the start, and a pair the host then cannot read or refuses fails each handshake (the log's *A renewed certificate, read without a restart*).
-
 **The template's launcher.** The template's v0.13.5, which answers its issue 18, is taken: the launcher names the remedy, `ernest_httpd: cannot run ern: put ern on PATH, or name it with ERN=`, and the README's line on the launcher's refusals and the launcher's test take its text (the log's *The template's fix for issue 18*).
 
 **Release 0.4.0.** Once the steps above are in, release 0.4.0 is cut on Ernest's 0.13.0 as `docs/release.md` says, and its archive is told to Ernest's session, whose plan deploys it; the push, the tag and the deploy each wait on the user's word.

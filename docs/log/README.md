@@ -4,7 +4,7 @@ The dated rationale for the design and the plan, newest last, and what was rejec
 
 ## Index
 
-**2026-12-06.** [The rise to 0.13.0 and Http 0.1.0](2026-12-06.md#the-rise-to-0130-and-http-010); [The sweep of 0.13.0's answers](2026-12-06.md#the-sweep-of-0130s-answers)
+**2026-12-06.** [The rise to 0.13.0 and Http 0.1.0](2026-12-06.md#the-rise-to-0130-and-http-010); [The sweep of 0.13.0's answers](2026-12-06.md#the-sweep-of-0130s-answers); [A renewed certificate, said](2026-12-06.md#a-renewed-certificate-said)
 
 **2026-12-05.** [A renewed certificate, read without a restart](2026-12-05.md#a-renewed-certificate-read-without-a-restart)
 

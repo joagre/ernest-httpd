@@ -16,6 +16,8 @@ It then makes the site, §5, starts the access log, §8, and the sessions where 
 
 A listen or a port that fails is said on standard error as `cannot listen on `, the address, `:`, the port, `: ` and the error as `Io.errorText` writes it, `cannot listen on 127.0.0.1:8080: address already in use`, `Io.Denied` on a port below 1024 followed by `: a port below 1024 needs CAP_NET_BIND_SERVICE`, and ends the program with the status 1. It then subscribes to the program's end, `Os.subscribeTermination`, and waits.
 
+A `tls` listener serves a certificate and a key written over its files within 2 minutes, with no restart (report Appendix E.18). A pair so read is not checked, as `Tcp.listenTls` checks one at the start, and one the host cannot read or refuses, or that is not a pair, fails each handshake.
+
 **The end.** Told of the program's end, the entry process stops the sessions where it started them, `Sessions.Stop`, which closes every attached shell with 1001 and ends every session, and waits for its reply; then tells each listener process to stop, `Listener.Stop`, which closes every shell left with 1001, waits for each to end, has the access log write what it holds, `AccessLog.Flush`, and answers the end's reply. The end waits for no response's last bytes: what the kernel holds for a socket when the program ends reaches its client, and what the host holds beyond it is dropped (report §8.6, Appendix E.18).
 
 A listener process that ends before the end was told is a failure of the program: the entry process stops the others and has the log write what it holds, as at the end, and then says `a listener ended: ` and the reason as `Io.show` writes it on standard error and ends the program with the status 1.
