@@ -59,8 +59,9 @@
 /// `readOutput`. So is the server they run against, started by its
 /// launcher on a configuration, under a limit of open files where one is
 /// given, `launch`, and ended by the termination signal, `terminate`. The
-/// tests compare what the server says on standard error as `untimed` gives
-/// it, the time `Io.log` writes before each line dropped.
+/// tests read what that server says on standard error on a pipe, and
+/// compare it as `untimed` gives it, the time `Io.log` writes before each
+/// line dropped.
 ///
 /// ## Examples
 ///
@@ -617,10 +618,9 @@ fn exited(program : Address(Os.ProgramMsg)) : Either(Io.Error, Int) =
 /// the start of each line that begins with one: RFC 3339 in UTC to the
 /// millisecond and a space, `2026-12-02T21:02:06.543Z `, a digit at each
 /// digit's place and each mark where it stands. Any other line stays as
-/// written, and so does each line feed. It stands for what `Test.capture`
-/// lacks, line 91 of docs/language_feedback.md: under `ern test` a capture
-/// holds the time where its standard error is a file or a pipe and none
-/// where it is a terminal.
+/// written, and so does each line feed. It serves the end-to-end tests,
+/// which read the standard error of a server they launched on a pipe,
+/// where Ernest's own lines carry the time.
 export fn untimed(text : String) : String =
     String.fromList(untimedFrom(String.toList(text)))
 
@@ -921,14 +921,14 @@ let answersAnEndedProgram =
         Test.equal(result, Right(#(3, 3)))
     })
 
-// design §13: the time Io.log writes first on a line the server says on
-// standard error, where Ernest's own lines carry one, is dropped by
-// untimed from the start of each line that begins with one, RFC 3339 in
-// UTC to the millisecond and a space: a line with one loses it and a line
-// without one stays; so does a line that only resembles one, a space for
-// its T, a digit too few, a letter for a digit or no space after its Z,
-// and a line with one past its start; and of several lines each is read
-// alone, the line feeds and an empty line kept.
+// design §13: the time Io.log writes first on a line a launched server says
+// on standard error, read on a pipe, where Ernest's own lines carry one, is
+// dropped by untimed from the start of each line that begins with one,
+// RFC 3339 in UTC to the millisecond and a space: a line with one loses it
+// and a line without one stays; so does a line that only resembles one, a
+// space for its T, a digit too few, a letter for a digit or no space after
+// its Z, and a line with one past its start; and of several lines each is
+// read alone, the line feeds and an empty line kept.
 let dropsTheTimes = Test.Case(name = "drops the time Io.log writes before each line", run = fn() = {
     let mixed =
         "2026-12-02T21:02:06.543Z first\n"

@@ -6,14 +6,12 @@ What remains to be built, in order, and the milestones done. Why anything is the
 
 - **Live:** release 0.2.0 serves Ernest's site at https://ernest-lang.org, with the shell, on `ern 0.12.0`, since the switch on 2026-11-29 (the log's *The switch*). `ernest-epx` releases after it (the log's *0.12.0 tagged*); release 0.3.0, tagged on 2026-11-30, is not deployed on its own, the site staying on 0.2.0 until Ernest's 0.13.0 is deployed (the log's *The site waits for 0.13.0*).
 - **Next:** the rest of milestone 4, then release 0.4.0 on Ernest's 0.13.0.
-- **Ernest:** floor 0.13, built against Ernest's 0.13.0 from its release archive and `http` 0.1.0, ernest-http's first release, since 2026-12-06 (the log's *The rise to 0.13.0 and Http 0.1.0*), and `main` is pushed on the user's word. Lines 62, 65, 67, 73 to 81, 83, 84, 86 to 88, 90, 91 and 94 of the language feedback are read against the release at the sweep.
+- **Ernest:** floor 0.13, built against Ernest's 0.13.0 from its release archive and `http` 0.1.0, ernest-http's first release, since 2026-12-06 (the log's *The rise to 0.13.0 and Http 0.1.0*), and `main` is pushed on the user's word. No line of the language feedback is open.
 - **The site's deployment** is Ernest's since 2026-11-30, its `site/deploy/`, and the shell's cap read is its plan's item 185 (the log's *The split*).
 
 ## Milestone 4: Ernest's 0.13.0
 
 What Ernest's 0.13.0 brings, each a step with its log entry when built.
-
-**The sweep.** Each line of the language feedback that 0.13.0 answers is read against the release, and goes once the program holds its answer.
 
 **A renewed certificate.** Design §2 and the README's *Under a service manager* say what E.18 says at 0.13.0: a certificate and a key written over a `tls` listener's files are served within 2 minutes with no restart, unchecked as `Tcp.listenTls` checks a pair at the start, and a pair the host then cannot read or refuses fails each handshake (the log's *A renewed certificate, read without a restart*).
 
@@ -25,12 +23,7 @@ What Ernest's 0.13.0 brings, each a step with its log entry when built.
 
 What comes when its condition does.
 
-**Ernest's answers.** When a release answers a line, the program takes the answer in place of its own (the log's *The lines and the known issues read* and *Ernest's verdicts on issues 2 to 12*). Line 65 changes Ernest's guide alone.
-
-- **Line 67**, its issue 7: `Config`'s `isAsciiLetter` gives way to `Char`'s.
-- **Line 77**, its issue 25: the guide's sentence finds a run's process by `pgrep -f` on its program, as the README's *The process* does, and the line goes with the release.
-- **Line 91**, its issue 43, built for 0.13.0 and in no candidate: a capture takes `Io.log`'s line with no time, so the tests compare a captured line as it comes, and `Smoke.untimed` stays for the end-to-end tests, which read the launched server's standard error on a pipe, its doc and design §13 following.
-- **Line 94**, its issue 51: where an `Other(text)` holds the host's description on one line, the smoke test's `failed: ` for a certificate that does not verify stands on one line, as design §13 has each check; until then it writes two.
+**Ernest's answers.** When a release answers a line, the program takes the answer in place of its own (the log's *The lines and the known issues read* and *Ernest's verdicts on issues 2 to 12*).
 
 **Ernest's site.** Design §11's messages stay as Ernest's site speaks them, and a change to them is told to Ernest's session before it is built.
 

@@ -324,7 +324,7 @@ let usage : String = "usage: ernest_httpd [--config-dir dir] config.json\n"
 // certificate, and the status 1. Standard error is a pipe, where Ernest's own
 // lines carry a time: the two refusals are written by Io.printlnError, with
 // none, and each `cannot listen on` line by Io.log, its time first, each
-// line compared without it, as Smoke.untimed drops it.
+// line compared through Smoke.untimed, which drops it.
 let refusesStarts = Test.Case(name = "refuses what it cannot serve", run = fn() = {
     let result = {
         let taken <- Tcp.listen("127.0.0.1", 0);

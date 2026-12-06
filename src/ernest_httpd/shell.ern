@@ -1186,7 +1186,7 @@ let carriesASession = Test.Case(name = "carries a session through the sessions",
         };
         #(result, stopped(sessions))
     });
-    Test.equal(#(outcome, Optional.map(String.fromUtf8(captured.stderr), Smoke.untimed)),
+    Test.equal(#(outcome, String.fromUtf8(captured.stderr)),
                #(#(Right(#(attachedText("new"),
                            "hello\r\nhello\r\n",
                            ["Close(4002)", "closed"],
@@ -1221,7 +1221,7 @@ let warnsAndExpires = Test.Case(name = "writes the warning and closes at the exp
     let expected =
         Io.show(WebSocket.Text(Json.format(Json.Object(Map.fromList([#("warning",
                                                                        Json.Integer(1))])))));
-    Test.equal(#(outcome, Optional.map(String.fromUtf8(captured.stderr), Smoke.untimed)),
+    Test.equal(#(outcome, String.fromUtf8(captured.stderr)),
                #(#(Right(#(attachedText("new"), expected, ["Close(4001)", "closed"], "Returned")),
                    true),
                  Some("a shell started, 1 running\n")))

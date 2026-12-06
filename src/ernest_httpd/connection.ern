@@ -618,11 +618,12 @@ fn received(client : Address(Tcp.SocketMsg),
             method : String) : Either(String, #(Answer, Bytes)) = {
     let #(response, rest) <-
         Either.mapLeft(Http.readResponse(client, carried, Http.defaultLimits, 5000),
-                       socketErrorText);
+                       Http.socketErrorText);
     let #(body, beyond) <- if method == "HEAD" then
         Right(#(<<>>, rest))
     else
-        Either.mapLeft(Http.readResponseBody(client, rest, response, 65536, 5000), socketErrorText);
+        Either.mapLeft(Http.readResponseBody(client, rest, response, 65536, 5000),
+                       Http.socketErrorText);
     Right(#(Answer(status = response.status,
                    headers = List.map(response.headers, dated),
                    body = String.fromUtf8(body)),
@@ -633,14 +634,6 @@ fn dated(header : Http.Header) : Http.Header =
     match Http.parseDate(header.value) {
         Some(_) when header.name == "Date" -> Http.Header(name = "Date", value = "a date")
       | _ -> header
-    }
-
-// An error over the socket in words: a response that is not HTTP as
-// Http.errorText writes it, the socket's as Io.errorText does.
-fn socketErrorText(error : Http.SocketError) : String =
-    match error {
-        Http.Protocol(error) -> Http.errorText(error)
-      | Http.Socket(error) -> Io.errorText(error)
     }
 
 // What the client's socket answers next: `closed` where the connection
@@ -1315,10 +1308,10 @@ let writesPieces =
                                Io.errorText);
             let #(response, rest) <-
                 Either.mapLeft(Http.readResponse(client, <<>>, Http.defaultLimits, 5000),
-                               socketErrorText);
+                               Http.socketErrorText);
             let #(body, beyond) <-
                 Either.mapLeft(Http.readResponseBody(client, rest, response, piecesSize, 5000),
-                               socketErrorText);
+                               Http.socketErrorText);
             let toldOfGet = told(1);
             let filesAfterGet = openFiles(connection);
             let later <-
@@ -1444,7 +1437,7 @@ let closesWhereAPieceWaits =
             let read = {
                 let #(response, rest) <-
                     Either.mapLeft(Http.readResponse(client, <<>>, Http.defaultLimits, 5000),
-                                   socketErrorText);
+                                   Http.socketErrorText);
                 let body <- readToTheClose(client, rest);
                 Right(#(response, body))
             };
@@ -1469,7 +1462,7 @@ let closesWhereAPieceFails = Test.Case(name = "closes where a piece's write fail
         let _ <- longAsked(client);
         let _ <-
             Either.mapLeft(Http.readResponse(client, <<>>, Http.defaultLimits, 5000),
-                           socketErrorText);
+                           Http.socketErrorText);
         Tcp.close(client);
         Right(toldToTheEnd([]))
     };
@@ -1488,7 +1481,8 @@ fn changedWhileWritten(content : Bytes,
     let #(client, _, connection) <- longConnected(5000, content);
     let _ <- longAsked(client);
     let #(response, rest) <-
-        Either.mapLeft(Http.readResponse(client, <<>>, Http.defaultLimits, 5000), socketErrorText);
+        Either.mapLeft(Http.readResponse(client, <<>>, Http.defaultLimits, 5000),
+                       Http.socketErrorText);
     let firstPiece <- readAtLeast(client, rest, Static.piece);
     let _ <- change(connection);
     let read = Either.map(readToTheClose(client, firstPiece), fn(body) = #(response, body));
@@ -1542,9 +1536,9 @@ let closesWhereAPieceIsShort =
         let #(failed, whileFailed) = Test.capture(fn() = changedWhileWritten(content, fileKilled));
         let closed = Right(#([], "Returned", "cut after whole pieces"));
         Test.equal(#(cut,
-                     Optional.map(String.fromUtf8(whileCut.stderr), Smoke.untimed),
+                     String.fromUtf8(whileCut.stderr),
                      failed,
-                     Optional.map(String.fromUtf8(whileFailed.stderr), Smoke.untimed)),
+                     String.fromUtf8(whileFailed.stderr)),
                    #(closed,
                      Some("\{path}: the file ended before its size\n"),
                      closed,
@@ -1614,7 +1608,7 @@ let servesOverTls = Test.Case(name = "serves a connection over TLS", run = fn() 
                                              request("GET", "/a.txt", 1, [host]),
                                              <<>>,
                                              5000),
-                           socketErrorText);
+                           Http.socketErrorText);
         let answered = unanswered(client);
         let returned = ended();
         Tcp.close(client);
@@ -1747,7 +1741,7 @@ let upgrades = Test.Case(name = "upgrades a request on the shell's path", run = 
         let _ <- Either.mapLeft(Tcp.write(client, bytes, 5000), Io.errorText);
         let #(response, rest) <-
             Either.mapLeft(Http.readResponse(client, <<>>, Http.defaultLimits, 5000),
-                           socketErrorText);
+                           Http.socketErrorText);
         let decoder = WebSocket.decoder(WebSocket.FromServer, 4096);
         let pong = framed(client, decoder, rest, 1);
         let _ <-
