@@ -37,6 +37,21 @@ The release review of 0.4.0 at `7e5a145`: K, the cold reader, and C, the code re
 - **C16.** Ernest's: a hole holds a name or a field alone, so 28 `let`s of the diff exist to fill one. *Dropped: Ernest's verdict on its issues 34 and 35, a call alone joined by `<>`.*
 - **C17.** Ernest's: a launched `ern run`'s standard error on a pipe carries the time, and nothing asks for it without. *Dropped: design §2 has the time on a pipe, which the end-to-end tests check.*
 
+## The round
+
+K over what `ef0621c` wrote in what a user reads: the README, the example's README and the module pages.
+
+- **R1.** The quick start's sentence says *Building* tells that `make` checks the archive's digest, which *Building* does not. *Fixed: the pointer goes.*
+- **R2.** The quick start's `It serves` reads as the `curl` line. *Fixed: `make run` then serves.*
+- **R3.** "name a link `ern` to another" took a guess. *Fixed: make a link called `ern`, and name it with `ERN=`.*
+- **R4.** The example's README leaves out a program's exit as a session's end, and has a start count toward the four alone, and its per-address cap equals the four. *Fixed: the three ends, the hour's count, and four whatever their addresses.*
+- **R5.** The README's smoke comment has a clause with no verb, no word that `redirect-hosts` is not empty, and no place for the Smoke module's page. *Fixed.*
+- **R6.** The README says nothing of 0.11, which stops `make` as 0.12.0 does, shown by 0.11.0's release archive. *Fixed: 0.11 and 0.12.*
+- **R7.** The paragraph on the site's files leaves out that an extension is compared in its case, that a `404.html` the server cannot read turns every 404 to 500, and that `.jpg` and `.jpeg` are not in the table, which a first user meets. *Fixed: the two sentences, and on the user's word §5's table gains `.jpg`, `.jpeg`, `.gif`, `.webp` and `.pdf`.*
+- **R8.** The Session page's sentence on 1011 leaves `or faults` with no clear subject. *Fixed: two sentences.*
+- **R9.** Ernest's: a failed TLS verification's text shows Erlang's internals. *Dropped: Ernest's verdict on its issue 48 keeps the host's text for a person to read.*
+- **R10.** Ernest's: `ern unpack`'s refusal of a digest names no remedy. *Dropped: the refusal cannot tell whether the archive or the entry is wrong, and names both.*
+
 ## K, the cold reader
 
 Defects:

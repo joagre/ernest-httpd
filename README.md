@@ -52,15 +52,15 @@ curl -fLo lib/http-0.1.0.tar.gz https://github.com/joagre/ernest-http/releases/d
 make run
 ```
 
-The `curl` line fetches the one package the program loads, `http`, whose digest `make` checks against `package.conf`'s, as *Building* says. It serves the example site at http://localhost:8080, whose shell page runs your own `ern shell`, fetching xterm.js, the page's terminal, from registry.npmjs.org by `curl` on its first run. [`examples/README.md`](examples/README.md) says what the site shows, with a `curl` line for each answer a browser hides.
+The `curl` line fetches the one package the program loads, `http`, whose digest `make` checks against `package.conf`'s. `make run` then serves the example site at http://localhost:8080, whose shell page runs your own `ern shell`, fetching xterm.js, the page's terminal, from registry.npmjs.org by `curl` on its first run. [`examples/README.md`](examples/README.md) says what the site shows, with a `curl` line for each answer a browser hides.
 
 [`docs/design.md`](docs/design.md) states the program as rules: each process and what it owns, each module's job, the configuration, and what the server leaves out of HTTP/1.1 and WebSocket. This repository was begun from [`ernest-template`](https://github.com/joagre/ernest-template).
 
 ## Building
 
-It needs [Ernest](https://ernest-lang.org) on your `PATH`, the release `package.conf` names or a later one; an `ern` before 0.11 stops `make` at its first step, `ern: no job unpack`, and 0.12.0 there too, its own library holding `Http`: `ern unpack: package.conf: the entry for http names Http, which a library of the toolchain's own provides`. Before Ernest's 1.0 a later release may refuse the program, and the program is then brought to that release.
+It needs [Ernest](https://ernest-lang.org) on your `PATH`, the release `package.conf` names or a later one; an `ern` before 0.11 stops `make` at its first step, `ern: no job unpack`, and 0.11 and 0.12 there too, their own library holding `Http`: `ern unpack: package.conf: the entry for http names Http, which a library of the toolchain's own provides`. Before Ernest's 1.0 a later release may refuse the program, and the program is then brought to that release.
 
-`ERN=path/to/ern make` names another `ern`: its directory stands first on `PATH` for everything the build starts, so whatever names `ern` by its name, a test or the example's shell, runs that one too. The build runs the file `ERN` names whatever it is called, but the tests and the example's shell run `ern` by its name, so they find that file only where it is called `ern`: name a link `ern` to another. An Ernest installed under a prefix of your own, `make install PREFIX=<prefix>` in its unpacked archive, builds it with `ERN=<prefix>/bin/ern make`. `make test` needs Chromium too, `chromium` on `PATH`, Debian's package of that name, since the client's test runs the client in it.
+`ERN=path/to/ern make` names another `ern`: its directory stands first on `PATH` for everything the build starts, so whatever names `ern` by its name, a test or the example's shell, runs that one too. The build runs the file `ERN` names whatever it is called, but the tests and the example's shell run `ern` by its name, so they find that file only where it is called `ern`: make a link called `ern` to it, and name that link with `ERN=`. An Ernest installed under a prefix of your own, `make install PREFIX=<prefix>` in its unpacked archive, builds it with `ERN=<prefix>/bin/ern make`. `make test` needs Chromium too, `chromium` on `PATH`, Debian's package of that name, since the client's test runs the client in it.
 
 ```
 make            # builds the program
@@ -73,9 +73,10 @@ make run        # runs the example site through the launcher, bin/ernest_httpd, 
                 # no log directory
 make smoke      # the smoke test against the deployed site whose canonical host HOST
                 # names, the checks its configuration, which CONFIG names, takes:
-                # make smoke HOST=ernest-lang.org CONFIG=...; a deployment shaped as
-                # ernest-lang.org's, a tls listener, a redirect listener and host, and a
-                # certificate the system verifies, as the Smoke module's page says
+                # make smoke HOST=ernest-lang.org CONFIG=...; it needs a tls listener, a
+                # redirect listener, a redirect host and a certificate the system's bundle
+                # verifies, as the Smoke module's page, build/doc/ernest_httpd/smoke.md
+                # after make doc, says
 make release    # in a checkout: the archive, build/ernest_httpd-VERSION.tar.gz, and its
                 # checksum beside it, built with a release's ern, whose version text has
                 # no + and no -dev,
@@ -103,7 +104,7 @@ The configuration is one JSON file, whose relative paths name files under the wo
 
 The site's files are read as they are served, one larger than 64 KiB a piece at a time from the file opened for its first piece. So a file renamed over or removed while a client downloads it is served whole as the file opened, and one written in place then, as `cp` writes over a file, is read as it stands at each piece, under the size it had when opened and a 200, cut where it has become smaller.
 
-The site is the configuration's `root`, served as the design's §5 says: a directory as its `index.html`, a 404 as the root's `404.html` where that is a regular file, and a segment that begins with `.` answered 404, so the ACME challenge, `/.well-known/acme-challenge/`, is served on the redirect listener alone, from its challenge site, §9. Links are followed, one that leads out of the root among them, so a link under the root serves what it names. A file's `Content-Type` is the built-in table's by its extension, §5's *The table*, which `content-types` extends: an extension the table lacks, `.pdf` or `.webp`, is served as `application/octet-stream` until it is added.
+The site is the configuration's `root`, served as the design's §5 says: a directory as its `index.html`, a 404 as the root's `404.html` where that is a regular file, every 404 answering 500 while the server cannot read it, and a segment that begins with `.` answered 404, so the ACME challenge, `/.well-known/acme-challenge/`, is served on the redirect listener alone, from its challenge site, §9. Links are followed, one that leads out of the root among them, so a link under the root serves what it names. A file's `Content-Type` is the built-in table's by its extension, in its case as written, §5's *The table*, which `content-types` extends: an extension the table lacks, `.md` or `.mp4`, is served as `application/octet-stream` until it is added.
 
 `make run` serves the example site under `examples/site/`, its pages and its shell, on localhost; [`examples/README.md`](examples/README.md) says what it shows and how to try it.
 

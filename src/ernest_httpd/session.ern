@@ -30,11 +30,12 @@
 /// its last `Extend`, kept by one alarm at a time, and the attached shell is
 /// told `Warning` `warning` milliseconds before the end. It ends with a
 /// close code: 4001 at its deadline, 4004 at its program's exit or the
-/// visitor's `Stop`, 4003 where its program cannot start, 1011 where its
-/// reader or its writer ends first, as the reader does where its read
-/// answers `Left(Closed)`, Ernest's process that holds the program having
-/// ended before the program, or faults, as where Ernest's helper `ern_exec`
-/// fails, a program killed being an exit, 4004; and the code an `End` gives. As its end
+/// visitor's `Stop`, a program killed being an exit, 4003 where its program
+/// cannot start, 1011 where its reader or its writer ends first, and the
+/// code an `End` gives. The reader ends first where its read answers
+/// `Left(Closed)`, Ernest's process that holds the program having ended
+/// before the program, and where its read faults, as where Ernest's helper
+/// `ern_exec` fails. As its end
 /// begins it calls the sessions, `Ending`, which answer once its cookie names
 /// it no more, and tells the attached shell the end's code; then it ends its
 /// writer, hangs its terminal up, reads on until its program exits or

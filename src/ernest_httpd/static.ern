@@ -74,11 +74,16 @@ export let contentTypes : Map(String, String) =
                   #(".json", "application/json"),
                   #(".svg", "image/svg+xml"),
                   #(".png", "image/png"),
+                  #(".jpg", "image/jpeg"),
+                  #(".jpeg", "image/jpeg"),
+                  #(".gif", "image/gif"),
+                  #(".webp", "image/webp"),
                   #(".ico", "image/x-icon"),
                   #(".woff2", "font/woff2"),
                   #(".txt", "text/plain; charset=utf-8"),
                   #(".xml", "application/xml"),
-                  #(".wasm", "application/wasm")])
+                  #(".wasm", "application/wasm"),
+                  #(".pdf", "application/pdf")])
 
 /// The bytes a file is read and written in, 65536: a file of at most a
 /// piece is served whole, and a larger one a piece at a time.
@@ -1083,14 +1088,19 @@ let holdsTheTable =
               run = fn() =
                   Test.equal(List.sortBy(Map.toList(contentTypes), fn(#(extension, _)) = extension),
                              [#(".css", "text/css; charset=utf-8"),
+                              #(".gif", "image/gif"),
                               #(".html", "text/html; charset=utf-8"),
                               #(".ico", "image/x-icon"),
+                              #(".jpeg", "image/jpeg"),
+                              #(".jpg", "image/jpeg"),
                               #(".js", "text/javascript; charset=utf-8"),
                               #(".json", "application/json"),
+                              #(".pdf", "application/pdf"),
                               #(".png", "image/png"),
                               #(".svg", "image/svg+xml"),
                               #(".txt", "text/plain; charset=utf-8"),
                               #(".wasm", "application/wasm"),
+                              #(".webp", "image/webp"),
                               #(".woff2", "font/woff2"),
                               #(".xml", "application/xml")]))
 

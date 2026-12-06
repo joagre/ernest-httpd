@@ -4,9 +4,27 @@ Each release's note, newest first, from the first release on. Between releases t
 
 ## 0.4.0, unreleased
 
-- The launcher's refusal of an `ern` it cannot run names the remedy, `ernest_httpd: cannot run ern: put ern on PATH, or name it with ERN=`: §13.
-- An empty argument is refused with the usage line and the status 2, as a word that begins with `-` is, where it was read as a configuration's path: §2.
+The fourth release, built and installed with `ern 0.13.0`, where 0.3.0 was with `ern 0.12.0`, and with the package `http` 0.1.0, which holds the HTTP the server reads and writes. An operator, a script that reads the server's lines, and a program of 0.3.0 each change, as below.
+
+**Moving from 0.3.0.** What an operator or a program of 0.3.0 changes:
+
+- It needs `ern 0.13.0` or a later release, and a checkout fetches the `http` archive into `lib/` before `make`, as the README's *Building* says; the release's archive carries it: §13.
+- Every line the server says on standard error, but the usage and a configuration's refusal, begins with its time where standard error is a file or a pipe, and an error stands in words, `cannot listen on 127.0.0.1:8080: address already in use` where it was `Io.Other("address already in use")`: §2, §5, §6, §7, §8.
+- A configuration that is not UTF-8 is refused as `cannot read the file: not UTF-8`: §4.
+- A `tls` listener whose key is not its certificate's is refused as it starts, with `cannot listen on`, the address, the port and `key.pem: not the certificate's key`, and the status 1, where it started and failed every handshake: §2, §4.
+- A program that calls the modules: `Config.reason` is `Config.errorText`, a `Static.Body`'s `Pieces` carries the file open, which the connection closes and `Static.withoutBody` closes too, and the program's own `package.conf` names `http` 0.1.0: §4, §5, §13.
+
+The other changes, each where the design holds it:
+
+- A certificate and a key written over a `tls` listener's files are served within 2 minutes, with no restart: §2.
+- A file is read through one open, so that one renamed over during its download is served whole as it was opened, its `Content-Length` and `Last-Modified` describing the bytes sent: §5, §6.
 - A file that fails to be described or read once it is open answers 500, as every refused read does, where a read that answered `NotFound` or `NotAFile` answered 404: §5.
+- An empty argument is refused with the usage line and the status 2, as a word that begins with `-` is, where it was read as a configuration's path: §2.
+- The launcher's refusal of an `ern` it cannot run names the remedy, `ernest_httpd: cannot run ern: put ern on PATH, or name it with ERN=`: §13.
+- The built-in table of content types gains `.jpg` and `.jpeg` as `image/jpeg`, `.gif`, `.webp` and `.pdf`: §5.
+- `Smoke.untimed` is new, a line without the time `Io.log` writes, for a test that reads a launched server's standard error: §13.
+
+The design's diff is `git diff v0.3.0..v0.4.0 -- docs/design.md`.
 
 ## 0.3.0, 2026-11-30
 
