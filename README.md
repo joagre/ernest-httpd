@@ -122,7 +122,7 @@ Standard output has the `listening on` lines, one for each listener, `listening 
 - `a shell started, N running`, written once the shell's limits admit it and before its program starts, or a shell turned away, `a shell was turned away by shell.most-at-once, N running`, `by shell.per-address, N running from its address` or `by shell.starts, N started from its address`;
 - `cannot start `, the program `shell.command` names, `: ` and the error, after its `a shell started` line, where the program does not start.
 
-Ernest writes lines of its own there, *Running Ernest*'s §7: two at every stop, as the end waits for the server and as the server answers, a fault's line with its trace beneath it, as where a session closes with 1011, and, run as a node, the node's own `listening on` and its address at the start, with no kind after it. Where standard error is a file or a pipe, each line begins with its time, Ernest's and the server's alike, but for the launcher's and the two refusals before the server starts. The design's §2, §5, §6, §7, §8, §12 and §13 own the exact forms.
+Ernest writes lines of its own there, *Running Ernest*'s §7: two at every stop, as the end waits for the server and as the server answers, a fault's line with its trace beneath it, as where a session closes with 1011, and, run as a node, the node's own `listening on` and its address at the start, with no kind after it. Where standard error is neither a terminal nor systemd's journal, the stream `JOURNAL_STREAM` names, each line begins with its time, Ernest's and the server's alike, but for the launcher's and the two refusals before the server starts. The design's §2, §5, §6, §7, §8, §12 and §13 own the exact forms.
 
 ### Under a service manager
 

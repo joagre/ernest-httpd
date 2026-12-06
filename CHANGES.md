@@ -8,11 +8,13 @@ The fourth release, built and installed with `ern 0.13.0`, where 0.3.0 was with 
 
 **Moving from 0.3.0.** What an operator or a program of 0.3.0 changes:
 
-- It needs `ern 0.13.0` or a later release, and a checkout fetches the `http` archive into `lib/` before `make`, as the README's *Building* says; the release's archive carries it: §13.
-- Every line the server says on standard error, but the usage and a configuration's refusal, begins with its time where standard error is a file or a pipe, and an error stands in words, `cannot listen on 127.0.0.1:8080: address already in use` where it was `Io.Other("address already in use")`: §2, §5, §6, §7, §8.
-- A configuration that is not UTF-8 is refused as `cannot read the file: not UTF-8`: §4.
-- A `tls` listener whose key is not its certificate's is refused as it starts, with `cannot listen on`, the address, the port and `key.pem: not the certificate's key`, and the status 1, where it started and failed every handshake: §2, §4.
-- A program that calls the modules: `Config.reason` is `Config.errorText`, a `Static.Body`'s `Pieces` carries the file open, which the connection closes and `Static.withoutBody` closes too, and the program's own `package.conf` names `http` 0.1.0: §4, §5, §13.
+- It needs `ern 0.13.0` or a later release, under the server's prefix and the operator's own alike, since a node of 0.13.0 and one of 0.12.0 do not connect, on Erlang/OTP 29 and, on Linux, a kernel of 5.3 or later, as Ernest's 0.13.0 note says; the server is installed again from its archive, and a `setcap` on the BEAM binary done again for the new OTP: §13.
+- A checkout fetches the `http` archive into `lib/` before `make`, as the README's *Building* says; the release's archive carries it: §13.
+- Every line the server says on standard error, but the usage and a configuration's refusal, begins with its time where standard error is neither a terminal nor systemd's journal, and an error stands in words, `cannot listen on 127.0.0.1:8080: address already in use` where it was `Io.Other("address already in use")`: §2, §5, §6, §7, §8, §12.
+- A configuration the server cannot read is refused with the error in words, `cannot read the file: not found` where it was `Io.NotFound`, and `cannot read the file: not UTF-8` where it was `it is not UTF-8`: §4.
+- A failed check of `make smoke` writes its error in words, `failed: connection refused`: §13.
+- A `tls` listener whose key is not its certificate's is refused as it starts, with `cannot listen on`, the address, the port, the key's path and `: not the certificate's key`, and the status 1, where it started and failed every handshake: §2, §4.
+- A program that calls the modules: `Config.reason` is `Config.errorText`, a `Static.Body`'s `Pieces` carries the file open, which the connection closes and `Static.withoutBody` closes too, `Session.SessionMsg`'s `Answered` carries an `Os.Output`, and the program's own `package.conf` names `http` 0.1.0: §4, §5, §12, §13.
 
 The other changes, each where the design holds it:
 
@@ -22,7 +24,7 @@ The other changes, each where the design holds it:
 - An empty argument is refused with the usage line and the status 2, as a word that begins with `-` is, where it was read as a configuration's path: §2.
 - The launcher's refusal of an `ern` it cannot run names the remedy, `ernest_httpd: cannot run ern: put ern on PATH, or name it with ERN=`: §13.
 - The built-in table of content types gains `.jpg` and `.jpeg` as `image/jpeg`, `.gif`, `.webp` and `.pdf`: §5.
-- `Smoke.untimed` is new, a line without the time `Io.log` writes, for a test that reads a launched server's standard error: §13.
+- `Smoke.untimed` is new: a text with the time `Io.log` writes dropped from each of its lines, for a test that reads a launched server's standard error: §13.
 
 The design's diff is `git diff v0.3.0..v0.4.0 -- docs/design.md`.
 

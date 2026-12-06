@@ -325,7 +325,7 @@ type Session.Told = Attached(session : Address(SessionMsg), attachment : Attachm
 type Session.Attachment = New | Joined // whether the shell attached is the session's first
 type Session.SessionMsg = Attach(Address(Told)) | Detach(Address(Told)) | ShellEnded(Down) | Keys(shell : Address(Told), bytes : Bytes)
   | Written(Address(Told)) | Resize(shell : Address(Told), size : Terminal.Size) | Extend(Address(Told)) | Stop(Address(Told))
-  | End(Int) | Answered(Either(Io.Error, Os.Output)) | ReaderEnded(Down)
+  | End(Int) | Answered(Os.Output) | ReaderEnded(Down)
   | Wrote | WriterEnded(Down) | Alarm(Int)
 type Session.ReaderMsg = Read | ReaderSessionEnded(Down)
 type Session.WriterMsg = Write(Bytes) | WriterSessionEnded(Down)

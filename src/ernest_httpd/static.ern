@@ -59,7 +59,8 @@ export type Body =
 // The site
 //
 
-/// The built-in table of content types, by extension with its dot.
+/// The built-in table of content types, by extension with its dot, as
+/// design §5's *The table* lists them.
 ///
 /// ### Examples
 ///

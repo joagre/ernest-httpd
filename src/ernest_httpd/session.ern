@@ -35,8 +35,8 @@
 /// code an `End` gives. The reader ends first where its read answers
 /// `Left(Closed)`, Ernest's process that holds the program having ended
 /// before the program, and where its read faults, as where Ernest's helper
-/// `ern_exec` fails. As its end
-/// begins it calls the sessions, `Ending`, which answer once its cookie names
+/// `ern_exec` fails; the writer ends first where its write faults so. As
+/// its end begins it calls the sessions, `Ending`, which answer once its cookie names
 /// it no more, and tells the attached shell the end's code; then it ends its
 /// writer, hangs its terminal up, reads on until its program exits or
 /// `hangup` milliseconds pass, kills the program where it has not exited,

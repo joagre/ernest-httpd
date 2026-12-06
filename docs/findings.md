@@ -52,6 +52,22 @@ K over what `ef0621c` wrote in what a user reads: the README, the example's READ
 - **R9.** Ernest's: a failed TLS verification's text shows Erlang's internals. *Dropped: Ernest's verdict on its issue 48 keeps the host's text for a person to read.*
 - **R10.** Ernest's: `ern unpack`'s refusal of a digest names no remedy. *Dropped: the refusal cannot tell whether the archive or the entry is wrong, and names both.*
 
+## The second round
+
+K over what `5229136` wrote since `ef0621c`, the release's note among it, against `v0.3.0` built with `ern 0.12.0`.
+
+- **S1.** The note gives the not-UTF-8 refusal alone, where every refusal of an unreadable configuration is now in words, `not found` where it was `Io.NotFound`. *Fixed: one line for both, with what each was.*
+- **S2.** The note says nothing of what `ern 0.13.0` brings an operator: OTP 29, a kernel of 5.3, the operator's own `ern` at 0.13.0, `setcap` again. *Fixed, after Ernest's 0.13.0 note.*
+- **S3.** Design §12's type block has `Answered(Either(Io.Error, Os.Output))` where the program has `Answered(Os.Output)`, and the note leaves the change out. *Fixed: the block, and the note's line for a program.*
+- **S4.** The Static page lists no content type. *Fixed: `contentTypes`' doc points at §5's table.*
+- **S5.** The note's line on errors in words leaves out §12's lines. *Fixed.*
+- **S6.** "Where standard error is a file or a pipe" is narrower than §11.2, which leaves the journal's stream unstamped, in the note and the README. *Fixed: neither a terminal nor systemd's journal.*
+- **S7.** The note's `key.pem` reads as a file's name. *Fixed: the key's path.*
+- **S8.** The not-UTF-8 line gives no former text. *Fixed with S1.*
+- **S9.** The note leaves out that `make smoke`'s failed check is in words. *Fixed: a line.*
+- **S10.** The note words `Smoke.untimed` as a line's, and the Session page names no way for the writer to end first. *Fixed.*
+- **S11.** Ernest's: a failed TLS handshake's text shows Erlang's internals. *Dropped, as R9.*
+
 ## K, the cold reader
 
 Defects:
