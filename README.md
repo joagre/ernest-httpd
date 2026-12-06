@@ -106,7 +106,7 @@ ernest-lang.org's deployment, in Ernest's repository, is one worked deployment o
 
 Standard output has the `listening on` lines, one for each listener, `listening on 127.0.0.1:8080 (plain)`. Standard error has the rest, a line each:
 
-- the launcher's, before the server starts: `ernest_httpd: cannot run ` and the `ern` it tried, with the status 127; `ernest_httpd: not built: make -C ` and the directory that builds it, with the status 1; and `ernest_httpd: --config-dir takes a directory: ernest_httpd --config-dir dir [argument]...`, with the status 2;
+- the launcher's, before the server starts: `ernest_httpd: cannot run `, the `ern` it tried and `: put ern on PATH, or name it with ERN=`, with the status 127; `ernest_httpd: not built: make -C ` and the directory that builds it, with the status 1; and `ernest_httpd: --config-dir takes a directory: ernest_httpd --config-dir dir [argument]...`, with the status 2;
 - `usage: ernest_httpd [--config-dir dir] config.json`, with the status 2, and the configuration's path, `: ` and why it is refused, with the status 1;
 - `cannot listen on 127.0.0.1:8080: ` and the error, and `a listener ended: ` and the reason, each with the status 1;
 - `cannot accept: ` and the error, the listener trying again after the idle deadline;

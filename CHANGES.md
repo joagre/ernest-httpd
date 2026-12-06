@@ -1,6 +1,10 @@
 # Changes
 
-Each release's note, newest first, from the first release on; the release step writes a release's section before its tag and copies it to the release on GitHub, so that the note is written once (`docs/release.md`). In the repository, `docs/release.md` says what a section holds.
+Each release's note, newest first, from the first release on. Between releases the next release's section stands first, headed `## x.y.z, unreleased`, and each change writes its lines there in its commit; the release step dates the heading before its tag and copies the section to the release on GitHub, so that the note is written once (`docs/release.md`). In the repository, `docs/release.md` says what a section holds.
+
+## 0.4.0, unreleased
+
+- The launcher's refusal of an `ern` it cannot run names the remedy, `ernest_httpd: cannot run ern: put ern on PATH, or name it with ERN=`: §13.
 
 ## 0.3.0, 2026-11-30
 

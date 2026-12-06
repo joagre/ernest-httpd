@@ -378,7 +378,8 @@ let refusesStarts = Test.Case(name = "refuses what it cannot serve", run = fn() 
 // which names the directory it takes, and the status 2; says an ern it
 // cannot run, ERN naming one that is not on PATH, a path where nothing
 // stands and a file that is not executable, before the run, as
-// `ernest_httpd: cannot run ` and that ern, with the status 127; says a
+// `ernest_httpd: cannot run `, that ern and `: put ern on PATH, or name it
+// with ERN=`, with the status 127; says a
 // program not built, a copy of the launcher's file in a directory with no
 // build above it, before the run, as `ernest_httpd: not built: make -C `
 // and the directory above, its links resolved as Os.workingDirectory's are
@@ -415,7 +416,11 @@ let launchesThroughItsPath = Test.Case(name = "launches through its own path", r
                    Os.command(link, ["--help"]),
                    Os.command(linkToLink, ["--help"])]))
     };
-    let cannotRun = fn(ern : String) = Right(#(127, "", "ernest_httpd: cannot run \{ern}\n"));
+    let cannotRun =
+        fn(ern : String) =
+            Right(#(127,
+                    "",
+                    "ernest_httpd: cannot run \{ern}: put ern on PATH, or name it with ERN=\n"));
     let bareConfigDir =
         "ernest_httpd: --config-dir takes a directory: ernest_httpd --config-dir dir "
             <> "[argument]...\n";
