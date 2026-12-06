@@ -1046,10 +1046,8 @@ let refusesTheCommandLine = Test.Case(name = "refuses a command line it cannot t
 // Each command line run by `ern run` on the module's compiled form, at
 // once, each in a process of its own: its status, its standard output and
 // its standard error, in the order of the command lines.
-fn ranSmoke(runs : List(List(String))) : List(Either(Io.Error,
-                                                     #(Int,
-                                                       Optional(String),
-                                                       Optional(String)))) receiving Ran = {
+fn ranSmoke(runs : List(List(String)))
+    : List(Either(Io.Error, #(Int, Optional(String), Optional(String)))) receiving Ran = {
     let me = self();
     List.forEach(List.indexed(runs), fn(#(index, arguments)) = {
         let _ =

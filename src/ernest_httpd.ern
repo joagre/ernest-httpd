@@ -488,8 +488,8 @@ fn connecting(port : Int) : String =
 // the three sockets, to be read at the end.
 fn answered(plainPort : Int,
             tlsPort : Int,
-            redirectPort : Int) : Either(Io.Error,
-                                         #(List(String), List(Address(Tcp.SocketMsg)))) = {
+            redirectPort : Int)
+    : Either(Io.Error, #(List(String), List(Address(Tcp.SocketMsg)))) = {
     let plainSocket <- Tcp.connect("127.0.0.1", plainPort, 5000);
     let file <- got(plainSocket, "/a.txt", "localhost");
     let misdirected <- got(plainSocket, "/a.txt", "example.com");
@@ -542,13 +542,8 @@ fn upgraded(port : Int,
 // hold the line twice, the terminal's echo and cat's: the 101's status,
 // whether it set a cookie, the attach's word, the text read, and the socket
 // and its decoder, to be read at the end.
-fn shellClient(port : Int) : Either(Io.Error,
-                                    #(Int,
-                                      Bool,
-                                      String,
-                                      String,
-                                      Address(Tcp.SocketMsg),
-                                      WebSocket.Decoder)) = {
+fn shellClient(port : Int)
+    : Either(Io.Error, #(Int, Bool, String, String, Address(Tcp.SocketMsg), WebSocket.Decoder)) = {
     let #(response, rest, socket) <- upgraded(port, "/shell", "http://localhost");
     let typed =
         Smoke.masked(WebSocket.Text("{\"resize\": [24, 80]}"))

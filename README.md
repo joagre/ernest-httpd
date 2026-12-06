@@ -80,7 +80,7 @@ make install    # builds, then installs under PREFIX, /usr/local by default, fro
 make uninstall  # removes from PREFIX what make install put there, as the design's §13 says
 ```
 
-The program loads nothing beyond Ernest's standard library: `package.conf` names Ernest's release and no package. The Makefile's head lists every target with what it does, `make xterm`, `make doc`, `make format` and `make clean` among them.
+Beyond Ernest's own libraries the program loads one package, `http`, ernest-http's, which `package.conf` names by its release, URL and digest. In a checkout `make` stops at its first step until the package's archive is under `lib/`, and says where to fetch it: `ern unpack: package.conf: http 0.1.0 is not under lib; download https://github.com/joagre/ernest-http/releases/download/v0.1.0/http-0.1.0.tar.gz to lib/http-0.1.0.tar.gz`. An unpacked release carries the package. The Makefile's head lists every target with what it does, `make xterm`, `make doc`, `make format` and `make clean` among them.
 
 ## Running
 
@@ -96,7 +96,7 @@ Once `make install` has put it under a prefix, the installed `ernest_httpd` runs
 
 The configuration is one JSON file, whose relative paths name files under the working directory. Every field of it but `shell` is required, an empty one written empty, `"content-types": {}`. The design's §4, [`docs/design.md`](docs/design.md), installed with this README under the prefix's share/doc, is its reference, each member as the file spells it with its rule. `examples/site/config.json` is one that `make run` serves, which first makes its access log's directory, `mkdir -p build/examples/site`, and fetches xterm.js, `make xterm`; the launcher run on it otherwise needs both done first.
 
-The site's files are read as they are served, one larger than 64 KiB a piece at a time by its path. So a file replaced while a client downloads it past its first 64 KiB is served as the old file's first bytes and the new file's after them, under the old size and a 200, cut where a smaller file ends, and one removed then is cut.
+The site's files are read as they are served, one larger than 64 KiB a piece at a time from the file opened for its first piece. So a file renamed over or removed while a client downloads it is served whole as the file opened, and one written in place then, as `cp` writes over a file, is read as it stands at each piece, under the size it had when opened and a 200, cut where it has become smaller.
 
 `make run` serves the example site under `examples/site/`, its pages and its shell, on localhost; [`examples/README.md`](examples/README.md) says what it shows and how to try it.
 

@@ -31,22 +31,24 @@
 /// told `Warning` `warning` milliseconds before the end. It ends with a
 /// close code: 4001 at its deadline, 4004 at its program's exit or the
 /// visitor's `Stop`, 4003 where its program cannot start, 1011 where its
-/// reader or its writer ends first, as the reader does, its read faulting,
-/// where Ernest's process that holds the program ends before the program does,
-/// as where Ernest's helper `ern_exec` is killed, a program killed being an
-/// exit, 4004; and the code an `End` gives. As its end begins it calls the
-/// sessions, `Ending`, which answer once its cookie names it no more, and
-/// tells the attached shell the end's code; then it ends its writer, hangs its
-/// terminal up, reads on until its program exits or `hangup` milliseconds
-/// pass, kills the program where it has not exited, with its process group,
-/// and tells the end's code to every shell whose attach has reached it since.
+/// reader or its writer ends first, as the reader does, its read answering
+/// `Left(Closed)`, where Ernest's process that holds the program ends before
+/// the program does, as where Ernest's helper `ern_exec` is killed, a program
+/// killed being an exit, 4004; and the code an `End` gives. As its end
+/// begins it calls the sessions, `Ending`, which answer once its cookie names
+/// it no more, and tells the attached shell the end's code; then it ends its
+/// writer, hangs its terminal up, reads on until its program exits or
+/// `hangup` milliseconds pass, kills the program where it has not exited,
+/// with its process group, and tells the end's code to every shell whose
+/// attach has reached it since.
 /// What the program started outside that group, an interactive shell's jobs
 /// and what `setsid` starts among it, may outlive the session.
 ///
 /// A session that ends otherwise, by a fault or a kill, ends its program
 /// with it. Its reader and its writer each monitor it, and return at its
-/// end where they wait for its next request; in a read or a write they end
-/// by the call's fault.
+/// end where they wait for its next request; a read or a write under way
+/// answers `Left(Closed)`, and the reader then returns, and the writer
+/// drops the write and returns at the end.
 
 //
 // Types
@@ -74,7 +76,8 @@ export type Attachment = New | Joined
 /// that it has written a piece of output, a resize of the terminal, an
 /// extension of the deadline and the visitor's stop, each dropped where that
 /// shell is not attached; an end with a close code, which the sessions
-/// send; what its reader's read answered and the reader's end; its writer's
+/// send; what its reader's read answered, the program's output, and the
+/// reader's end; its writer's
 /// word that a write is done and the writer's end; and the deadline's alarm.
 export type SessionMsg =
     Attach(Address(Told))
@@ -86,7 +89,7 @@ export type SessionMsg =
   | Extend(Address(Told))
   | Stop(Address(Told))
   | End(Int)
-  | Answered(Either(Io.Error, Os.Output))
+  | Answered(Os.Output)
   | ReaderEnded(Down)
   | Wrote
   | WriterEnded(Down)
@@ -185,8 +188,7 @@ export fn serve(shell : Config.Shell,
 // where the server has none, and no other variable (design §12).
 fn environment() : List(#(String, String)) =
     List.filterMap(["PATH", "HOME"],
-                   fn(variable) =
-                       Optional.map(Os.environment(variable), fn(value) = #(variable, value)))
+                   fn(variable) = Optional.map(Os.getEnv(variable), fn(value) = #(variable, value)))
 
 // The reader's start: the session monitored, since a process the program
 // spawns ends with no other (report §6.9), and the first Read waited for.
@@ -197,18 +199,24 @@ fn startReading(program : Address(Os.ProgramMsg),
 }
 
 // The reader: the terminal read once for each Read, without a limit, and
-// what the read answered told to the session (design §12). Where it waits
-// for a Read it returns at the end of the session, which it monitors; in a
-// read it ends by the read's fault where the program's process ends, the
-// session's end among the ways, since the program ends with the session
-// (Appendix E.23).
+// the output the read answered told to the session (design §12). Where it
+// waits for a Read it returns at the end of the session, which it monitors;
+// it returns too, telling the session nothing, where its read answers
+// Left(Closed), the program's process having ended, the session's end among
+// the ways, since the program ends with the session (Appendix E.23), and
+// the session, which monitors it, meets its end.
 fn reading(program : Address(Os.ProgramMsg),
            session : Address(SessionMsg)) : Unit receiving ReaderMsg =
     receive {
-        Read -> {
-            send(session, Answered(Os.readForever(program)));
-            reading(program, session)
-        }
+        Read ->
+            match Os.readForever(program) {
+                Right(output) -> {
+                    send(session, Answered(output));
+                    reading(program, session)
+                }
+              | Left(_) ->
+                    Unit
+            }
       | ReaderSessionEnded(_) ->
             Unit
     }
@@ -305,21 +313,20 @@ fn serving(started : Started, state : Serving) : Unit receiving SessionMsg =
                 serving(started, state)
       | End(code) ->
             ended(started, state, code)
-      | Answered(Right(Os.Exited(_))) -> {
+      | Answered(Os.Exited(_)) -> {
             begun(started, state, 4004);
             kill(Process.fromAddress(started.writer));
             writerEnded();
             stopped(started, 4004, true)
         }
-      | Answered(Right(Os.Stdout(bytes))) ->
+      | Answered(Os.Stdout(bytes)) ->
             serving(started, output(state, bytes))
-      | Answered(Right(Os.Stderr(_))) ->
+      | Answered(Os.Stderr(_)) ->
             fault("a terminal's read answers Stdout alone (report Appendix E.23)")
-      | Answered(Left(_)) ->
-            fault("Os.readForever answers no Left (report Appendix E.23)")
       | ReaderEnded(_) -> {
-            // a read that faulted: the terminal is read no more, and the
-            // program is killed at once
+            // a read that answered Left(Closed), or a reader that faulted or
+            // was killed: the terminal is read no more, and the program is
+            // killed at once
             begun(started, state, 1011);
             kill(Process.fromAddress(started.writer));
             writerEnded();
@@ -533,7 +540,7 @@ fn writerEnded() : Unit receiving SessionMsg =
 // rest is dropped.
 fn hungUp(started : Started, code : Int, time : Int) : Unit receiving SessionMsg =
     receive {
-        Answered(Right(Os.Exited(_))) ->
+        Answered(Os.Exited(_)) ->
             stopped(started, code, true)
       | Answered(_) -> {
             send(started.reader, Read);
@@ -1170,10 +1177,8 @@ let takesOver = Test.Case(name = "is taken over by a second shell", run = fn() =
 // was told, the second's last.
 fn takenOver(command : List(String),
              lifetime : Int,
-             warning : Int) : #(Address(SessionMsg),
-                                Address(Told),
-                                Address(Told),
-                                List(String)) receiving Seen = {
+             warning : Int)
+    : #(Address(SessionMsg), Address(Told), Address(Told), List(String)) receiving Seen = {
     let session = started(command, lifetime, warning, 5000);
     let first = named("first");
     send(session, Attach(first));
@@ -1426,7 +1431,7 @@ let startsWithPathAndHomeAlone =
         let wanted =
             List.filterMap(["PATH", "HOME"],
                            fn(variable) =
-                               Optional.map(Os.environment(variable),
+                               Optional.map(Os.getEnv(variable),
                                             fn(value) = "\{variable}=\{value}"));
         let another = Either.map(Os.run(Os.command("env", []), 5000), fn(finished) = {
             let text = Optional.withDefault(String.fromUtf8(finished.stdout), "");
@@ -1472,9 +1477,9 @@ let killsAtTheHangup = Test.Case(name = "kills a program that outlives the hangu
                #("Attached(New)", "ready\r\n", "Ended(1000)", "Returned", true))
 })
 
-// design §12: a reader that ends before the end, its read having faulted,
-// ends the session with 1011, and so does a writer: of a session of `cat`,
-// the reader waits in its read and the writer for its next write.
+// design §12: a reader that ends before the end ends the session with
+// 1011, and so does a writer: of a session of `cat`, the reader waits in
+// its read and the writer for its next write, and each is killed in turn.
 let endsWithItsHelpers =
     Test.Case(name = "ends with 1011 when its reader or its writer ends", run = fn() = {
         fn ending(keep : (Process.Activity) -> Bool) : #(String, String, String) receiving Seen = {
@@ -1500,8 +1505,9 @@ let endsWithItsHelpers =
 
 // design §12: a program whose process ends while a shell is attached and
 // the session is not ending ends the session with 1011, the reader's read
-// faulting: of a session of `cat`, the reader waits in its read, and the
-// process it calls, the program's, is killed.
+// answering Left(Closed), which ends the reader: of a session of `cat`, the
+// reader waits in its read, and the process it calls, the program's, is
+// killed.
 let endsWhenItsProgramEnds =
     Test.Case(name = "ends with 1011 when its program's process ends", run = fn() = {
         let session = cat();
@@ -1538,8 +1544,9 @@ fn endOfHelper(process : Process) : String receiving Seen =
 // attached to, its reader waiting for its Read and its writer for its
 // Write, the three with nothing in their mailboxes, is killed, and both
 // return. A regression test, written after the code: it does not cover a
-// session that ends while its reader is in a read or its writer in a
-// write, where the helper ends by the call's fault.
+// session that ends while its reader is in a read, which returns at the
+// read's Left(Closed), or its writer in a write, which ends by the call's
+// fault.
 let endsItsReaderAndWriterWithIt =
     Test.Case(name = "ends its reader and its writer with it", run = fn() = {
         let session =

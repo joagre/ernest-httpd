@@ -7,17 +7,20 @@
 /// its method and target; it adds `Date` and the configuration's headers to
 /// the response before it writes it. A body is in hand, `Whole`, or is a
 /// file larger than a piece, `piece` bytes, `Pieces`: its first piece in
-/// hand, and the path and the size of the file, whose later pieces the
-/// connection reads and writes one at a time (design §6). `error` is the
-/// response of a status the connection answers itself, `methodNotAllowed`
-/// the one of a method it does not serve, and `withoutBody` makes either a
-/// `HEAD`'s, which `withoutBodyForHead` does where the request is a `HEAD`.
-/// `pathAndQuery` reads a target as `serve` reads it, for what a
-/// request's host decides before the site serves it (design §9).
+/// hand, and the file, open, with its path and its size, whose later pieces
+/// the connection reads and writes one at a time and which it then closes
+/// (design §6). `error` is the response of a status the connection answers
+/// itself, `methodNotAllowed` the one of a method it does not serve, and
+/// `withoutBody` makes either a `HEAD`'s, which `withoutBodyForHead` does
+/// where the request is a `HEAD`. `pathAndQuery` reads a target as `serve`
+/// reads it, for what a request's host decides before the site serves it
+/// (design §9).
 ///
-/// `serve` reads the file system for each request, each read bounded by the
-/// milliseconds given, and keeps nothing between requests: a file changed
-/// under the root is served as it is when the request comes.
+/// `serve` reads the file system for each request, each call bounded by the
+/// milliseconds given, and keeps nothing between requests: a file is opened
+/// for each request that it answers, so that a file changed under the root is
+/// served as it is when the request comes, and one renamed over or removed
+/// while it is served is read on as it was opened.
 ///
 /// ## Examples
 ///
@@ -45,10 +48,12 @@
 export type Site = Site(root : Path, contentTypes : Map(String, String))
 
 /// A response's body: its bytes in hand, `Whole`, or a file larger than a
-/// piece, `Pieces`: its first piece in hand, the path it is read from and
-/// its size, the rest of which the connection reads and writes a piece at
-/// a time.
-export type Body = Whole(Bytes) | Pieces(first : Bytes, path : Path, size : Int)
+/// piece, `Pieces`: its first piece in hand, the file open, the path it was
+/// opened by and its size, the rest of which the connection reads and writes
+/// a piece at a time, and then closes the file.
+export type Body =
+    Whole(Bytes)
+  | Pieces(first : Bytes, file : Address(Fs.FileMsg), path : Path, size : Int)
 
 //
 // The site
@@ -98,15 +103,18 @@ export fn site(root : Path, contentTypes : Map(String, String)) : Site =
 
 /// The response to the request and its body: the file the target names
 /// under the root, a redirect to a directory's path, or an error, each
-/// read of the file system bounded by `ms` milliseconds. Links are
+/// call of the file system bounded by `ms` milliseconds. Links are
 /// followed, one that leads out of the root among them, and a segment that
 /// begins with `.` answers 404, but for `.` and `..`, which answer 400.
 ///
-/// A file is read from 0 to no more than its size as `Fs.stat` reads it.
-/// One whose size is at most a piece is answered whole, its bytes to that
-/// size, `Whole`, and a larger one `Pieces`: its first piece, its path and
-/// its size, with its size as `Content-Length`, the connection reading and
-/// writing the rest.
+/// A file is opened by `Fs.open`, described by `Fs.statOpen` of the file
+/// opened, whatever its path names later, and read by `Fs.readAt` from 0 to
+/// no more than that size. One whose size is at most a piece is answered
+/// whole, its bytes to that size, `Whole`, and a larger one `Pieces`: its
+/// first piece, the file open, its path and its size, with its size as
+/// `Content-Length`, the connection reading and writing the rest and then
+/// closing the file. Every other file `serve` opens is closed before it
+/// answers.
 ///
 /// `GET` and `HEAD` are served, and a `HEAD` answers the `GET`'s response
 /// with no body and, but for a 304, its body's size as `Content-Length`, a
@@ -153,8 +161,8 @@ export let methodNotAllowed : #(Http.Response, Body) = {
 /// A `HEAD`'s response of a `GET`'s: its body dropped, `Whole` and empty,
 /// and, but for a 304, the body's size as its `Content-Length`, a file's
 /// size for `Pieces`, in place of any the response carries, as a `Pieces`
-/// response carries one. The connection drops so the body of a `HEAD` it
-/// refuses itself.
+/// response carries one; a `Pieces` body's file is closed. The connection
+/// drops so the body of a `HEAD` it refuses itself.
 ///
 /// ### Examples
 ///
@@ -163,7 +171,11 @@ export let methodNotAllowed : #(Http.Response, Body) = {
 /// ErnestHttpd.Static.withoutBody(#(ok, ErnestHttpd.Static.Whole(<<104, 105>>)))
 /// // => #(Http.Response(version = Http.Version(major = 1, minor = 1), status = 200, headers = [Http.Header(name = "Content-Length", value = "2")]), ErnestHttpd.Static.Whole(<<>>))
 /// ```
-export fn withoutBody(#(response, body) : #(Http.Response, Body)) : #(Http.Response, Body) =
+export fn withoutBody(#(response, body) : #(Http.Response, Body)) : #(Http.Response, Body) = {
+    match body {
+        Pieces(file = opened) -> Fs.close(opened)
+      | Whole(_) -> Unit
+    };
     if response.status == 304 then
         #(response, Whole(<<>>))
     else {
@@ -173,6 +185,7 @@ export fn withoutBody(#(response, body) : #(Http.Response, Body)) : #(Http.Respo
                         fn(header) = String.toAsciiLower(header.name) != "content-length");
         #(Http.Response(..response, headers = headers <> [size]), Whole(<<>>))
     }
+}
 
 // A body's size: its bytes', or its file's.
 fn sizeOf(body : Body) : Int =
@@ -217,8 +230,8 @@ fn get(site : Site, request : Http.Request, ms : Int) : #(Http.Response, Body) =
                                    [Http.Header(name = "Location",
                                                 value = location(written, query))]),
                           Whole(<<>>))
-              | Right(Fs.Entry(kind = Fs.File) as entry) when !asksDirectory ->
-                    file(site, request, entry, ms)
+              | Right(Fs.Entry(kind = Fs.File)) when !asksDirectory ->
+                    file(site, request, path, ms)
               | Right(_) or Left(Io.NotFound) or Left(Io.Invalid) ->
                     error(site, 404, ms)
               | Left(cause) ->
@@ -242,37 +255,75 @@ fn queried(query : Optional(String)) : String =
 // A directory's index file, which is served where it is a regular file.
 fn index(site : Site, request : Http.Request, path : Path, ms : Int) : #(Http.Response, Body) =
     match Fs.stat(path, ms) {
-        Right(Fs.Entry(kind = Fs.File) as entry) -> file(site, request, entry, ms)
+        Right(Fs.Entry(kind = Fs.File)) -> file(site, request, path, ms)
       | Right(_) or Left(Io.NotFound) or Left(Io.Invalid) -> error(site, 404, ms)
       | Left(cause) -> refused(path, cause)
     }
 
-// A regular file, answered 304 where the request's If-Modified-Since is at
-// or after its modification time, and otherwise served: read from 0 to no
-// more than its size as the entry holds it, so that a file grown since its
-// stat is not held whole; whole to that size where it is at most a piece,
-// and otherwise its first piece, in pieces with that size as
-// Content-Length.
-fn file(site : Site, request : Http.Request, entry : Fs.Entry, ms : Int) : #(Http.Response, Body) =
-    if isUnmodified(request, entry) then
+// A regular file the path names, opened and described as it is open, its
+// entry what Fs.statOpen reads of the file opened, whatever its path names
+// later, and answered by that entry; a file the file system refuses to open
+// or to describe answered as unserved says, closed first where it was
+// opened.
+fn file(site : Site, request : Http.Request, path : Path, ms : Int) : #(Http.Response, Body) =
+    match Fs.open(path, ms) {
+        Right(opened) ->
+            match Fs.statOpen(opened, ms) {
+                Right(entry) ->
+                    answered(site, request, opened, entry, ms)
+              | Left(cause) -> {
+                    Fs.close(opened);
+                    unserved(site, path, cause, ms)
+                }
+            }
+      | Left(cause) ->
+            unserved(site, path, cause, ms)
+    }
+
+// The answer of a file opened, by its entry: 304 where the request's
+// If-Modified-Since is at or after its modification time, and otherwise the
+// file served, read by Fs.readAt from 0 to no more than the entry's size, so
+// that a file grown since is not held whole; whole to that size where it is
+// at most a piece, and otherwise its first piece, in pieces with the file
+// open and that size as Content-Length. The file is closed before the answer
+// but where the body is in pieces, whose file the connection closes (design
+// §6).
+fn answered(site : Site,
+            request : Http.Request,
+            opened : Address(Fs.FileMsg),
+            entry : Fs.Entry,
+            ms : Int) : #(Http.Response, Body) =
+    if isUnmodified(request, entry) then {
+        Fs.close(opened);
         #(response(304, []), Whole(<<>>))
-    else {
+    } else {
         let headers =
             [Http.Header(name = "Content-Type", value = contentType(site, entry.path)),
              Http.Header(name = "Last-Modified", value = Http.date(entry.modified))];
-        let read = if entry.size <= piece then
-            Either.map(Fs.readRange(entry.path, 0, entry.size, ms),
-                       fn(bytes) = #(response(200, headers), Whole(bytes)))
-        else Either.map(Fs.readRange(entry.path, 0, piece, ms), fn(first) = {
-            let length = Http.Header(name = "Content-Length", value = Int.toString(entry.size));
-            #(response(200, headers <> [length]),
-              Pieces(=first, path = entry.path, size = entry.size))
-        });
-        match read {
-            Right(answer) -> answer
-          | Left(Io.NotFound) or Left(Io.NotAFile) -> error(site, 404, ms)
-          | Left(cause) -> refused(entry.path, cause)
+        match Fs.readAt(opened, 0, Int.min(entry.size, piece), ms) {
+            Right(bytes) when entry.size <= piece -> {
+                Fs.close(opened);
+                #(response(200, headers), Whole(bytes))
+            }
+          | Right(first) -> {
+                let length = Http.Header(name = "Content-Length", value = Int.toString(entry.size));
+                #(response(200, headers <> [length]),
+                  Pieces(=first, file = opened, path = entry.path, size = entry.size))
+            }
+          | Left(cause) -> {
+                Fs.close(opened);
+                unserved(site, entry.path, cause, ms)
+            }
         }
+    }
+
+// A file the file system refused to open, to describe or to read: not found
+// where it is gone or is no regular file, as one is that was replaced since
+// its stat, and otherwise refused.
+fn unserved(site : Site, path : Path, cause : Io.Error, ms : Int) : #(Http.Response, Body) =
+    match cause {
+        Io.NotFound or Io.NotAFile -> error(site, 404, ms)
+      | _ -> refused(path, cause)
     }
 
 fn isUnmodified(request : Http.Request, entry : Fs.Entry) : Bool =
@@ -717,26 +768,43 @@ let answersHead = Test.Case(name = "answers a HEAD", run = fn() = {
 
 // design §5: withoutBody drops a response's body and gives its size as
 // Content-Length, but for a 304's, which has none; a body in pieces gives
-// its file's size, in place of the Content-Length its response carries.
+// its file's size, in place of the Content-Length its response carries, and
+// its file is closed, the test's process owning no open file after it.
 let dropsBodies = Test.Case(name = "drops a body for a HEAD", run = fn() = {
-    let pieces =
-        #(response(200,
-                   [Http.Header(name = "Content-Length", value = "70000"),
-                    Http.Header(name = "Content-Type", value = "font/x-test")]),
-          Pieces(first = <<1, 2>>, path = Path("large.bin"), size = 70000));
-    Test.equal([compared(withoutBody(plain(404))),
-                compared(withoutBody(#(response(304, []), Whole(<<>>)))),
-                compared(withoutBody(pieces))],
-               [Answer(..plainError(404),
-                       headers = plainError(404).headers
-                           <> [Http.Header(name = "Content-Length", value = "14")],
-                       body = Some("")),
-                Answer(status = 304, headers = [], body = Some("")),
-                Answer(status = 200,
-                       headers = [Http.Header(name = "Content-Type", value = "font/x-test"),
-                                  Http.Header(name = "Content-Length", value = "70000")],
-                       body = Some(""))])
+    let result = {
+        let _ <- prepared();
+        let opened <- Fs.open(Path("\{scratch}/site/a.txt"), 5000);
+        let pieces =
+            #(response(200,
+                       [Http.Header(name = "Content-Length", value = "70000"),
+                        Http.Header(name = "Content-Type", value = "font/x-test")]),
+              Pieces(first = <<1, 2>>, file = opened, path = Path("large.bin"), size = 70000));
+        let dropped =
+            [compared(withoutBody(plain(404))),
+             compared(withoutBody(#(response(304, []), Whole(<<>>)))),
+             compared(withoutBody(pieces))];
+        Right(#(dropped, openFiles(Process.current())))
+    };
+    Test.equal(result,
+               Right(#([Answer(..plainError(404),
+                               headers = plainError(404).headers
+                                   <> [Http.Header(name = "Content-Length", value = "14")],
+                               body = Some("")),
+                        Answer(status = 304, headers = [], body = Some("")),
+                        Answer(status = 200,
+                               headers = [Http.Header(name = "Content-Type", value = "font/x-test"),
+                                          Http.Header(name = "Content-Length", value = "70000")],
+                               body = Some(""))],
+                       [])))
 })
+
+// The open files the process owns, told apart by their site, `Fs.open`
+// (Appendix E.17, E.21).
+fn openFiles(process : Process) : List(Process) =
+    List.filter(Process.owned(process), fn(owned) = match Process.status(owned) {
+        Some(status) -> status.site == "Fs.open"
+      | None -> false
+    })
 
 // The bytes of a test's file of the size: 0 to 250 over and over, so that
 // a piece read at another offset than its own holds other bytes, a piece
@@ -748,15 +816,22 @@ fn patterned(size : Int) : Bytes =
     }
 
 // A response as the pieces' test compares it: its status, its headers, and
-// its body by what it holds of the file.
+// its body by what it holds of the file, a body in pieces with whether the
+// test's process owns its file open, which is then closed.
 fn pieced(#(response, body) : #(Http.Response, Body),
           file : Bytes) : #(Int, List(Http.Header), String) =
     #(response.status, response.headers, match body {
         Whole(bytes) ->
             "Whole(" <> heldOf(bytes, file) <> ")"
-      | Pieces(=first, =path, =size) -> {
+      | Pieces(=first, file = opened, =path, =size) -> {
             let held = heldOf(first, file);
-            "Pieces(\{held}, \{path}, \{size})"
+            let state =
+                if List.contains(openFiles(Process.current()), Process.fromAddress(opened)) then
+                    "open"
+                else
+                    "not open";
+            Fs.close(opened);
+            "Pieces(\{held}, \{state}, \{path}, \{size})"
         }
     })
 
@@ -772,12 +847,13 @@ fn heldOf(bytes : Bytes, file : Bytes) : String =
     else
         Int.toString(Bytes.size(bytes)) <> " other bytes"
 
-// design §5: a file whose size, as Fs.stat reads it, is a piece is served
-// whole; one of a piece and a byte in pieces, its first piece read from 0,
-// its path and its size, with its size as Content-Length after the file's
-// headers; a HEAD of it answers Content-Length its size once, and its body
-// whole and empty; and a file larger than its size as its stat read it, as
-// one grown since, is served whole to that size and no further.
+// design §5: a file whose size, as Fs.statOpen reads it of the file opened,
+// is a piece is served whole; one of a piece and a byte in pieces, its first
+// piece read from 0 by Fs.readAt, the file open, its path and its size, with
+// its size as Content-Length after the file's headers; a HEAD of it answers
+// Content-Length its size once, and its body whole and empty; and a file
+// larger than its size as its entry holds it, as one grown since its
+// statOpen, is served whole to that size and no further.
 let servesPieces = Test.Case(name = "serves a file larger than a piece in pieces", run = fn() = {
     let whole = patterned(piece);
     let larger = patterned(piece + 1);
@@ -787,12 +863,13 @@ let servesPieces = Test.Case(name = "serves a file larger than a piece in pieces
         let _ <- bytesWritten("site/piece.bin", whole);
         let _ <- bytesWritten("site/larger.bin", larger);
         let _ <- bytesWritten("site/grown.bin", grown);
-        let entry <- Fs.stat(Path("\{scratch}/site/grown.bin"), 5000);
+        let opened <- Fs.open(Path("\{scratch}/site/grown.bin"), 5000);
+        let entry <- Fs.statOpen(opened, 5000);
         let stated = Fs.Entry(..entry, size = 10);
         Right([pieced(serve(withPage, request("GET", "/piece.bin", []), 5000), whole),
                pieced(serve(withPage, request("GET", "/larger.bin", []), 5000), larger),
                pieced(serve(withPage, request("HEAD", "/larger.bin", []), 5000), larger),
-               pieced(file(withPage, request("GET", "/grown.bin", []), stated, 5000),
+               pieced(answered(withPage, request("GET", "/grown.bin", []), opened, stated, 5000),
                       Bytes.slice(grown, 0, 10))])
     };
     let typed =
@@ -801,10 +878,41 @@ let servesPieces = Test.Case(name = "serves a file larger than a piece in pieces
     let sized = typed <> [Http.Header(name = "Content-Length", value = "65537")];
     Test.equal(result,
                Right([#(200, typed, "Whole(the file)"),
-                      #(200, sized, "Pieces(its first piece, \{scratch}/site/larger.bin, 65537)"),
+                      #(200,
+                        sized,
+                        "Pieces(its first piece, open, \{scratch}/site/larger.bin, 65537)"),
                       #(200, sized, "Whole(none)"),
                       #(200, typed, "Whole(the file)")]))
 })
+
+// design §5: serve closes each file it opens before it answers, but a
+// Pieces body's, and withoutBody closes that one: the test's process owns
+// no open file after a GET of a file served whole, a 304 and a HEAD of a
+// file larger than a piece; after a GET of that file it owns the one its
+// body holds, and none once withoutBody has dropped the body.
+let closesFiles =
+    Test.Case(name = "closes each file it opens but a body's in pieces", run = fn() = {
+        let since = [Http.Header(name = "If-Modified-Since", value = Http.date(modified))];
+        let owned = fn() = openFiles(Process.current());
+        let result = {
+            let _ <- prepared();
+            let _ <- bytesWritten("site/larger.bin", patterned(piece + 1));
+            let _ = serve(withPage, request("GET", "/a.txt", []), 5000);
+            let afterWhole = owned();
+            let _ = serve(withPage, request("GET", "/a.txt", since), 5000);
+            let afterUnmodified = owned();
+            let _ = serve(withPage, request("HEAD", "/larger.bin", []), 5000);
+            let afterHead = owned();
+            let pieces = serve(withPage, request("GET", "/larger.bin", []), 5000);
+            let held = match pieces {
+                #(_, Pieces(file = opened)) -> owned() == [Process.fromAddress(opened)]
+              | #(_, Whole(_)) -> false
+            };
+            let _ = withoutBody(pieces);
+            Right(#(afterWhole, afterUnmodified, afterHead, held, owned()))
+        };
+        Test.equal(result, Right(#([], [], [], true, [])))
+    })
 
 // design §5: If-Modified-Since at or after the modification time answers
 // 304 with no body and no header; one before it, or one Http.parseDate

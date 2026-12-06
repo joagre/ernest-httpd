@@ -259,8 +259,8 @@ fn startReading(socket : Address(Tcp.SocketMsg),
 // frames, or the connection's close (design §11). It waits for the next
 // Read after the messages and after Idle, and returns after the other two,
 // and, where it waits for a Read, at the end of the shell, which it
-// monitors; in a read it ends by the read's fault, the socket ending with
-// the shell (Appendix E.18).
+// monitors; in a read, the socket ending with the shell, the read answers
+// Left(Closed) and it returns after Closed (Appendix E.18).
 fn reading(socket : Address(Tcp.SocketMsg),
            shell : Address(ShellMsg),
            decoder : WebSocket.Decoder,

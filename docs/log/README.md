@@ -4,6 +4,8 @@ The dated rationale for the design and the plan, newest last, and what was rejec
 
 ## Index
 
+**2026-12-06.** [The rise to 0.13.0 and Http 0.1.0](2026-12-06.md#the-rise-to-0130-and-http-010)
+
 **2026-12-05.** [A renewed certificate, read without a restart](2026-12-05.md#a-renewed-certificate-read-without-a-restart)
 
 **2026-12-03.** [Ernest's verdict on issue 44](2026-12-03.md#ernests-verdict-on-issue-44); [Ernest's answer to line 75 on the candidate](2026-12-03.md#ernests-answer-to-line-75-on-the-candidate); [Line 91's answer built](2026-12-03.md#line-91s-answer-built); [The candidate 485721a7, tried](2026-12-03.md#the-candidate-485721a7-tried); [Everything Ernest's to answer, on its tracker](2026-12-03.md#everything-ernests-to-answer-on-its-tracker); [Ernest's verdicts on issues 47 to 50](2026-12-03.md#ernests-verdicts-on-issues-47-to-50); [Ernest's verdicts on issues 7 and 48](2026-12-03.md#ernests-verdicts-on-issues-7-and-48)

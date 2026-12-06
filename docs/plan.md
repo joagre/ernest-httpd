@@ -5,17 +5,21 @@ What remains to be built, in order, and the milestones done. Why anything is the
 ## Where we are
 
 - **Live:** release 0.2.0 serves Ernest's site at https://ernest-lang.org, with the shell, on `ern 0.12.0`, since the switch on 2026-11-29 (the log's *The switch*). `ernest-epx` releases after it (the log's *0.12.0 tagged*); release 0.3.0, tagged on 2026-11-30, is not deployed on its own, the site staying on 0.2.0 until Ernest's 0.13.0 is deployed (the log's *The site waits for 0.13.0*).
-- **Next:** milestone 4, the rise to Ernest's 0.13.0 once it is released.
-- **Ernest:** floor 0.13, built against Ernest's candidate `ern 0.13.0+afc9f833`, installed on 2026-12-01 (the log's *Interpolation on the candidate* and *The candidate afc9f833*), and `main` is pushed once 0.13.0 is published, since its sources build on no earlier release. Lines 62, 65 and 67 of the language feedback wait on Ernest, each with its answer beneath it, lines 73 to 84, 86 to 88 and 90 on their answers, line 91 on its answer, and line 94 on its issue.
+- **Next:** the rest of milestone 4, then release 0.4.0 on Ernest's 0.13.0.
+- **Ernest:** floor 0.13, built against Ernest's 0.13.0 from its release archive and `http` 0.1.0, ernest-http's first release, since 2026-12-06 (the log's *The rise to 0.13.0 and Http 0.1.0*), and `main` is pushed on the user's word. Lines 62, 65, 67, 73 to 81, 83, 84, 86 to 88, 90, 91 and 94 of the language feedback are read against the release at the sweep.
 - **The site's deployment** is Ernest's since 2026-11-30, its `site/deploy/`, and the shell's cap read is its plan's item 185 (the log's *The split*).
 
 ## Milestone 4: Ernest's 0.13.0
 
 What Ernest's 0.13.0 brings, each a step with its log entry when built.
 
-**The rise.** When Ernest releases 0.13.0 and `ernest-http` its first release, the program is built against them in place of the candidate, `Http` coming as the package `http` that `make lib` fills, since Ernest's candidates after `afc9f833` carry no `Http` (the log's *The candidate 485721a7, tried*), and each line whose answer the program took on the candidate goes, read against the release.
+**The sweep.** Each line of the language feedback that 0.13.0 answers is read against the release, and goes once the program holds its answer.
 
-**A renewed certificate.** At the rise, design §2 and the README's *Under a service manager* say what E.18 says at 0.13.0: a certificate and a key written over a `tls` listener's files are served within 2 minutes with no restart, unchecked as `Tcp.listenTls` checks a pair at the start, and a pair the host then cannot read or refuses fails each handshake (the log's *A renewed certificate, read without a restart*).
+**A renewed certificate.** Design §2 and the README's *Under a service manager* say what E.18 says at 0.13.0: a certificate and a key written over a `tls` listener's files are served within 2 minutes with no restart, unchecked as `Tcp.listenTls` checks a pair at the start, and a pair the host then cannot read or refuses fails each handshake (the log's *A renewed certificate, read without a restart*).
+
+**The template's launcher.** The template's v0.13.5, which answers its issue 18, is taken: the launcher names the remedy, `ernest_httpd: cannot run ern: put ern on PATH, or name it with ERN=`, and the README's line on the launcher's refusals and the launcher's test take its text (the log's *The template's fix for issue 18*).
+
+**Release 0.4.0.** Once the steps above are in, release 0.4.0 is cut on Ernest's 0.13.0 as `docs/release.md` says, and its archive is told to Ernest's session, whose plan deploys it; the push, the tag and the deploy each wait on the user's word.
 
 ## Outside the milestones
 
@@ -25,11 +29,8 @@ What comes when its condition does.
 
 - **Line 67**, its issue 7: `Config`'s `isAsciiLetter` gives way to `Char`'s.
 - **Line 77**, its issue 25: the guide's sentence finds a run's process by `pgrep -f` on its program, as the README's *The process* does, and the line goes with the release.
-- **Line 82**, its issue 30: once Ernest's proposal for a file kept open, its item 186, is built, the connection reads a file's later pieces through the file it opened, and the known issue of a file replaced during its download goes.
 - **Line 91**, its issue 43, built for 0.13.0 and in no candidate: a capture takes `Io.log`'s line with no time, so the tests compare a captured line as it comes, and `Smoke.untimed` stays for the end-to-end tests, which read the launched server's standard error on a pipe, its doc and design §13 following.
 - **Line 94**, its issue 51: where an `Other(text)` holds the host's description on one line, the smoke test's `failed: ` for a certificate that does not verify stands on one line, as design §13 has each check; until then it writes two.
-
-**The template's launcher.** When the template's tag that answers its issue 18 comes, after Ernest's 0.13.0, the launcher names the remedy, `ernest_httpd: cannot run ern: put ern on PATH, or name it with ERN=`, and the README's line on the launcher's refusals and the launcher's test take its text (the log's *The template's fix for issue 18*).
 
 **Ernest's site.** Design §11's messages stay as Ernest's site speaks them, and a change to them is told to Ernest's session before it is built.
 

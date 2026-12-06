@@ -109,7 +109,7 @@ fn named(config : Config.Config, request : Http.Request) : Named = {
 
 /// What the request's host decides before the site serves it, the 421 and
 /// the 400 answered from `site`, on a listener whose challenge site is
-/// `challenge`, the redirect listener's, or `None` on another; each read of
+/// `challenge`, the redirect listener's, or `None` on another; each call of
 /// the file system bounded by `ms` milliseconds.
 ///
 /// In this order: a host that is neither the canonical host nor a redirect

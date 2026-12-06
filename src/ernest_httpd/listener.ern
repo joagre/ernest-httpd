@@ -302,8 +302,8 @@ fn listening(idle : Int,
 // A listener serving on a port of the loopback under the configuration,
 // its site prepared, monitored by the test's process, which is its log; its
 // address and its port.
-fn listeningUnder(config : Config.Config) : Either(String,
-                                                   #(Address(ListenerMsg), Int)) receiving Seen = {
+fn listeningUnder(config : Config.Config)
+    : Either(String, #(Address(ListenerMsg), Int)) receiving Seen = {
     let _ <- Either.mapLeft(prepared(), fn(error) = {
         let errorText = Io.errorText(error);
         "cannot prepare \{scratch}: \{errorText}"

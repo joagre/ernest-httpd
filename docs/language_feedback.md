@@ -18,6 +18,8 @@ Ernest answered lines 35 to 60 on 2026-11-26 with `ern 0.11.0+ab68ef61`; the lin
 
 Ernest answered issues 2 to 12 on 2026-11-29: lines 64, 66 and 68 to 72, declined for reasons agreed with, are gone, line 65 keeps the half it took, and each line that stays has its answer beneath it (the log's *Ernest's verdicts on issues 2 to 12*); line 63 went at release 0.3.0, the refusal it quoted standing in Ernest's deployment (the log's *Release 0.3.0*).
 
+Line 82 went on 2026-12-06 at the rise to Ernest's 0.13.0, whose open file the program took, issue 30 closed with the release (the log's *The rise to 0.13.0 and Http 0.1.0*).
+
 62. **`Tcp.listenTls` takes a key that is not the certificate's, and every handshake then fails.** Filed as Ernest's issue 2.
 
     Taken: `listenTls` refuses the key, `key.pem: not the certificate's key`, in Ernest's 0.13.0, and design §4's row of the key says so since its candidate.
@@ -65,10 +67,6 @@ Ernest answered issues 2 to 12 on 2026-11-29: lines 64, 66 and 68 to 72, decline
 81. **E.23 says `readForever` answers as `read` does but for `Left(Timeout)`, and not which `Left` is left.** Filed as Ernest's issue 29.
 
     Taken: E.23 says `readForever` answers no `Left`, in Ernest's 0.13.0, and the session's clause for one faults since its candidate.
-
-82. **`Fs` reads no file kept open, so a file read in ranges is two files where another is renamed over it between them.** Filed as Ernest's issue 30.
-
-    Taken in part: E.17 says each call opens its path anew, in Ernest's 0.13.0; the read through a file kept open waits on Ernest's proposal, its MVP 4.5 item 186.
 
 83. **`ern`'s refusal writes a path's bidirectional controls raw, so a path can reorder the refusal's line on a terminal.** Filed as Ernest's issue 31.
 
