@@ -5,6 +5,8 @@ Each release's note, newest first, from the first release on. Between releases t
 ## 0.4.0, unreleased
 
 - The launcher's refusal of an `ern` it cannot run names the remedy, `ernest_httpd: cannot run ern: put ern on PATH, or name it with ERN=`: §13.
+- An empty argument is refused with the usage line and the status 2, as a word that begins with `-` is, where it was read as a configuration's path: §2.
+- A file that fails to be described or read once it is open answers 500, as every refused read does, where a read that answered `NotFound` or `NotAFile` answered 404: §5.
 
 ## 0.3.0, 2026-11-30
 

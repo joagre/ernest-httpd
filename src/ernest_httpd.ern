@@ -16,12 +16,12 @@
 /// write what it holds, and lets the end go on.
 ///
 /// The exit statuses are 2 for a command line of another count of
-/// arguments, or a word that begins with `-`, 1 for a configuration refused
-/// and a listen that fails, a port below 1024 denied naming the capability
-/// it needs, and the signal's at the end. A listener's process that ends before the end
-/// is a failure: the entry process stops the sessions and the other
-/// listeners, as at the end, says so on standard error, and exits with the
-/// status 1.
+/// arguments, an empty word, or a word that begins with `-`, 1 for a
+/// configuration refused and a listen that fails, a port below 1024 denied
+/// naming the capability it needs, and the signal's at the end. A
+/// listener's process that ends before the end is a failure: the entry
+/// process stops the sessions and the other listeners, as at the end, says
+/// so on standard error, and exits with the status 1.
 ///
 /// ## Examples
 ///
@@ -47,7 +47,7 @@ export type MainMsg = Terminated(Reply(Unit)) | ListenerEnded(Down)
 /// names, the listeners served, and the end taken in order.
 export fn main() : Unit receiving MainMsg =
     match Os.arguments {
-        [path] when !String.startsWith(path, "-") ->
+        [path] when path != "" && !String.startsWith(path, "-") ->
             started(path)
       | _ -> {
             Io.printlnError("usage: ernest_httpd [--config-dir dir] config.json");
@@ -238,8 +238,9 @@ let redirect : String =
         <> "\"\{scratch}/acme\"}"
 
 // A self-signed certificate for localhost, EC P-256, made once with openssl
-// for the tests and valid to 2126, and its key; no key's file stands in the
-// repository, and the tests write both under the scratch directory.
+// for the tests and valid to 2126, its key, and another EC P-256 key, not
+// the certificate's; no key's file stands in the repository, and the tests
+// write each under the scratch directory.
 let certificate : String =
     "-----BEGIN CERTIFICATE-----\n"
         <> "MIIBfzCCASWgAwIBAgIUdxJK52fcfMJzTDM31Jn/OzcH9NswCgYIKoZIzj0EAwIw\n"
@@ -260,10 +261,17 @@ let key : String =
         <> "w1ucQgmDDMsPcqC1wCSV36xrNvaLXsKeReEaTV1JLMUAEg3DqxZyrkrl\n"
         <> "-----END PRIVATE KEY-----\n"
 
+let otherKey : String =
+    "-----BEGIN PRIVATE KEY-----\n"
+        <> "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgHJo0C3wAchSjRA+d\n"
+        <> "VrfAMpvsCRskmblLQsUg1xOkGd+hRANCAAR3R8QWet6PyZW70GX/e6QLF1iQzbRD\n"
+        <> "KueDWJeFexK75OKRwMAU8L7f8w9F/d6usWk5KlA3vzMQ+H+7i1EtiJHq\n"
+        <> "-----END PRIVATE KEY-----\n"
+
 // The configuration written to the scratch directory under the name, and
-// its path; beside it the site, the test's certificate and key, the key
-// the user's alone, an empty file the host refuses as either, also the
-// user's alone, and the challenge's directory with a token's file.
+// its path; beside it the site, the test's certificate and key, the other
+// key, each key the user's alone, an empty file the host refuses as either,
+// also the user's alone, and the challenge's directory with a token's file.
 fn written(name : String, text : String) : Either(Io.Error, String) = {
     let path = "\{scratch}/\{name}";
     let challenges = "\{scratch}/acme/.well-known/acme-challenge";
@@ -274,6 +282,8 @@ fn written(name : String, text : String) : Either(Io.Error, String) = {
     let _ <- Fs.write(Path("\{scratch}/certificate.pem"), String.toUtf8(certificate), 5000);
     let _ <- Fs.write(Path("\{scratch}/key.pem"), String.toUtf8(key), 5000);
     let _ <- Fs.setMode(Path("\{scratch}/key.pem"), 0o600, 5000);
+    let _ <- Fs.write(Path("\{scratch}/other-key.pem"), String.toUtf8(otherKey), 5000);
+    let _ <- Fs.setMode(Path("\{scratch}/other-key.pem"), 0o600, 5000);
     let _ <- Fs.write(Path("\{scratch}/empty.pem"), <<>>, 5000);
     let _ <- Fs.setMode(Path("\{scratch}/empty.pem"), 0o600, 5000);
     let _ <- Fs.write(Path(path), String.toUtf8(text), 5000);
@@ -315,16 +325,17 @@ let usage : String = "usage: ernest_httpd [--config-dir dir] config.json\n"
 
 // design §2: what the entry process refuses before it serves, each with its
 // line on standard error and nothing on standard output: a command line of
-// another count of arguments than one, or of a word that begins with `-`,
-// `--help` and `-`, with the usage and the status 2; a configuration that
-// breaks a rule with the path and Config.errorText, and the status 1; and a
-// listen that fails, its port taken, and a TLS listen whose certificate's
-// file holds none, each with `cannot listen on`, the address, the port and
-// the error as Io.errorText writes it, the file's name and what is wrong for the
-// certificate, and the status 1. Standard error is a pipe, where Ernest's own
-// lines carry a time: the two refusals are written by Io.printlnError, with
-// none, and each `cannot listen on` line by Io.log, its time first, each
-// line compared through Smoke.untimed, which drops it.
+// another count of arguments than one, of an empty word, or of a word that
+// begins with `-`, `--help` and `-`, with the usage and the status 2; a
+// configuration that breaks a rule with the path and Config.errorText, and
+// the status 1; and a listen that fails, its port taken, a TLS listen whose
+// certificate's file holds none, and one whose key is not its certificate's
+// (design §4), each with `cannot listen on`, the address, the port and the
+// error as Io.errorText writes it, the file's name and what is wrong for a
+// TLS listen's file, and the status 1. Standard error is a pipe, where
+// Ernest's own lines carry a time: the two refusals are written by
+// Io.printlnError, with none, and each `cannot listen on` line by Io.log,
+// its time first, each line compared through Smoke.untimed, which drops it.
 let refusesStarts = Test.Case(name = "refuses what it cannot serve", run = fn() = {
     let result = {
         let taken <- Tcp.listen("127.0.0.1", 0);
@@ -332,14 +343,18 @@ let refusesStarts = Test.Case(name = "refuses what it cannot serve", run = fn() 
         let bad <- written("bad.json", "{}");
         let busy <- written("taken.json", configuration(plain(port)));
         let refusedCertificate <- written("tls.json", configuration(tls("empty.pem", "empty.pem")));
+        let mismatchedKey <-
+            written("other-key.json", configuration(tls("certificate.pem", "other-key.pem")));
         let outcomes =
             ran(List.map([[],
                           ["a.json", "b.json"],
+                          [""],
                           ["--help"],
                           ["-"],
                           [bad],
                           [busy],
-                          [refusedCertificate]],
+                          [refusedCertificate],
+                          [mismatchedKey]],
                          launcher));
         Tcp.closeListener(taken);
         Right(#(outcomes, port))
@@ -358,6 +373,7 @@ let refusesStarts = Test.Case(name = "refuses what it cannot serve", run = fn() 
                         Right(#(2, "", usage, false)),
                         Right(#(2, "", usage, false)),
                         Right(#(2, "", usage, false)),
+                        Right(#(2, "", usage, false)),
                         Right(#(1, "", "\{scratch}/bad.json: listeners is required\n", false)),
                         Right(#(1,
                                 "",
@@ -367,6 +383,11 @@ let refusesStarts = Test.Case(name = "refuses what it cannot serve", run = fn() 
                                 "",
                                 "cannot listen on 127.0.0.1:0: \{scratch}/empty.pem: no "
                                     <> "certificate\n",
+                                true)),
+                        Right(#(1,
+                                "",
+                                "cannot listen on 127.0.0.1:0: \{scratch}/other-key.pem: not the "
+                                    <> "certificate's key\n",
                                 true))])
       | Left(error) ->
             Test.Failed(Io.errorText(error))
@@ -609,10 +630,7 @@ let servesAndEnds = Test.Case(name = "serves the site and ends in order", run = 
         let tlsListener = tls("certificate.pem", "key.pem");
         let path <-
             written("serving.json", withShell("\{plainListener}, \{tlsListener}, \{redirect}"));
-        let _ <- match Fs.remove(Path("\{scratch}/access.log"), 5000) {
-            Right(Unit) or Left(Io.NotFound) -> Right(Unit)
-          | Left(error) -> Left(error)
-        };
+        let _ <- removed(Path("\{scratch}/access.log"));
         let #(program, ports) <- Smoke.launch(path, ["plain", "tls", "redirect"], None);
         let #(plainPort, tlsPort, redirectPort) = match ports {
             [one, two, three] -> #(one, two, three)
@@ -664,6 +682,13 @@ let servesAndEnds = Test.Case(name = "serves the site and ends in order", run = 
                               true)))))
 })
 
+// The file at the path removed, where there is one.
+fn removed(path : Path) : Either(Io.Error, Unit) =
+    match Fs.remove(path, 5000) {
+        Right(Unit) or Left(Io.NotFound) -> Right(Unit)
+      | Left(error) -> Left(error)
+    }
+
 // A configuration's text with each listener's port 0, and nothing else
 // changed.
 fn portsZeroed(text : String) : String =
@@ -671,6 +696,20 @@ fn portsZeroed(text : String) : String =
         |> List.indexed
         |> List.map(fn(#(index, piece)) = if index == 0 then piece else "0" <> afterDigits(piece))
         |> String.join("\"port\": ")
+
+// A configuration's text with its access log's path the one given, and
+// nothing else changed: the text after `"access-log": "` up to the next `"`
+// replaced.
+fn logMoved(text : String, path : String) : String =
+    match String.splitOnce(text, "\"access-log\": \"") {
+        Some(#(before, rest)) ->
+            match String.splitOnce(rest, "\"") {
+                Some(#(_, following)) -> "\{before}\"access-log\": \"\{path}\"\{following}"
+              | None -> text
+            }
+      | None ->
+            text
+    }
 
 // The text after the digits it begins with.
 fn afterDigits(text : String) : String = {
@@ -695,36 +734,39 @@ fn described(socket : Address(Tcp.SocketMsg),
     Right(#(response.status, shown, body))
 }
 
-// design §4, §5, §9, §11, §13, §14: the example site, examples/site/, served
-// from its own configuration, whose relative paths, the root's, the
-// challenge's and the access log's, name files under the checkout, the
-// program's working directory, with its listeners' ports made 0 and nothing
-// else changed, so that a rule the configuration breaks fails the test: on
-// the plain listener its pages, stylesheet and image with their types, the
-// guide's directory answered 301 with its slash and then served as its
-// index, a path that leads nowhere answered with the root's 404.html, a
-// target that holds `[` and `]`, which Http.target reads encoded, read as
-// any other, the root with such a query served as its index and such a
-// path, which leads nowhere, answered with the 404.html, and a host that
-// is neither answered 421; on the redirect listener the challenge's file
-// and a page redirected to the canonical host; the shell's handshake from
-// the configured origin answered 101, its shell closed with 1001 at the
-// end; and the smoke test's checks, run over plain HTTP against its two
-// ports, for its first redirect host, at its client's path and at its
-// shell's path from its shell's origin, each passed, `ern shell` the
-// program its shell's check types `1 + 2` to.
+// design §4, §5, §8, §9, §11, §13, §14: the example site, examples/site/,
+// served from its own configuration, whose relative paths, the root's and
+// the challenge's, name files under the checkout, the program's working
+// directory, with its listeners' ports made 0 and its access log one of the
+// scratch directory's, so that make run's holds none of the test's lines,
+// and nothing else changed, so that a rule the configuration breaks fails
+// the test: on the plain listener its pages, stylesheet and image with their
+// types, the guide's directory answered 301 with its slash and then served
+// as its index, a path that leads nowhere answered with the root's 404.html,
+// a target that holds `[` and `]`, which Http.target reads encoded, read as
+// any other, the root with such a query served as its index and such a path,
+// which leads nowhere, answered with the 404.html, and a host that is
+// neither answered 421; on the redirect listener the challenge's file and a
+// page redirected to the canonical host; the shell's handshake from the
+// configured origin answered 101, its shell closed with 1001 at the end; and
+// the smoke test's checks, run over plain HTTP against its two ports, for
+// its first redirect host, at its client's path and at its shell's path from
+// its shell's origin, each passed, `ern shell` the program its shell's check
+// types `1 + 2` to; and the access log holds the line of the root with its
+// query.
 let servesTheExample = Test.Case(name = "serves the example site", run = fn() = {
     let challengeTarget = "/.well-known/acme-challenge/LoqXcYV8q5ONbJQxbmR7SCTNo3tiAXDfowyjxAjEuX0";
     let result = {
-        // the access log's directory, as make run makes it, and the rule the
-        // configuration breaks named where it breaks one
-        let _ <- Fs.makeDir(Path("build/examples/site"), 5000);
-        let config <-
-            Either.mapLeft(Config.read(Path("examples/site/config.json"), 5000),
-                           fn(error) = Io.Other(Config.errorText(error)));
+        let log = "\{scratch}/example-access.log";
         let text <- example("config.json");
         let path <-
-            written("example.json", portsZeroed(Optional.withDefault(String.fromUtf8(text), "")));
+            written("example.json",
+                    logMoved(portsZeroed(Optional.withDefault(String.fromUtf8(text), "")), log));
+        let _ <- removed(Path(log));
+        // the rule the configuration breaks named where it breaks one
+        let config <-
+            Either.mapLeft(Config.read(Path(path), 5000),
+                           fn(error) = Io.Other(Config.errorText(error)));
         let #(program, ports) <- Smoke.launch(path, ["plain", "redirect"], None);
         let #(plainPort, redirectPort) = match ports {
             [one, two] -> #(one, two)
@@ -768,8 +810,12 @@ let servesTheExample = Test.Case(name = "serves the example site", run = fn() = 
         let guide <- example("root/guide/index.html");
         let notFound <- example("root/404.html");
         let challenge <- example("acme\{challengeTarget}");
+        let entries <- Fs.read(Path(log), 5000);
+        let queried =
+            Optional.map(String.fromUtf8(entries),
+                         fn(lines) = String.contains(lines, "\"GET /?a[]=1 HTTP/1.1\" 200 "));
         let html = "text/html; charset=utf-8";
-        Right(#(#(served <> redirected, response.status, shellEnd, status, failed),
+        Right(#(#(served <> redirected, response.status, shellEnd, status, failed, queried),
                 #([#(200, html, index),
                    #(200, html, index),
                    #(200, "text/css; charset=utf-8", style),
@@ -784,7 +830,8 @@ let servesTheExample = Test.Case(name = "serves the example site", run = fn() = 
                   101,
                   "Close(1001), closed",
                   143,
-                  [])))
+                  [],
+                  Some(true))))
     };
     match result {
         Right(#(outcome, wanted)) -> Test.equal(outcome, wanted)

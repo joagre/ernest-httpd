@@ -31,10 +31,10 @@
 /// told `Warning` `warning` milliseconds before the end. It ends with a
 /// close code: 4001 at its deadline, 4004 at its program's exit or the
 /// visitor's `Stop`, 4003 where its program cannot start, 1011 where its
-/// reader or its writer ends first, as the reader does, its read answering
-/// `Left(Closed)`, where Ernest's process that holds the program ends before
-/// the program does, as where Ernest's helper `ern_exec` is killed, a program
-/// killed being an exit, 4004; and the code an `End` gives. As its end
+/// reader or its writer ends first, as the reader does where its read
+/// answers `Left(Closed)`, Ernest's process that holds the program having
+/// ended before the program, or faults, as where Ernest's helper `ern_exec`
+/// fails, a program killed being an exit, 4004; and the code an `End` gives. As its end
 /// begins it calls the sessions, `Ending`, which answer once its cookie names
 /// it no more, and tells the attached shell the end's code; then it ends its
 /// writer, hangs its terminal up, reads on until its program exits or
@@ -77,8 +77,8 @@ export type Attachment = New | Joined
 /// extension of the deadline and the visitor's stop, each dropped where that
 /// shell is not attached; an end with a close code, which the sessions
 /// send; what its reader's read answered, the program's output, and the
-/// reader's end; its writer's
-/// word that a write is done and the writer's end; and the deadline's alarm.
+/// reader's end; its writer's word that a write is done and the writer's
+/// end; and the deadline's alarm.
 export type SessionMsg =
     Attach(Address(Told))
   | Detach(Address(Told))
@@ -233,9 +233,9 @@ fn startWriting(program : Address(Os.ProgramMsg),
 // The writer: the keys of each Write written to the program within the
 // write deadline, waited out, and the session told the write is done
 // (design §12). Where it waits for a Write it returns at the end of the
-// session, which it monitors; in a write, or an empty write waited out, it
-// ends by the write's fault, the program ending with the session
-// (Appendix E.23).
+// session, which it monitors; a write under way, or an empty write waited
+// out, answers Left(Closed) as the program ends with the session, and the
+// writer drops it and returns at the end (Appendix E.23).
 fn writing(program : Address(Os.ProgramMsg),
            session : Address(SessionMsg),
            write : Int) : Unit receiving WriterMsg =
@@ -334,7 +334,8 @@ fn serving(started : Started, state : Serving) : Unit receiving SessionMsg =
             drained(1011)
         }
       | WriterEnded(_) -> {
-            // a write that faulted: the program is killed at once
+            // a writer that faulted or was killed: the program is killed at
+            // once
             begun(started, state, 1011);
             kill(Process.fromAddress(started.reader));
             readerEnded(1011);
@@ -1545,8 +1546,8 @@ fn endOfHelper(process : Process) : String receiving Seen =
 // Write, the three with nothing in their mailboxes, is killed, and both
 // return. A regression test, written after the code: it does not cover a
 // session that ends while its reader is in a read, which returns at the
-// read's Left(Closed), or its writer in a write, which ends by the call's
-// fault.
+// read's Left(Closed), or its writer in a write, which drops the write's
+// Left(Closed) and returns.
 let endsItsReaderAndWriterWithIt =
     Test.Case(name = "ends its reader and its writer with it", run = fn() = {
         let session =

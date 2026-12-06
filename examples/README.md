@@ -8,7 +8,7 @@ The examples, by topic: what each shows and how it is run. There is one, a site.
 
 The configuration has two listeners on 127.0.0.1: the plain one on port 8080, which serves the site and the shell, and the redirect one on 8081, which answers 301 to `https://localhost/` and serves the ACME challenge from `acme/`. It serves the host `localhost` and redirects `www.localhost`. Every response carries `X-Content-Type-Options: nosniff` and a `Content-Security-Policy` that admits the site's own scripts and styles, the WebSocket back to it, and the inline styles xterm.js writes as it draws the terminal.
 
-The shell runs `ern shell` under a terminal, at most four at once and ten starts within an hour from one address; a start past either cap is refused, and the page says *unavailable*. A session lives three minutes from its last key or Extend; a minute before its end the page shows the time and an Extend button.
+The shell runs `ern shell` under a terminal, at most four at once, four of them from one address, and ten starts within an hour from one address; a start past a cap is refused, and the page says *unavailable*. A session counts until it ends, at Stop or at its deadline, a closed tab ending none. A session lives three minutes from its last key or Extend; a minute before its end the page shows the time and an Extend button.
 
 ## Running it
 

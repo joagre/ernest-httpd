@@ -19,12 +19,13 @@
 /// The line of an entry, its time in UTC:
 ///
 /// ```ernest
-/// ErnestHttpd.AccessLog.line(ErnestHttpd.AccessLog.Entry(remote = "192.0.2.7",
-///                                                        time = 784111777000,
-///                                                        request = Some("GET /index.html "
-///                                                                           <> "HTTP/1.1"),
-///                                                        status = 200,
-///                                                        size = 2326))
+/// let entry =
+///     ErnestHttpd.AccessLog.Entry(remote = "192.0.2.7",
+///                                 time = 784111777000,
+///                                 request = Some("GET /index.html HTTP/1.1"),
+///                                 status = 200,
+///                                 size = 2326);
+/// ErnestHttpd.AccessLog.line(entry)
 /// // => Some("192.0.2.7 - - [06/Nov/1994:08:49:37 +0000] \"GET /index.html HTTP/1.1\" 200 2326")
 /// ```
 
@@ -248,6 +249,12 @@ let appendsBatches =
               run = fn() = match fresh("batches.log") {
                   Right(#(path, log)) -> {
                       let rotated = Path("\{scratch}/batches.log.1");
+                      let rotatedLines =
+                          List.filterMap([entry(Some("GET /1 HTTP/1.1")),
+                                          entry(Some("GET /2 HTTP/1.1")),
+                                          entry(None)],
+                                         line);
+                      let lastLine = line(entry(Some("GET /3 HTTP/1.1")));
                       send(log, entry(Some("GET /1 HTTP/1.1")));
                       send(log, entry(Some("GET /2 HTTP/1.1")));
                       send(log, entry(None));
@@ -258,17 +265,9 @@ let appendsBatches =
                       Test.equal(#(first, renamed, text(rotated), second, text(path)),
                                  #(Some(Unit),
                                    Right(Unit),
-                                   Right(Some(String.join(List.filterMap([entry(Some("GET /1 "
-                                                                                         <> "HTTP/1.1")),
-                                                                          entry(Some("GET /2 "
-                                                                                         <> "HTTP/1.1")),
-                                                                          entry(None)],
-                                                                         line),
-                                                          "\n")
-                                                  <> "\n")),
+                                   Right(Some(String.join(rotatedLines, "\n") <> "\n")),
                                    Some(Unit),
-                                   Right(Optional.map(line(entry(Some("GET /3 HTTP/1.1"))),
-                                                      fn(written) = "\{written}\n"))))
+                                   Right(Optional.map(lastLine, fn(written) = "\{written}\n"))))
                   }
                 | Left(error) -> {
                       let errorText = Io.errorText(error);
