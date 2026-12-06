@@ -7,4 +7,8 @@ The lines are numbered on from the ninety-four of the rounds before, all answere
 Lines 95 and 96 were found on 2026-12-06 against `ern 0.13.0`, by the release review's readers at `7e5a145`, and each was run again by a probe and filed the same day by the Feedback form, issues 64 and 65.
 
 95. **`ern unpack` checks no manifest's `ernest`: it unpacks a package written for a later release, which `ern build` alone refuses, and an earlier `ern` whose own library holds a module a package names refuses that package by its module and not by its release.** Filed as Ernest's issue 64.
+
+    Taken whole, for Ernest's next release, its item 235: each job that reads the root package's manifest refuses an `ern` below its `ernest` before the entries, in `ern build`'s words under its own name; 0.11.0 and 0.12.0 keep their line, which the note's *Moving from 0.3.0* answers.
 96. **E.23 names the calls that fault where the runtime's helper fails, `start`, `startTerminal`, `read`, `write`, `resize`, `signal` and `closeInput`, and not `readForever`, which faults so too.** Filed as Ernest's issue 65.
+
+    Taken as asked: E.23's list names `readForever`, the behavior and its page already so.
