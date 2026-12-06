@@ -5,15 +5,9 @@ What remains to be built, in order, and the milestones done. Why anything is the
 ## Where we are
 
 - **Live:** release 0.2.0 serves Ernest's site at https://ernest-lang.org, with the shell, on `ern 0.12.0`, since the switch on 2026-11-29 (the log's *The switch*). `ernest-epx` releases after it (the log's *0.12.0 tagged*); release 0.3.0, tagged on 2026-11-30, is not deployed on its own, the site staying on 0.2.0 until Ernest's 0.13.0 is deployed (the log's *The site waits for 0.13.0*).
-- **Next:** the rest of milestone 4, then release 0.4.0 on Ernest's 0.13.0.
-- **Ernest:** floor 0.13, built against Ernest's 0.13.0 from its release archive and `http` 0.1.0, ernest-http's first release, since 2026-12-06 (the log's *The rise to 0.13.0 and Http 0.1.0*), and `main` is pushed on the user's word. No line of the language feedback is open.
+- **Next:** release 0.4.0, tagged on 2026-12-06, is pushed and published on GitHub on the user's word, and its archive is then told to Ernest's session, whose plan deploys it. No milestone is planned after it.
+- **Ernest:** floor 0.13, built against Ernest's 0.13.0 from its release archive and `http` 0.1.0, ernest-http's first release, since 2026-12-06 (the log's *The rise to 0.13.0 and Http 0.1.0*), and `main` is pushed on the user's word. Lines 95 and 96 of the language feedback wait on Ernest.
 - **The site's deployment** is Ernest's since 2026-11-30, its `site/deploy/`, and the shell's cap read is its plan's item 185 (the log's *The split*).
-
-## Milestone 4: Ernest's 0.13.0
-
-What Ernest's 0.13.0 brings, each a step with its log entry when built.
-
-**Release 0.4.0.** Release 0.4.0 is cut on Ernest's 0.13.0 as `docs/release.md` says, and its archive is told to Ernest's session, whose plan deploys it; the push, the tag and the deploy each wait on the user's word.
 
 ## Outside the milestones
 
@@ -32,3 +26,4 @@ What comes when its condition does.
 | 1 | the server serving the site: the configuration and the static site, the listener, the connection and the access log, TLS, the redirect listener and the hosts, the WebSocket, the shell and the sessions, the example site, the deployment on its machine, and release 0.1.0 | 2026-11-02 | the log's *Item 1: the configuration and the static site*, *Item 2: the listener, the connection and the access log*, *Item 3: TLS, the redirect listener and the hosts*, *Item 4: the WebSocket, the shell and the sessions*, *The example site*, *Item 5: the example site*, *Item 6: the deployment*, *The machine*, *The wrapper and the smoke test's configuration* and *The cold reader*, with the seven sweeps between them |
 | 2 | after the first release: what its readers found, items 1 to 20, the full review at `f6bf173` in its three legs, release 0.2.0 on Ernest's 0.12.0, Ernest's MVP 4.18's item 3, and the switch to Ernest's site with the shell, its item 4 | 2026-11-29 | the log's entries *Milestone 2, item 1: the refusal's form* to *Milestone 2, item 20: the shell's line*, the full review's legs, *Release 0.2.0* and *The switch*, with the steps between them |
 | 3 | after the switch: the split, the server for anyone, a file in pieces, the release review at `f488ca0` and its two rounds, and release 0.3.0 | 2026-11-30 | the log's entries *The split*, *The server for anyone, and a file in pieces*, *The release review* and *Release 0.3.0*, with the steps between them |
+| 4 | Ernest's 0.13.0: the rise to it and to Http 0.1.0 with the open file, the sweep of its answers, the renewed certificate, the template's v0.13.5, the release review at `7e5a145` and its two rounds, and release 0.4.0 | 2026-12-06 | the log's entries *The rise to 0.13.0 and Http 0.1.0* to *Release 0.4.0* |
