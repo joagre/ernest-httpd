@@ -4,7 +4,7 @@ Each release's note, newest first, from the first release on. Between releases t
 
 ## 0.5.0, unreleased
 
-- `sudo make install` leaves the compiled modules root's, the program's and each package's, where they kept the owner of the files they were copied from: §13.
+- `sudo make install` leaves the compiled modules, the program's and each package's, and the documents root's, where they kept the owner of the files they were copied from, and a document that cannot be copied fails the install, where it was left out: §13.
 
 ## 0.4.0, 2026-12-06
 

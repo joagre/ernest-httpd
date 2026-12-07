@@ -4,7 +4,7 @@ The dated rationale for the design and the plan, newest last, and what was rejec
 
 ## Index
 
-**2026-12-07.** [The template's v0.13.6](2026-12-07.md#the-templates-v0136)
+**2026-12-07.** [The template's v0.13.6](2026-12-07.md#the-templates-v0136); [The template's v0.13.7](2026-12-07.md#the-templates-v0137)
 
 **2026-12-06.** [The rise to 0.13.0 and Http 0.1.0](2026-12-06.md#the-rise-to-0130-and-http-010); [The sweep of 0.13.0's answers](2026-12-06.md#the-sweep-of-0130s-answers); [A renewed certificate, said](2026-12-06.md#a-renewed-certificate-said); [The template's v0.13.5](2026-12-06.md#the-templates-v0135); [The release review of 0.4.0](2026-12-06.md#the-release-review-of-040); [The round of 0.4.0's review](2026-12-06.md#the-round-of-040s-review); [The second round of 0.4.0's review](2026-12-06.md#the-second-round-of-040s-review); [Release 0.4.0](2026-12-06.md#release-040); [Ernest's verdicts on issues 64 and 65](2026-12-06.md#ernests-verdicts-on-issues-64-and-65)
 
