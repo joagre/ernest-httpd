@@ -98,6 +98,14 @@ bin/ernest_httpd [--config-dir dir] config.json
 
 Once `make install` has put it under a prefix, the installed `ernest_httpd` runs the same way, by its path or by a link to it. It runs the `ern` on `PATH`, or the one `ERN=path/to/ern` names, and ends with the status 127 where that one cannot be run, as *What it writes* says. An installed program runs under the `ern` that built it, and once that `ern` changes, `make install` from the program's archive builds it again.
 
+An installation runs the smoke test too, with no archive and from any directory, on the host and the configuration's path that `make smoke` takes, a relative path read from where you stand:
+
+```
+ern run --package-dir PREFIX/lib/ernest_httpd PREFIX/lib/ernest_httpd/build/ernest_httpd/smoke.erc ernest-lang.org config.json
+```
+
+`--package-dir` names the installation, where the package `http` stands; without it, `ern run` started elsewhere finds no `Http`. It needs what `make smoke` needs, as the design's §13 says.
+
 `--config-dir dir` makes the run a node, as *Running Ernest*, the deployment guide of the installation, says. The directory is made once, before the first run, by `ern config --config-dir dir --listen host:port`, `host:port` the node's own address, which its peers and an operator's shell dial, on a port of its own and not one of the configuration's listeners'. As a node the server writes its process number to `ernest.pid` there, is stopped by `ern stop --config-dir dir`, reads the node's `ernest.conf` again at `ern reload --config-dir dir`, and takes an operator's shell attached to it, the guide's *Looking in*.
 
 The configuration is one JSON file, whose relative paths name files under the working directory. Every field of it but `shell` is required, an empty one written empty, `"content-types": {}`. The design's §4, [`docs/design.md`](docs/design.md), installed with this README under the prefix's share/doc, is its reference, each member as the file spells it with its rule. `examples/site/config.json` is one that `make run` serves, which first makes its access log's directory, `mkdir -p build/examples/site`, and fetches xterm.js, `make xterm`; the launcher run on it otherwise needs both done first, and `ern` on `PATH`, which the shell's command names, since the launcher's `ERN=` names its own `ern` alone.

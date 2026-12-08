@@ -4,6 +4,7 @@ Each release's note, newest first, from the first release on. Between releases t
 
 ## 0.5.0, unreleased
 
+- An installation runs the smoke test with no archive and from any directory, `ern run --package-dir PREFIX/lib/ernest_httpd PREFIX/lib/ernest_httpd/build/ernest_httpd/smoke.erc` and the host and the configuration's path `make smoke` takes: §13.
 - `sudo make install` leaves the compiled modules, the program's and each package's, and the documents root's, where they kept the owner of the files they were copied from, and a document that cannot be copied fails the install, where it was left out: §13.
 
 ## 0.4.0, 2026-12-06
