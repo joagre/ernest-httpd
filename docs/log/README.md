@@ -4,7 +4,7 @@ The dated rationale for the design and the plan, newest last, and what was rejec
 
 ## Index
 
-**2026-12-08.** [The installed smoke test](2026-12-08.md#the-installed-smoke-test)
+**2026-12-08.** [The installed smoke test](2026-12-08.md#the-installed-smoke-test); [Line 97](2026-12-08.md#line-97)
 
 **2026-12-07.** [The template's v0.13.6](2026-12-07.md#the-templates-v0136); [The template's v0.13.7](2026-12-07.md#the-templates-v0137)
 

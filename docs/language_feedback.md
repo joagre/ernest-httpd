@@ -12,3 +12,7 @@ Lines 95 and 96 were found on 2026-12-06 against `ern 0.13.0`, by the release re
 96. **E.23 names the calls that fault where the runtime's helper fails, `start`, `startTerminal`, `read`, `write`, `resize`, `signal` and `closeInput`, and not `readForever`, which faults so too.** Filed as Ernest's issue 65.
 
     Taken as asked: E.23's list names `readForever`, the behavior and its page already so.
+
+Line 97 was found on 2026-12-08 against `ern 0.13.0`, while closing our issue 1, run again by a probe and filed the same day by the Feedback form, issue 72, after Ernest's session read it apart from issue 57.
+
+97. **`ern run` started outside any package refuses a module that the named `.erc`'s own package holds, and says neither that it read the installation's package nor that `--package-dir` names the one the file stands in.** Filed as Ernest's issue 72.

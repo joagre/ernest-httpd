@@ -6,7 +6,7 @@ What remains to be built, in order, and the milestones done. Why anything is the
 
 - **Live:** release 0.4.0 serves Ernest's site at https://ernest-lang.org, with the shell, on `ern 0.13.0`, deployed by Ernest's session from the release archive on 2026-12-06 (the log's *The installed smoke test*).
 - **Next:** no milestone is planned.
-- **Ernest:** floor 0.13, built against Ernest's 0.13.0 from its release archive and `http` 0.1.0, ernest-http's first release, since 2026-12-06 (the log's *The rise to 0.13.0 and Http 0.1.0*), and `main` is pushed on the user's word. Lines 95 and 96 of the language feedback, Ernest's issues 64 and 65, are taken, each with its answer beneath it, for Ernest's next release.
+- **Ernest:** floor 0.13, built against Ernest's 0.13.0 from its release archive and `http` 0.1.0, ernest-http's first release, since 2026-12-06 (the log's *The rise to 0.13.0 and Http 0.1.0*), and `main` is pushed on the user's word. Lines 95 and 96 of the language feedback, Ernest's issues 64 and 65, are taken, each with its answer beneath it, for Ernest's next release. Line 97, Ernest's issue 72, waits on its verdict (the log's *Line 97*).
 - **The site's deployment** is Ernest's since 2026-11-30, its `site/deploy/`, and the shell's cap read is its plan's item 185 (the log's *The split*).
 
 ## Outside the milestones
