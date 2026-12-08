@@ -16,3 +16,5 @@ Lines 95 and 96 were found on 2026-12-06 against `ern 0.13.0`, by the release re
 Line 97 was found on 2026-12-08 against `ern 0.13.0`, while closing our issue 1, run again by a probe and filed the same day by the Feedback form, issue 72, after Ernest's session read it apart from issue 57.
 
 97. **`ern run` started outside any package refuses a module that the named `.erc`'s own package holds, and says neither that it read the installation's package nor that `--package-dir` names the one the file stands in.** Filed as Ernest's issue 72.
+
+    Taken as asked, for Ernest 0.14.0, its item 248: where `ern run`, `ern test` or `ern shell` given a file starts outside any package with no `--package-dir`, and a directory above the file holds `package.conf`, the refusal ends `; started outside any package, ern run read the installation's package, and --package-dir app reads the one app/build/app.erc stands in`, or says `read no package` where the installation holds none.
