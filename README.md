@@ -1,8 +1,8 @@
-# ernest-httpd
+# ernest_httpd
 
 *The Importance of Being Ernest, a Trivial Comedy for Serious People*
 
-ernest-httpd is a small web server written in [Ernest](https://github.com/joagre/ernest), and the one [ernest-lang.org](https://ernest-lang.org) runs on. It does two things:
+ernest_httpd is a small web server written in [Ernest](https://github.com/joagre/ernest), and the one [ernest-lang.org](https://ernest-lang.org) runs on. It does two things:
 
 - It serves a directory of static files over HTTP/1.1 and TLS, with what one site needs of the protocol and nothing more: `GET` and `HEAD`, no request body, no ranges, no compression.
 - Where its configuration has a `shell`, it gives each visitor a shell. The terminal in the page opens a WebSocket, and the server runs a program under a terminal for that visitor and carries the keys and the output between the two. A visitor who reloads the page comes back to the same session. On ernest-lang.org the program is `ern shell` in a container.
@@ -152,4 +152,4 @@ The tests live in the modules they test, and `tools/` holds the documents' check
 
 ## License
 
-ernest-httpd is released under the Zero-Clause BSD license, 0BSD, the terms in [`LICENSE`](LICENSE).
+ernest_httpd is released under the Zero-Clause BSD license, 0BSD, the terms in [`LICENSE`](LICENSE).

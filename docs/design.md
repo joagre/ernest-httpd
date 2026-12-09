@@ -4,7 +4,7 @@ How the program is arranged, stated as rules: its processes and what each owns, 
 
 ## 1. What the program does
 
-ernest-httpd serves one static site, the files under a root, and, where its configuration has a `shell`, one WebSocket per visitor that connects a terminal in the browser to a program on the server; ernest-lang.org is one site it serves, its program `ern shell` in a container. It implements what that needs of HTTP/1.1 and WebSocket, and nothing more. It is configured by one file, §4, runs as §2 says, and serves the site, §5 to §9, the shell, §10 to §12, and the shell's client, §14; §13 is its deployment. It leaves out of HTTP/1.1 a request's body, chunked responses, ranges, `ETag`, `Cache-Control` but for the client's, content negotiation, compression, trailers and every version but 1.0 and 1.1, §6; and of WebSocket its extensions and its subprotocols, §10.
+ernest_httpd serves one static site, the files under a root, and, where its configuration has a `shell`, one WebSocket per visitor that connects a terminal in the browser to a program on the server; ernest-lang.org is one site it serves, its program `ern shell` in a container. It implements what that needs of HTTP/1.1 and WebSocket, and nothing more. It is configured by one file, §4, runs as §2 says, and serves the site, §5 to §9, the shell, §10 to §12, and the shell's client, §14; §13 is its deployment. It leaves out of HTTP/1.1 a request's body, chunked responses, ranges, `ETag`, `Cache-Control` but for the client's, content negotiation, compression, trailers and every version but 1.0 and 1.1, §6; and of WebSocket its extensions and its subprotocols, §10.
 
 ## 2. Processes
 
