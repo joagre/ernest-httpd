@@ -14,7 +14,7 @@ What each document of this repository is. [`README.md`](../README.md) says what 
 - **[`SECURITY.md`](../SECURITY.md)**: how a security hole is reported.
 - **[`assets/README.md`](../assets/README.md)**: the repository's pictures, its icon and its social preview.
 - **`language_feedback.md`**, under `docs/` from its first line and gone when it is empty: what writing Ernest felt against the principles, a queue, carried to Ernest as `CLAUDE.md`'s *The work* says.
-- **`known_issues.md`**, from its first line: what is known to be wrong or missing and not planned, a line each, until the user takes one up.
+- **`known_issues.md`**, from its first line: what is known to be wrong or missing and not planned, a line each under its family's heading, until it leaves by its kind, as the file says.
 - **`findings.md`**, while a review's findings are open: the findings, a line each.
 - **`proposals/`**: what is designed and not decided, a directory for each proposal, from the first one on.
 - **[`CLAUDE.md`](../CLAUDE.md)**: the working rules.
