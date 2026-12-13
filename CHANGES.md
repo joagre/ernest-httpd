@@ -8,15 +8,15 @@ The fifth release, built and installed with `ern 0.14.0`, where 0.4.0 was with `
 
 **Moving from 0.4.0.** What an operator, a script or a program of 0.4.0 changes:
 
-- It needs `ern 0.14.0` or a later release, under the server's prefix and the operator's own alike, since a node of 0.14.0 and one of 0.13.0 do not connect, as Ernest's 0.14.0 note says. Erlang/OTP stays 29. The server is installed again from its archive, since an `ern` refuses a module another build compiled: §13.
-- A checkout fetches `http` 0.2.0 into `lib/` before `make`, where it fetched 0.1.0, as the README's *Building* says; the release's archive carries it: §13.
+- It needs `ern 0.14.0` or a later release, for the server and for the `ern` an operator attaches to it with, since a node of 0.14.0 and one of 0.13.0 do not connect, as Ernest's 0.14.0 note says. Erlang/OTP stays 29. The server is installed again from its archive, since an `ern` refuses a module another build compiled: §13.
+- A checkout fetches `http` 0.2.0 into `lib/` before `make`, where it fetched 0.1.0, as the README's *Building* says. A checkout of 0.4.0 removes its `lib/http` first, as `ern unpack` then says. The release's archive carries the package: §13.
 - The access log writes `-` as a line's size where no byte of a body went, as Common Log Format does. A 301, a 304, a 101 and a `HEAD`'s answer are among them. It wrote `0` before, so a script that sums the sizes now meets `-`: §8.
-- A program that calls the modules writes `Option` where it wrote `Optional`, in `Config.host`, `Static.pathAndQuery`, `AccessLog.line`, `Hosts.host`, `WebSocket.encodeMasked` and the types that hold one, and its own `package.conf` names `http` 0.2.0: §4, §5, §6, §8, §9, §10.
+- A program that calls the modules writes `Option` wherever it wrote `Optional`, `Config.host`, `Hosts.decide` and `Smoke.checks` among them, and its own `package.conf` names `http` 0.2.0: §4, §5, §6, §8, §9, §10.
 
 The other changes, each where the design holds it:
 
-- An installation runs the smoke test with no archive and from any directory, `ern run --package-dir PREFIX/lib/ernest_httpd PREFIX/lib/ernest_httpd/build/ernest_httpd/smoke.erc` and the host and the configuration's path `make smoke` takes: §13.
-- `sudo make install` leaves the compiled modules, the program's and each package's, and the documents root's, where they kept the owner of the files they were copied from, and a document that cannot be copied fails the install, where it was left out: §13.
+- An installation runs the smoke test with no archive and from any directory, `ern run --package-dir PREFIX/lib/ernest_httpd PREFIX/lib/ernest_httpd/build/ernest_httpd/smoke.erc HOST CONFIG`, with the host and the configuration's path that `make smoke` takes: §13.
+- Under `sudo`, `make install` leaves the compiled modules, the program's and each package's, and the documents owned by root. Before, they kept the owner of the files they were copied from. A document that cannot be copied now fails the install, where it was left out before: §13.
 - The archive and the installation leave out `assets/social.png`, the repository's social preview, which GitHub takes from its settings: §13.
 - The example's shell page says *the terminal is missing: make xterm fetches it* until xterm.js is fetched. It said *connecting* for ever before. The example's README says so.
 

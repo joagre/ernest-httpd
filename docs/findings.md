@@ -166,3 +166,19 @@ K read what `2bac6aa` changed since `6e91761`: the README, the example's README 
 ### Ernest's
 
 - `ern run` on a compiled form of another build says only `compiled by another build of ern`, naming neither build and no remedy, where the manifest's refusal names both releases.
+
+## K's second round
+
+K read what `3d05276` changed since `2bac6aa`, the note whole and the pages of `config`, `session` and `smoke`, on a fresh clone. It ran `make`, `make run`, `make install`, `make release`, `make test`, older `ern` releases, the installed smoke test against a TLS site of its own, the shell page in Chromium, and a program that depends on the package. Every claim it tried held but one.
+
+1. A session whose `ern_exec` is killed while no read is under way stays counted until its deadline, and its end then faults at `Os.closeInput`, with no close code. *A known issue: only a killed or crashed helper meets it.*
+2. CHANGES.md: "and the documents root's" reads as the documents' root. *Fixed.*
+3. CHANGES.md: the installed smoke command lacks its arguments. *Fixed.*
+4. README.md:140: "as when a session closes with 1011" reads as every 1011. *Fixed.*
+5. session.md: "Ernest's process that holds the program" names nothing a reader can tie to a case. *Fixed: the program's process killed.*
+6. CHANGES.md: a 0.4.0 checkout first meets `ern unpack`'s line on `lib/http` holding 0.1.0. *Fixed.*
+7. CHANGES.md: the list of functions that take `Option` reads as whole. *Fixed: "wherever", three named.*
+8. examples/README.md:29: `pgrep -f` also matches a script whose own command line holds the pattern. *Dropped: at a prompt it finds the servers alone, and a script has `$!`, which README.md:149 names.*
+9. How a program of one's own names ernest_httpd in its `package.conf`. *Dropped: the README's user runs the server; calling its modules is not a use it invites.*
+10. Read twice: README.md:61, 111 and 140; CHANGES.md's operator's `ern`, smoke command and `sudo` sentence; session.md's process that holds the program and its `Ending`; config.md's "no value breaks the rule"; smoke.md's lower case. *Fixed.*
+11. Ernest's, tentative: a fault's line names the process by its spawn site, `ErnestHttpd.Sessions.admitted:173`. *Dropped: the trace beneath it names the session's function, and a site is what Ernest gives every process.*

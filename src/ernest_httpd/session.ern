@@ -33,12 +33,12 @@
 /// visitor's `Stop`, a program killed being an exit, 4003 where its program
 /// cannot start, 1011 where its reader or its writer ends first, and the
 /// code an `End` gives. The reader ends first where its read answers
-/// `Left(Closed)`, as it does once Ernest's process that holds the program
-/// has ended before the program. It ends first too where its read faults,
+/// `Left(Closed)`, as it does once the program's process is killed before
+/// the program exits (Appendix E.23). It ends first too where its read faults,
 /// as when Ernest's helper `ern_exec` fails. The writer ends first where
 /// its write faults. As the session's end begins, it calls the sessions,
-/// `Ending`, which answer once its cookie names it no more, and tells the
-/// attached shell the end's code. It then ends its writer and hangs its
+/// `Ending`, which drop its cookie and then answer, and tells the attached
+/// shell the end's code. It then ends its writer and hangs its
 /// terminal up. It reads on until its program exits or `hangup`
 /// milliseconds pass, and kills the program with its process group where
 /// it has not exited. Last, it tells the end's code to every shell whose
