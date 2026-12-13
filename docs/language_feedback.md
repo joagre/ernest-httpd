@@ -22,8 +22,15 @@ Lines 98 to 102 were found on 2026-12-13 against `ern 0.14.0`, by the release re
 Lines 103 and 104 were found on 2026-12-13 against `ern 0.14.0`, by the review's fixes, when a test failed at times, and each was run again by a probe. Each was filed the same day, 103 by the Feedback form as issue 84 and 104 by the Defect form as issue 85.
 
 103. **The end of `Test.reaches` leaves the host working in a watched process, so a status read at once can show an idle process `Running`, and neither page says so.** Filed as Ernest's issue 84.
+
+    Decided for the patch 0.14.1, item 282: the runtime keeps one trace session for the node, and a wait monitors no process it watches, so its end leaves nothing in one. Our tests read no activity outside a wait.
+
 104. **`Test.reaches` given 0 ms can read a process `Running` right after another wait, against its page's "The reads the wait makes itself never show a process Running".** Filed as Ernest's issue 85.
+
+    Decided with 103, whose cause it shares; E.24 will also say that a process the host works in for another reason reads `Running`.
 
 Line 105 was found on 2026-12-13 against `ern 0.14.0`, by the release review's round at `2bac6aa`, run again by a probe and filed the same day by the Feedback form, issue 86.
 
 105. **`ern run` refuses a compiled form of another build with `compiled by another build of ern`, naming neither build nor what to do.** Filed as Ernest's issue 86.
+
+    Decided for the patch 0.14.1, item 283: from 0.14.1 on the refusal names both builds and the mend, `compiled by ern 0.14.0, and this is ern 0.14.1; ern build compiles it again`. The words of 0.13.0 and 0.14.0 stay, those releases being out.
