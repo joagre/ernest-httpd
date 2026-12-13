@@ -233,7 +233,7 @@ fn upgraded(connection : Connection,
 // connection, not told to the log.
 fn responded(connection : Connection,
              request : Option(Http.Request),
-             #(response, body) : #(Http.Response, Static.Body),
+             #(response, body) : Static.Response,
              next : Next) : Unit receiving Shell.ShellMsg = {
     let config = connection.server.config;
     let time = Clock.now();

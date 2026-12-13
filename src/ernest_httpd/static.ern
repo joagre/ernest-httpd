@@ -55,6 +55,10 @@ export type Body =
     Whole(Bytes)
   | Pieces(first : Bytes, file : Address(Fs.FileMsg), path : Path, size : Int)
 
+/// A response and its body, as `serve` answers it and the connection writes
+/// it.
+export type alias Response = #(Http.Response, Body)
+
 //
 // The site
 //
@@ -139,7 +143,7 @@ export fn site(root : Path, contentTypes : Map(String, String)) : Site =
 /// response.status
 /// // => 400
 /// ```
-export fn serve(site : Site, request : Http.Request, ms : Int) : #(Http.Response, Body) =
+export fn serve(site : Site, request : Http.Request, ms : Int) : Response =
     match request.method {
         "GET" -> get(site, request, ms)
       | "HEAD" -> withoutBody(get(site, request, ms))
@@ -157,7 +161,7 @@ export fn serve(site : Site, request : Http.Request, ms : Int) : #(Http.Response
 /// #(response.status, Http.header(response.headers, "Allow"))
 /// // => #(405, Some("GET, HEAD"))
 /// ```
-export let methodNotAllowed : #(Http.Response, Body) = {
+export let methodNotAllowed : Response = {
     let #(response, body) = plain(405);
     #(Http.Response(..response,
                     headers = Http.Header(name = "Allow", value = "GET, HEAD") :: response.headers),
@@ -177,7 +181,7 @@ export let methodNotAllowed : #(Http.Response, Body) = {
 /// ErnestHttpd.Static.withoutBody(#(ok, ErnestHttpd.Static.Whole(<<104, 105>>)))
 /// // => #(Http.Response(version = Http.Version(major = 1, minor = 1), status = 200, headers = [Http.Header(name = "Content-Length", value = "2")]), ErnestHttpd.Static.Whole(<<>>))
 /// ```
-export fn withoutBody(#(response, body) : #(Http.Response, Body)) : #(Http.Response, Body) = {
+export fn withoutBody(#(response, body) : Response) : Response = {
     match body {
         Pieces(=file) -> Fs.close(file)
       | Whole(_) -> Unit
@@ -218,11 +222,10 @@ fn sizeOf(body : Body) : Int =
 /// #(headBody, getBody)
 /// // => #(ErnestHttpd.Static.Whole(<<>>), ErnestHttpd.Static.Whole(<<104, 105>>))
 /// ```
-export fn withoutBodyForHead(response : #(Http.Response, Body),
-                             request : Http.Request) : #(Http.Response, Body) =
+export fn withoutBodyForHead(response : Response, request : Http.Request) : Response =
     if request.method == "HEAD" then withoutBody(response) else response
 
-fn get(site : Site, request : Http.Request, ms : Int) : #(Http.Response, Body) =
+fn get(site : Site, request : Http.Request, ms : Int) : Response =
     match asked(site, request) {
         Left(status) ->
             error(site, status, ms)
@@ -259,7 +262,7 @@ fn queried(query : Option(String)) : String =
     Option.withDefault(Option.map(query, fn(query) = "?\{query}"), "")
 
 // A directory's index file, which is served where it is a regular file.
-fn index(site : Site, request : Http.Request, path : Path, ms : Int) : #(Http.Response, Body) =
+fn index(site : Site, request : Http.Request, path : Path, ms : Int) : Response =
     match Fs.stat(path, ms) {
         Right(Fs.Entry(kind = Fs.File)) -> fileServed(site, request, path, ms)
       | Right(_) or Left(Io.NotFound) or Left(Io.Invalid) -> error(site, 404, ms)
@@ -273,7 +276,7 @@ fn index(site : Site, request : Http.Request, path : Path, ms : Int) : #(Http.Re
 // connection closes (design §5, §6). A file gone or no regular file at its
 // open, as one is that was replaced since its stat, is not found, and one
 // the file system refuses to open, or to describe once open, refused.
-fn fileServed(site : Site, request : Http.Request, path : Path, ms : Int) : #(Http.Response, Body) =
+fn fileServed(site : Site, request : Http.Request, path : Path, ms : Int) : Response =
     match Fs.open(path, ms) {
         Right(file) -> {
             let outcome = match Fs.statOpen(file, ms) {
@@ -303,7 +306,7 @@ fn answered(site : Site,
             request : Http.Request,
             file : Address(Fs.FileMsg),
             entry : Fs.Entry,
-            ms : Int) : #(Http.Response, Body) =
+            ms : Int) : Response =
     if isUnmodified(request, entry) then
         #(response(304, []), Whole(<<>>))
     else {
@@ -338,7 +341,7 @@ fn contentType(site : Site, path : Path) : String =
 
 // A file the file system refused to describe or to read, or did not answer
 // in time: said on standard error as pathLine writes it, and answered 500.
-fn refused(path : Path, cause : Io.Error) : #(Http.Response, Body) = {
+fn refused(path : Path, cause : Io.Error) : Response = {
     Io.log(pathLine(path, Io.errorText(cause)));
     plain(500)
 }
@@ -505,7 +508,7 @@ fn form(request : Http.Request) : Option(Uri.Reference) =
 /// }
 /// // => #(400, [Http.Header(name = "Content-Type", value = "text/plain; charset=utf-8")], Some("400 Bad Request\n"))
 /// ```
-export fn error(site : Site, status : Int, ms : Int) : #(Http.Response, Body) =
+export fn error(site : Site, status : Int, ms : Int) : Response =
     if status == 404 then {
         let path = site.root <> Path("404.html");
         match Fs.read(path, ms) {
@@ -523,7 +526,7 @@ export fn error(site : Site, status : Int, ms : Int) : #(Http.Response, Body) =
         plain(status)
 
 // The status's response with its body plain text.
-fn plain(status : Int) : #(Http.Response, Body) = {
+fn plain(status : Int) : Response = {
     let phrase = Http.reason(status);
     #(response(status, [Http.Header(name = "Content-Type", value = "text/plain; charset=utf-8")]),
       Whole(String.toUtf8("\{status} \{phrase}\n")))
@@ -614,7 +617,7 @@ fn request(method : String, target : String, headers : List(Http.Header)) : Http
 fn getting(site : Site, target : String, expected : Answer) : Check =
     Check(=site, request = request("GET", target, []), =expected)
 
-fn compared(#(response, body) : #(Http.Response, Body)) : Answer =
+fn compared(#(response, body) : Response) : Answer =
     Answer(status = response.status, headers = response.headers, body = match body {
         Whole(bytes) -> String.fromUtf8(bytes)
       | Pieces() -> None
@@ -814,8 +817,7 @@ fn patterned(size : Int) : Bytes =
 // A response as the pieces' test compares it: its status, its headers, and
 // its body by what it holds of the file's contents, a body in pieces with
 // whether the test's process owns its file open, which is then closed.
-fn pieced(#(response, body) : #(Http.Response, Body),
-          contents : Bytes) : #(Int, List(Http.Header), String) =
+fn pieced(#(response, body) : Response, contents : Bytes) : #(Int, List(Http.Header), String) =
     #(response.status, response.headers, match body {
         Whole(bytes) ->
             "Whole(" <> heldOf(bytes, contents) <> ")"

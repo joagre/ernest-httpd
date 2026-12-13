@@ -122,14 +122,15 @@ An `Invalid`'s `value` is the value refused, a member's name where the rule is t
 ```
 type Site = Site(root : Path, contentTypes : Map(String, String))
 type Body = Whole(Bytes) | Pieces(first : Bytes, file : Address(Fs.FileMsg), path : Path, size : Int) // the bytes in hand; a file's first piece, the file open, its path and its size
+type alias Response = #(Http.Response, Body) // a response and its body
 Static.piece : Int // 65536, the bytes a file is read and written in
 Static.site : (Path, Map(String, String)) -> Site // the root, and the built-in table extended by the map, which wins for a shared extension
 Static.contentTypes : Map(String, String) // the built-in table
-Static.serve : (Site, Http.Request, Int) -> #(Http.Response, Body) // the response and its body
-Static.error : (Site, Int, Int) -> #(Http.Response, Body) // the response of the status, its body the error's
-Static.methodNotAllowed : #(Http.Response, Body) // a method other than GET and HEAD answered: 405 with Allow: GET, HEAD, its body the error's
-Static.withoutBody : (#(Http.Response, Body)) -> #(Http.Response, Body) // a HEAD's response of a GET's
-Static.withoutBodyForHead : (#(Http.Response, Body), Http.Request) -> #(Http.Response, Body) // withoutBody's where the request is a HEAD, and the response as it is otherwise
+Static.serve : (Site, Http.Request, Int) -> Response // the response and its body
+Static.error : (Site, Int, Int) -> Response // the response of the status, its body the error's
+Static.methodNotAllowed : Response // a method other than GET and HEAD answered: 405 with Allow: GET, HEAD, its body the error's
+Static.withoutBody : (Response) -> Response // a HEAD's response of a GET's
+Static.withoutBodyForHead : (Response, Http.Request) -> Response // withoutBody's where the request is a HEAD, and the response as it is otherwise
 Static.pathAndQuery : (Http.Request) -> Option(String) // the target's path and query as `Http.target` reads them; None for a target of another form
 Static.pathLine : (Path, String) -> String // the line a file's failure is said in: the path, its characters that turn or break a line written as *The errors* writes them, `: ` and the text
 ```
@@ -240,7 +241,7 @@ AccessLog.line : (LogMsg) -> Option(String) // an Entry's line, without its line
 `Hosts.decide(config, site, challenge, request, ms)` is what a request's host decides before the site serves it: `Served` where the site serves the request, or the response that answers it instead. `site` is the server's, whose errors answer a 421 and a 400; `challenge` is the redirect listener's challenge site, `None` on a `plain` or a `tls` listener; `ms` bounds each call of the file system.
 
 ```
-type Answer = Served | Answered(#(Http.Response, Static.Body))
+type Answer = Served | Answered(Static.Response)
 Hosts.host : (Http.Request) -> Option(String) // the request's host, as Uri.Authority holds it; None where the request names none
 Hosts.decide : (Config.Config, Static.Site, Option(Static.Site), Http.Request, Int) -> Answer
 ```
@@ -388,7 +389,7 @@ Where the configuration has a `shell`, its `client` answers 200 with `Content-Ty
 `Client.serve(shell, request)` answers the response and its body for a request at the client's path, `shell.client`: the client, a JavaScript module a page imports to run a session over the shell, §11, on the module's own origin. The module is the client's text, `Client.text`, under a head the server writes from the configuration.
 
 ```
-Client.serve : (Config.Shell, Http.Request) -> #(Http.Response, Static.Body) // the response and its body
+Client.serve : (Config.Shell, Http.Request) -> Static.Response // the response and its body
 Client.text : String // the client's text as written: an ES module that defines nothing on window
 ```
 
@@ -433,7 +434,7 @@ The names that recur across modules, one for each concept, in every module. A na
 - **site**: the root and the content types a request for a file is served from, `Static.Site`, §5.
 - **root**: the directory the site's files stand under, §5. Not `docroot`, `base`.
 - **target**: a request's target as the client wrote it, `Http.Request`'s, read by `Http.target`; its **path** is the target's path, split into **segments**, each decoded, §5.
-- **response**: an `Http.Response` with its body beside it, `#(Http.Response, Static.Body)`, as `Static.serve` answers it and the connection writes it, §5, §6. Not `reply`, which is the prelude's.
+- **response**: an `Http.Response` with its body beside it, `Static.Response`, the alias of `#(Http.Response, Static.Body)`, as `Static.serve` answers it and the connection writes it, §5, §6. Not `reply`, which is the prelude's.
 - **piece**: `Static.piece` bytes of a file, the most of it a connection holds, read and written one at a time, §5, §6. Not `chunk`, which is the chunked coding's.
 - **table**: the content types by extension, the built-in table extended by the configuration's, §5. Not `mimeTypes`.
 - **server**: the program as it runs, and what every connection of a listener shares of it, `Connection.Server`: the configuration, the site, the redirect listener's challenge site, the access log's address and the sessions, §6.

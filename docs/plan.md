@@ -5,7 +5,7 @@ What remains to be built, in order, and the milestones done. Why anything is the
 ## Where we are
 
 - **Live:** release 0.4.0 serves Ernest's site at https://ernest-lang.org, with the shell, on `ern 0.13.0`, deployed by Ernest's session from the release archive on 2026-12-06 (the log's *The installed smoke test*).
-- **Next:** release 0.5.0, published on GitHub on 2026-12-13 after Ernest's session checked it, is deployed by Ernest's session. Our issue 2 stays open on one decision, *The alias*: whether `Static` names its response and its body, `#(Http.Response, Body)`, by a type alias (the log's *Release 0.5.0*); with it, a test's stand-in takes a type with no constructor.
+- **Next:** release 0.5.0, published on GitHub on 2026-12-13 after Ernest's session checked it, is deployed by Ernest's session. Our issue 2 closes once the alias's commit is pushed, on the user's word (the log's *The alias*).
 - **Ernest:** floor 0.14, built against Ernest's 0.14.0 from its release archive and `http` 0.2.0 since 2026-12-13 (the log's *The rise to 0.14.0 and Http 0.2.0*). Lines 98 to 100 and 102 to 105 of the language feedback wait on Ernest, its issues 79 to 82 and 84 to 86; 79 to 82 are decided for its patch 0.14.1.
 - **The site's deployment** is Ernest's since 2026-11-30, its `site/deploy/`, and the shell's cap read is its plan's item 185 (the log's *The split*).
 

@@ -48,7 +48,7 @@
 /// What a request's host decides: the site serves the request, or the
 /// response answers it instead, its body beside it, as `Static.serve`
 /// answers one.
-export type Answer = Served | Answered(#(Http.Response, Static.Body))
+export type Answer = Served | Answered(Static.Response)
 
 // What a request's host is to the configuration: the canonical host, a
 // redirect host, or neither.
@@ -158,7 +158,7 @@ fn challenged(pathAndQuery : String) : Option(String) =
 fn challengeResponse(challengeSite : Static.Site,
                      request : Http.Request,
                      target : String,
-                     ms : Int) : #(Http.Response, Static.Body) = {
+                     ms : Int) : Static.Response = {
     let #(response, body) = Static.serve(challengeSite, Http.Request(..request, =target), ms);
     if response.status == 301 then
         Static.withoutBodyForHead(Static.error(challengeSite, 404, ms), request)
@@ -172,7 +172,7 @@ fn challengeResponse(challengeSite : Static.Site,
 fn redirected(config : Config.Config,
               site : Static.Site,
               request : Http.Request,
-              ms : Int) : #(Http.Response, Static.Body) =
+              ms : Int) : Static.Response =
     match Static.pathAndQuery(request) {
         Some(written) -> {
             let location =

@@ -53,7 +53,7 @@
 /// `export const limits = ` and the lifetime, the warning, the most
 /// sessions at once and the starts, each as `Json.encode` writes it, and
 /// then `text`.
-export fn serve(shell : Config.Shell, request : Http.Request) : #(Http.Response, Static.Body) =
+export fn serve(shell : Config.Shell, request : Http.Request) : Static.Response =
     match request.method {
         "GET" -> module(shell)
       | "HEAD" -> Static.withoutBody(module(shell))
@@ -62,7 +62,7 @@ export fn serve(shell : Config.Shell, request : Http.Request) : #(Http.Response,
 
 // The module's response: its head and the client's text, as JavaScript
 // that no cache keeps.
-fn module(shell : Config.Shell) : #(Http.Response, Static.Body) =
+fn module(shell : Config.Shell) : Static.Response =
     #(Http.Response(version = Http.http11,
                     status = 200,
                     headers = [Http.Header(name = "Content-Type",
@@ -277,8 +277,7 @@ let servesTheModule = Test.Case(name = "serves the module", run = fn() = {
 // A response as the tests compare it: its status, its headers, and its body
 // as text, None for one in pieces, which the client's is not, since a body
 // in pieces holds its open file, an address, which has no equality.
-fn compared(#(response, body) : #(Http.Response, Static.Body))
-    : #(Int, List(Http.Header), Option(String)) =
+fn compared(#(response, body) : Static.Response) : #(Int, List(Http.Header), Option(String)) =
     #(response.status, response.headers, match body {
         Static.Whole(bytes) -> String.fromUtf8(bytes)
       | Static.Pieces() -> None
