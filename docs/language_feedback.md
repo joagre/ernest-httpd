@@ -23,3 +23,7 @@ Lines 103 and 104 were found on 2026-12-13 against `ern 0.14.0`, by the review's
 
 103. **The end of `Test.reaches` leaves the host working in a watched process, so a status read at once can show an idle process `Running`, and neither page says so.** Filed as Ernest's issue 84.
 104. **`Test.reaches` given 0 ms can read a process `Running` right after another wait, against its page's "The reads the wait makes itself never show a process Running".** Filed as Ernest's issue 85.
+
+Line 105 was found on 2026-12-13 against `ern 0.14.0`, by the release review's round at `2bac6aa`, run again by a probe and filed the same day by the Feedback form, issue 86.
+
+105. **`ern run` refuses a compiled form of another build with `compiled by another build of ern`, naming neither build nor what to do.** Filed as Ernest's issue 86.

@@ -97,8 +97,8 @@ export type Starts = Starts(count : Int, within : Int)
 /// JSON or names a member twice in one object, or a field breaks a rule.
 /// `Invalid` names the field from the file's top, the rule as design §4's
 /// table writes it, and the refused value as JSON writes it. The value is
-/// None where the field is absent, or where the member is no field, since
-/// no value breaks the rule then.
+/// None where the field is absent, or where the member is not a field of
+/// the configuration, since no value breaks the rule then.
 export type Error =
     Unreadable(Io.Error)
   | NotJson(Json.Error)

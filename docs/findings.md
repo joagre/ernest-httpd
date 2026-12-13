@@ -122,3 +122,47 @@ No `foreign fn` in `src/`; the toolchain refused nothing.
 Read: the diff v0.4.0..6e91761 over src, examples, package.conf, .gitignore, .github and docs/design.md; design §7, §12, §13; Ernest's CHANGES 0.14.0; man pages Test (reaches, ends, capture), Process (run, runEach, Activity), Option.forEach, Either.forEach, String's UTF-8 functions; report E.18, §6.5, the style guide; lib/http CHANGES 0.2.0 and its design §3, §5, §6, §8, §9. Beyond the diff: listener.ern serve, accepting, accepted, waiting, asked and the tests through retriesAtTheLimit; session.ern serve, reader, writer, test helpers and waiting tests; sessions.ern head through stopped and the tests startsWithinTheCap, capsStarts, startsAnew, stopsAWaitingAttach; shell.ern standingIn and the resize tests; client.ern's browser harness; connection.ern serve, nextRequest, head, tlsConnected; smoke.ern main, configured, get, upgrade, readOutput, outputUntil, closeCode, ranSmoke; ernest_httpd.ern waiting through servesAndEnds; examples/README.md, the site's config.json and shell.js, both issue templates.
 
 Ran, one at a time: baseline make test passed, 216 + 55 cases, 42 s; lib/http-0.2.0.tar.gz matches package.conf's sha256; make install into a scratch prefix and the installed smoke test from another directory with a relative config.json refused with status 2 as written (§13's new sentence holds); the server ended by TERM writes the two subscriber lines the examples README quotes; the break experiments of 1, 3, 4 and 8.
+
+## K's round
+
+K read what `2bac6aa` changed since `6e91761`: the README, the example's README and site, the Makefile, `CHANGES.md`'s 0.5.0 lines, and the module pages of `access_log`, `config`, `session`, `sessions` and `smoke`. It ran the README's steps on a fresh clone, `make test`, older `ern` releases, `make run`, the launcher on four copies of the configuration, the shell page in Chromium, `make install`, the installed smoke run, `make smoke` against localhost and a node. Every claim it tried held, among them:
+
+- the page's missing-terminal status;
+- `-` for a 301, a 304, a `HEAD`'s 200, 404 and 304, and a 101, and the byte count of a 405, 421, 426 and 403;
+- `pgrep` finding two servers, `$!` the server's process;
+- *unavailable* and `cannot start ern: not found` with no `ern` on `PATH`;
+- the two end lines and make's `Terminated` line;
+- a large file written in place, shrunk and renamed over;
+- an unreadable `404.html` answered 500, `.HTML` served as `application/octet-stream`;
+- `Invalid`'s `None` for an absent field and for a member of no field.
+
+### Defect
+
+1. README.md:61: an `ern 0.13.0` writes two lines naming both releases, the second `ern build: package.conf: http 0.2.0 is written for ern from 0.14.0, and this is ern 0.13.0`. Fix: "lines that name both releases, the first such as".
+
+### Clarity
+
+2. examples/README.md:33: "A browser keeps it from `localhost`" reads as withholding it. Fix: "stores it".
+3. session.md: "Its read faults where Ernest's helper `ern_exec` fails" reads as the only case. Fix: "as where".
+4. session.md: "As its end begins it calls the sessions" follows the writer's sentence, so "it" reads as the writer. Fix: "As the session's end begins".
+5. examples/README.md:29: "The run then writes" now follows the `pgrep` sentence. Fix: `pgrep` first.
+6. README.md:155: splitting the `delaycompress` sentence lost its reason, and an append writes lines, not a line. Fix: "so that an append … keeps its lines".
+7. README.md:111: "each piece from the file as it was opened for the first" reads as a snapshot of its content. Fix: "read through the open made for the first piece".
+8. smoke.md, `main`: "Where the port is not 443" can read as the canonical host's own port. Fix: the first `tls` listener's port.
+9. README.md:97: "An installed program runs under the `ern` that built it" reads as a fact; another `ern` refuses it, `compiled by another build of ern`. Fix: "must run under".
+10. CHANGES.md:11: the size's `-` changes what a script that reads the log sees, so it belongs among the changes for an operator moving from 0.4.0.
+
+### Read twice
+
+- README.md:61: "Releases 0.11 and 0.12 stop it at the same step", after a quoted `ern build:` line.
+- README.md:109: "installed with this README under the prefix's share/doc, which lists each member", "which" reading as share/doc.
+- README.md:140: "written for one where a session closes with 1011".
+- examples/README.md:33, as item 2.
+- CHANGES.md:11 and 12: two "where"s in two senses each, and "as the example's README says" seeming to vouch for *connecting* for ever.
+- config.md, `Error`: "where the member is no field".
+- session.md: "faults that way", and "what `setsid` starts among it".
+- smoke.md, as item 8.
+
+### Ernest's
+
+- `ern run` on a compiled form of another build says only `compiled by another build of ern`, naming neither build and no remedy, where the manifest's refusal names both releases.

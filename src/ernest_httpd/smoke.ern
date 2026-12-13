@@ -14,8 +14,8 @@
 /// - and the shell's, where the configuration has a `shell`, at its path,
 ///   with the origin a page of the site sends. The origin is `https://`
 ///   and the canonical host as `Config.host` reads it, in ASCII lower case
-///   and an IPv6 address in its brackets. Where the port is not 443, `:`
-///   and the port follow.
+///   and an IPv6 address in its brackets. Where the port of the first
+///   `tls` listener is not 443, `:` and that port follow.
 ///
 /// It prints each check's line, the check's name and `: ok`, or
 /// `: failed: ` and what came, and exits with the status 0 where every
