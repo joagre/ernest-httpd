@@ -181,19 +181,19 @@ export let methodNotAllowed : Response = {
 /// ErnestHttpd.Static.withoutBody(#(ok, ErnestHttpd.Static.Whole(<<104, 105>>)))
 /// // => #(Http.Response(version = Http.Version(major = 1, minor = 1), status = 200, headers = [Http.Header(name = "Content-Length", value = "2")]), ErnestHttpd.Static.Whole(<<>>))
 /// ```
-export fn withoutBody(#(response, body) : Response) : Response = {
+export fn withoutBody(#(head, body) as response : Response) : Response = {
     match body {
         Pieces(=file) -> Fs.close(file)
       | Whole(_) -> Unit
     };
-    if response.status == 304 then
-        #(response, Whole(<<>>))
+    if head.status == 304 then
+        #(head, Whole(<<>>))
     else {
         let size = Http.Header(name = "Content-Length", value = Int.toString(sizeOf(body)));
         let headers =
-            List.filter(response.headers,
+            List.filter(head.headers,
                         fn(header) = String.toAsciiLower(header.name) != "content-length");
-        #(Http.Response(..response, headers = headers <> [size]), Whole(<<>>))
+        #(Http.Response(..head, headers = headers <> [size]), Whole(<<>>))
     }
 }
 
