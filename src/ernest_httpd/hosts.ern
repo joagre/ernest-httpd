@@ -77,10 +77,10 @@ type Named = CanonicalHost | RedirectHost | Neither
 /// ErnestHttpd.Hosts.host(request)
 /// // => Some("::1")
 /// ```
-export fn host(request : Http.Request) : Optional(String) =
-    match Optional.andThen(Http.target(request), fn(reference) = reference.authority) {
+export fn host(request : Http.Request) : Option(String) =
+    match Option.andThen(Http.target(request), fn(reference) = reference.authority) {
         Some(authority) -> Some(authority.host)
-      | None -> Optional.andThen(Http.header(request.headers, "Host"), Config.host)
+      | None -> Option.andThen(Http.header(request.headers, "Host"), Config.host)
     }
 
 // What the request's host is: a redirect host, the canonical host, which a
@@ -89,8 +89,8 @@ export fn host(request : Http.Request) : Optional(String) =
 fn named(config : Config.Config, request : Http.Request) : Named = {
     let isHost =
         fn(name, configured) =
-            Optional.map(Config.host(configured), String.toAsciiLower) == Some(name);
-    match Optional.map(host(request), String.toAsciiLower) {
+            Option.map(Config.host(configured), String.toAsciiLower) == Some(name);
+    match Option.map(host(request), String.toAsciiLower) {
         None ->
             CanonicalHost
       | Some(name) ->
@@ -126,14 +126,14 @@ fn named(config : Config.Config, request : Http.Request) : Named = {
 /// `Static.withoutBody` drops it.
 export fn decide(config : Config.Config,
                  site : Static.Site,
-                 challenge : Optional(Static.Site),
+                 challenge : Option(Static.Site),
                  request : Http.Request,
                  ms : Int) : Answer =
     match #(named(config, request), challenge) {
         #(Neither, _) ->
             Answered(Static.withoutBodyForHead(Static.error(site, 421, ms), request))
       | #(_, Some(challengeSite)) ->
-            Answered(match Optional.andThen(Static.pathAndQuery(request), challenged) {
+            Answered(match Option.andThen(Static.pathAndQuery(request), challenged) {
                 Some(target) -> challengeResponse(challengeSite, request, target, ms)
               | None -> redirected(config, site, request, ms)
             })
@@ -146,7 +146,7 @@ export fn decide(config : Config.Config,
 // A challenge's target on the challenge site: the path and query after
 // /.well-known/acme-challenge, where a `/` follows it; None for another.
 // A target is visible ASCII (G.11), each character a grapheme of its own.
-fn challenged(pathAndQuery : String) : Optional(String) =
+fn challenged(pathAndQuery : String) : Option(String) =
     match String.stripPrefix(pathAndQuery, "/.well-known/acme-challenge") {
         Some(rest) when String.startsWith(rest, "/") -> Some(rest)
       | _ -> None
@@ -244,9 +244,7 @@ fn prepared(text : String) : Either(String, Config.Config) = {
 // An answer as a test compares it: served by the site, or the response's
 // status, its headers and its body as text, None for one in pieces, which
 // the tests' small files are not.
-type Compared =
-    BySite
-  | Responded(status : Int, headers : List(Http.Header), body : Optional(String))
+type Compared = BySite | Responded(status : Int, headers : List(Http.Header), body : Option(String))
 
 fn compared(decided : Answer) : Compared =
     match decided {
@@ -262,7 +260,7 @@ fn compared(decided : Answer) : Compared =
 
 // A request on a listener, its challenge site or None, and the answer
 // expected.
-type Check = Check(challenge : Optional(Static.Site), request : Http.Request, expected : Compared)
+type Check = Check(challenge : Option(Static.Site), request : Http.Request, expected : Compared)
 
 // Each check's request answered under the tests' configuration once the
 // challenge's directory is prepared, and the answers against those
@@ -567,7 +565,7 @@ let writesTheRedirect =
 // size as Content-Length, as Static.withoutBody makes it: a 421's, a 301's,
 // a 400's, a challenge's and a challenge directory's 404.
 let dropsHeadBodies = Test.Case(name = "drops a body for a HEAD", run = fn() = {
-    fn head(challenge : Optional(Static.Site),
+    fn head(challenge : Option(Static.Site),
             target : String,
             host : String,
             expected : Compared) : Check =

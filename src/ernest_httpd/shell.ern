@@ -82,12 +82,12 @@ type Connected =
 // resize.
 type AttachState =
     Unattached
-  | Attaching(held : List(Session.SessionMsg), size : Optional(Terminal.Size), since : Int)
+  | Attaching(held : List(Session.SessionMsg), size : Option(Terminal.Size), since : Int)
   | AttachedTo(session : Address(Session.SessionMsg), resizing : Resizing)
 
 // The resize of the attached session's: none outstanding, or a Resize told
 // it and not yet answered Resized, with the latest size of a resize since.
-type Resizing = NoneOutstanding | Outstanding(Optional(Terminal.Size))
+type Resizing = NoneOutstanding | Outstanding(Option(Terminal.Size))
 
 // What the page asks in a text: a resize of its terminal, an extension of
 // the session's deadline, or its stop.
@@ -184,14 +184,14 @@ fn lists(headers : List(Http.Header), name : String, token : String) : Bool =
     List.any(Http.elements(headers, name), fn(element) = String.toAsciiLower(element) == token)
 
 // The request's one Origin; None where it has none or more than one.
-fn origin(headers : List(Http.Header)) : Optional(String) =
+fn origin(headers : List(Http.Header)) : Option(String) =
     match Http.headers(headers, "Origin") {
         [value] -> Some(value)
       | _ -> None
     }
 
 // The request's one Sec-WebSocket-Key, where it is 16 bytes in base64.
-fn key(headers : List(Http.Header)) : Optional(String) =
+fn key(headers : List(Http.Header)) : Option(String) =
     match Http.headers(headers, "Sec-WebSocket-Key") {
         [value] ->
             match Base64.decode(value) {
@@ -205,10 +205,10 @@ fn key(headers : List(Http.Header)) : Optional(String) =
 // The request's cookie: the value of the first cookie `__Host-shell` of its
 // Cookie headers, as `Http.cookies` parts them, that is 32 lower-case
 // hexadecimal digits.
-fn carried(headers : List(Http.Header)) : Optional(String) =
-    Optional.map(List.find(Http.cookies(headers),
-                           fn(#(name, value)) = name == "__Host-shell" && isCookie(value)),
-                 fn(#(_, value)) = value)
+fn carried(headers : List(Http.Header)) : Option(String) =
+    Option.map(List.find(Http.cookies(headers),
+                         fn(#(name, value)) = name == "__Host-shell" && isCookie(value)),
+               fn(#(_, value)) = value)
 
 fn isCookie(value : String) : Bool =
     String.size(value) == 32
@@ -264,7 +264,7 @@ fn startReading(socket : Address(Tcp.SocketMsg),
 fn reading(socket : Address(Tcp.SocketMsg),
            shell : Address(ShellMsg),
            decoder : WebSocket.Decoder,
-           carried : Optional(Bytes),
+           carried : Option(Bytes),
            idle : Int) : Unit receiving ReaderMsg =
     receive {
         Read ->
@@ -313,7 +313,7 @@ fn answered(socket : Address(Tcp.SocketMsg),
 // meanwhile (design §11).
 fn serving(connected : Connected,
            attachState : AttachState,
-           reader : Optional(Address(ReaderMsg))) : Unit receiving ShellMsg =
+           reader : Option(Address(ReaderMsg))) : Unit receiving ShellMsg =
     receive {
         Received(messages) ->
             match received(connected, attachState, reader, messages) {
@@ -365,7 +365,7 @@ fn serving(connected : Connected,
 // only once it has attached the shell.
 fn attaching(connected : Connected,
              attachState : AttachState,
-             reader : Optional(Address(ReaderMsg)),
+             reader : Option(Address(ReaderMsg)),
              since : Int) : Unit receiving ShellMsg =
     receive {
         Told(told) ->
@@ -391,19 +391,16 @@ fn attaching(connected : Connected,
     }
 
 // The reader asked to read again, where it lives.
-fn readNext(reader : Optional(Address(ReaderMsg))) : Unit =
-    match reader {
-        Some(address) -> send(address, Read)
-      | None -> Unit
-    }
+fn readNext(reader : Option(Address(ReaderMsg))) : Unit =
+    Option.forEach(reader, fn(address) = send(address, Read))
 
 // The messages of a Received handled in order, each in the attach state
 // the one before it left: the state after the last, or None where one
 // closed the connection, the messages after it dropped.
 fn received(connected : Connected,
             attachState : AttachState,
-            reader : Optional(Address(ReaderMsg)),
-            messages : List(WebSocket.Message)) : Optional(AttachState) receiving ShellMsg =
+            reader : Option(Address(ReaderMsg)),
+            messages : List(WebSocket.Message)) : Option(AttachState) receiving ShellMsg =
     match messages {
         [] ->
             Some(attachState)
@@ -420,8 +417,8 @@ fn received(connected : Connected,
 // connection.
 fn handled(connected : Connected,
            attachState : AttachState,
-           reader : Optional(Address(ReaderMsg)),
-           message : WebSocket.Message) : Optional(AttachState) receiving ShellMsg =
+           reader : Option(Address(ReaderMsg)),
+           message : WebSocket.Message) : Option(AttachState) receiving ShellMsg =
     match message {
         WebSocket.Text(text) ->
             match asked(text) {
@@ -452,7 +449,7 @@ fn handled(connected : Connected,
 // What the page asks in a text, one JSON object of one member:
 // `{"resize": [rows, columns]}`, each an integer from 1 to 65535,
 // `{"extend": true}` or `{"stop": true}`; None for any other text.
-fn asked(text : String) : Optional(Asked) =
+fn asked(text : String) : Option(Asked) =
     match Json.parse(text) {
         Right(Json.Object(members)) ->
             match Map.toList(members) {
@@ -470,7 +467,7 @@ fn asked(text : String) : Optional(Asked) =
     }
 
 // A resize of the rows and the columns, each from 1 to 65535.
-fn resize(rows : Int, columns : Int) : Optional(Asked) =
+fn resize(rows : Int, columns : Int) : Option(Asked) =
     if rows >= 1 && rows <= 65535 && columns >= 1 && columns <= 65535 then
         Some(Resize(Terminal.Size(=rows, =columns)))
     else
@@ -502,7 +499,7 @@ fn resized(connected : Connected, attachState : AttachState, size : Terminal.Siz
 // none held; where none is held, none is outstanding.
 fn toldSize(connected : Connected,
             session : Address(Session.SessionMsg),
-            size : Optional(Terminal.Size)) : Resizing =
+            size : Option(Terminal.Size)) : Resizing =
     match size {
         Some(held) -> {
             send(session, Session.Resize(shell = connected.told, size = held));
@@ -537,8 +534,8 @@ fn toSession(attachState : AttachState, message : Session.SessionMsg) : AttachSt
 // connection.
 fn toldBy(connected : Connected,
           attachState : AttachState,
-          reader : Optional(Address(ReaderMsg)),
-          told : Session.Told) : Optional(AttachState) receiving ShellMsg =
+          reader : Option(Address(ReaderMsg)),
+          told : Session.Told) : Option(AttachState) receiving ShellMsg =
     match told {
         Session.Attached(=session, =attachment) ->
             match attachState {
@@ -577,11 +574,11 @@ fn toldBy(connected : Connected,
 // as a text, and the reader asked to read again; the attach state after
 // it, or None where the write closed the connection.
 fn attached(connected : Connected,
-            reader : Optional(Address(ReaderMsg)),
+            reader : Option(Address(ReaderMsg)),
             session : Address(Session.SessionMsg),
             attachment : Session.Attachment,
             held : List(Session.SessionMsg),
-            size : Optional(Terminal.Size)) : Optional(AttachState) receiving ShellMsg = {
+            size : Option(Terminal.Size)) : Option(AttachState) receiving ShellMsg = {
     monitor(Process.fromAddress(session), SessionEnded);
     List.forEach(List.reverse(held), fn(message) = send(session, message));
     let resizing = toldSize(connected, session, size);
@@ -591,7 +588,7 @@ fn attached(connected : Connected,
     };
     let text = Json.format(Json.Object(Map.fromList([#("attached", Json.Text(word))])));
     let state = written(connected, AttachedTo(=session, =resizing), reader, WebSocket.Text(text));
-    if Optional.isSome(state) then readNext(reader) else Unit;
+    if Option.isSome(state) then readNext(reader) else Unit;
     state
 }
 
@@ -600,8 +597,8 @@ fn attached(connected : Connected,
 // closes the connection.
 fn written(connected : Connected,
            attachState : AttachState,
-           reader : Optional(Address(ReaderMsg)),
-           message : WebSocket.Message) : Optional(AttachState) receiving ShellMsg =
+           reader : Option(Address(ReaderMsg)),
+           message : WebSocket.Message) : Option(AttachState) receiving ShellMsg =
     match write(connected, message) {
         Right(Unit) ->
             Some(attachState)
@@ -617,8 +614,8 @@ fn written(connected : Connected,
 // write failed or did not end in time, which closes the connection.
 fn outputWritten(connected : Connected,
                  attachState : AttachState,
-                 reader : Optional(Address(ReaderMsg)),
-                 bytes : Bytes) : Optional(AttachState) receiving ShellMsg =
+                 reader : Option(Address(ReaderMsg)),
+                 bytes : Bytes) : Option(AttachState) receiving ShellMsg =
     match write(connected, WebSocket.Binary(bytes)) {
         Right(Unit) -> {
             match attachState {
@@ -646,7 +643,7 @@ fn write(connected : Connected, message : WebSocket.Message) : Either(Io.Error, 
 // the connection closed.
 fn closedWith(connected : Connected,
               attachState : AttachState,
-              reader : Optional(Address(ReaderMsg)),
+              reader : Option(Address(ReaderMsg)),
               code : Int) : Unit receiving ShellMsg = {
     let _ = write(connected, WebSocket.Close(code = Some(code), reason = ""));
     closed(connected, attachState, reader)
@@ -657,15 +654,11 @@ fn closedWith(connected : Connected,
 // told the shell is detached.
 fn closed(connected : Connected,
           attachState : AttachState,
-          reader : Optional(Address(ReaderMsg))) : Unit receiving ShellMsg = {
-    match reader {
-        Some(address) -> {
-            kill(Process.fromAddress(address));
-            readerEnded()
-        }
-      | None ->
-            Unit
-    };
+          reader : Option(Address(ReaderMsg))) : Unit receiving ShellMsg = {
+    Option.forEach(reader, fn(address) = {
+        kill(Process.fromAddress(address));
+        readerEnded()
+    });
     Tcp.close(connected.socket);
     match attachState {
         AttachedTo(=session) -> send(session, Session.Detach(connected.told))
@@ -890,15 +883,15 @@ let acceptsUpgrades = Test.Case(name = "accepts an upgrade and sets its cookie",
          Http.Header(name = "Connection", value = "Upgrade"),
          Http.Header(name = "Sec-WebSocket-Accept", value = "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=")];
     let drawnSeen =
-        Optional.map(drawn,
-                     fn(#(response, drawnCookie)) =
-                         #(response.status,
-                           response.headers
-                               == first
-                                   <> [Http.Header(name = "Set-Cookie",
-                                                   value = "__Host-shell=\{drawnCookie}; Path=/; "
-                                                       <> "Secure; HttpOnly; SameSite=Strict")],
-                           isCookie(drawnCookie)));
+        Option.map(drawn,
+                   fn(#(response, drawnCookie)) =
+                       #(response.status,
+                         response.headers
+                             == first
+                                 <> [Http.Header(name = "Set-Cookie",
+                                                 value = "__Host-shell=\{drawnCookie}; Path=/; "
+                                                     <> "Secure; HttpOnly; SameSite=Strict")],
+                         isCookie(drawnCookie)));
     Test.equal(#(drawnSeen, kept),
                #(Some(#(101, true, true)),
                  Some(#(Http.Response(version = Http.http11, status = 101, headers = first),
@@ -1011,9 +1004,9 @@ fn decodedNext(client : Client) : #(Either(String, WebSocket.Message), Client) =
 fn shown(message : WebSocket.Message) : String =
     match message {
         WebSocket.Binary(bytes) ->
-            "Binary(" <> Optional.withDefault(String.fromUtf8(bytes), "?") <> ")"
+            "Binary(" <> Option.withDefault(String.fromUtf8(bytes), "?") <> ")"
       | WebSocket.Pong(bytes) ->
-            "Pong(" <> Optional.withDefault(String.fromUtf8(bytes), "?") <> ")"
+            "Pong(" <> Option.withDefault(String.fromUtf8(bytes), "?") <> ")"
       | WebSocket.Close(code = Some(code)) ->
             "Close(\{code})"
       | WebSocket.Close(code = None) ->
@@ -1368,7 +1361,7 @@ let closesAtItsSessionsEnd =
 fn toldSession(message : Session.SessionMsg, shell : Process) : String =
     match message {
         Session.Keys(shell = by, =bytes) when Process.fromAddress(by) == shell ->
-            "Keys(" <> Optional.withDefault(String.fromUtf8(bytes), "?") <> ")"
+            "Keys(" <> Option.withDefault(String.fromUtf8(bytes), "?") <> ")"
       | Session.Resize(shell = by, =size) when Process.fromAddress(by) == shell ->
             "Resize(\{size.rows}, \{size.columns})"
       | Session.Extend(by) when Process.fromAddress(by) == shell ->
@@ -1415,7 +1408,7 @@ let dropsBeforeTheResize =
             let _ = sent(client, WebSocket.Close(code = Some(1000), reason = ""));
             let closing = messages(client, 2);
             let end = ended();
-            let process = Optional.map(shell, Process.fromAddress);
+            let process = Option.map(shell, Process.fromAddress);
             let taken = List.map([1, 2, 3], fn(_) = receive {
                 ToSession(message) ->
                     match process {
@@ -1495,7 +1488,7 @@ let dropsWhatFollowsAClose =
     })
 
 // The live process whose spawn site is the shell's reader's, in `serve`.
-fn shellReader() : Optional(Process) =
+fn shellReader() : Option(Process) =
     List.find(Process.live(), fn(process) = match Process.status(process) {
         Some(status) -> String.startsWith(status.site, "ErnestHttpd.Shell.serve:")
       | None -> false
@@ -1513,7 +1506,7 @@ let closesAtItsReadersEnd =
         let result = {
             let AttachedClient(=client, text = attached, =shell) <-
                 attachedClient(sessions, deadlines(60000));
-            let reader <- Either.fromOptional(shellReader(), "no reader");
+            let reader <- Either.fromOption(shellReader(), "no reader");
             kill(reader);
             Right(#(attached, messages(client, 1), ended(), takenBySession(shell)))
         };
@@ -1622,7 +1615,7 @@ let closesWhereAWriteWaits =
         let result = {
             let AttachedClient(=client, text = attached, =shell) <-
                 attachedClient(sessions, timeouts);
-            let reader <- Either.fromOptional(shellReader(), "no reader");
+            let reader <- Either.fromOption(shellReader(), "no reader");
             monitor(reader, Ended);
             let since = Clock.monotonic();
             List.forEach(List.range(1, mostUnread / Bytes.size(output) + 1),
@@ -1677,7 +1670,7 @@ let endsItsReaderWithIt = Test.Case(name = "ends its reader with it", run = fn()
             ShellAttached(shell) -> Right(Process.fromAddress(shell))
           | after 5000 -> Left("no attach")
         };
-        let reader <- Either.fromOptional(shellReader(), "no reader");
+        let reader <- Either.fromOption(shellReader(), "no reader");
         monitor(reader, Ended);
         kill(shell);
         Right(#(endOf(shell), endOf(reader)))
@@ -1686,13 +1679,15 @@ let endsItsReaderWithIt = Test.Case(name = "ends its reader with it", run = fn()
     Test.equal(result, Right(#("Killed", "Returned")))
 })
 
-// Whether the process has taken what came: waiting with nothing in its
-// mailbox.
+// The wait until the process has taken what came: waiting with nothing in
+// its mailbox.
 fn settled(process : Process) : Test.Result =
-    match Process.status(process) {
-        Some(Process.Status(queued = 0, activity = Process.Receiving)) -> Test.Passed
-      | _ -> Test.Failed("the process has not taken what came")
-    }
+    Test.reaches([process],
+                 fn(statuses) = List.all(statuses, fn(status) = match status {
+                     Process.Status(queued = 0, activity = Process.Receiving) -> true
+                   | _ -> false
+                 }),
+                 5000)
 
 // The page's resize to the rows and the columns, masked as a client sends
 // it.
@@ -1746,7 +1741,7 @@ let holdsTheLatestResize =
             send(shell, Session.Resized);
             let latest = takenBySession(shell);
             send(shell, Session.Resized);
-            let answered = Test.until(fn() = settled(Process.fromAddress(shell)), 5000);
+            let answered = settled(Process.fromAddress(shell));
             let #(again, client) = handledThrough(client, resizeFrame(34, 104), "again");
             let next = takenBySession(shell);
             let _ = sent(client, WebSocket.Close(code = Some(1000), reason = ""));
@@ -1807,7 +1802,7 @@ let holdsTheResizesOfItsAttach =
             };
             let held = List.map(List.range(1, 5), fn(_) = takenBySession(shell));
             send(shell, Session.Resized);
-            let answered = Test.until(fn() = settled(Process.fromAddress(shell)), 5000);
+            let answered = settled(Process.fromAddress(shell));
             let #(again, client) = handledThrough(client, resizeFrame(32, 102), "again");
             let next = takenBySession(shell);
             let _ = sent(client, WebSocket.Close(code = Some(1000), reason = ""));

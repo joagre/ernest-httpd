@@ -43,9 +43,9 @@
 export type Server =
     Server(config : Config.Config,
            site : Static.Site,
-           challenge : Optional(Static.Site),
+           challenge : Option(Static.Site),
            log : Address(AccessLog.LogMsg),
-           sessions : Optional(Sessions.Sessions))
+           sessions : Option(Sessions.Sessions))
 
 /// What a connection tells its listener: after a 101, that it is a shell,
 /// with its own address, by which the listener's end closes it (design §7).
@@ -232,7 +232,7 @@ fn upgraded(connection : Connection,
 // does not end in time, and a piece that is not read whole, close the
 // connection, not told to the log.
 fn responded(connection : Connection,
-             request : Optional(Http.Request),
+             request : Option(Http.Request),
              #(response, body) : #(Http.Response, Static.Body),
              next : Next) : Unit receiving Shell.ShellMsg = {
     let config = connection.server.config;
@@ -255,7 +255,7 @@ fn responded(connection : Connection,
             send(connection.server.log,
                  AccessLog.Entry(remote = connection.remote,
                                  =time,
-                                 request = Optional.map(request, requestLine),
+                                 request = Option.map(request, requestLine),
                                  status = response.status,
                                  =size));
             match next {
@@ -285,21 +285,21 @@ fn responded(connection : Connection,
 // closed once they are written or one closes the connection; None where a
 // write fails or does not end within the write deadline, or a piece is not
 // read whole.
-fn sent(connection : Connection, response : Http.Response, body : Static.Body) : Optional(Int) = {
+fn sent(connection : Connection, response : Http.Response, body : Static.Body) : Option(Int) = {
     let socket = connection.socket;
     let ms = connection.server.config.timeouts.write;
     match body {
         Static.Whole(bytes) -> {
-            let _ <- Either.toOptional(Http.writeResponse(socket, response, bytes, ms));
+            let _ <- Either.toOption(Http.writeResponse(socket, response, bytes, ms));
             Some(Bytes.size(bytes))
         }
       | Static.Pieces(=first, =file, =path, =size) -> {
             let written = {
-                let _ <- Either.toOptional(Http.writeResponse(socket, response, first, ms));
+                let _ <- Either.toOption(Http.writeResponse(socket, response, first, ms));
                 piecesSent(connection, file, path, size, Bytes.size(first))
             };
             Fs.close(file);
-            Optional.map(written, fn(_) = size)
+            Option.map(written, fn(_) = size)
         }
     }
 }
@@ -316,14 +316,14 @@ fn piecesSent(connection : Connection,
               file : Address(Fs.FileMsg),
               path : Path,
               size : Int,
-              written : Int) : Optional(Unit) =
+              written : Int) : Option(Unit) =
     if written >= size then
         Some(Unit)
     else {
         let timeouts = connection.server.config.timeouts;
         let count = Int.min(Static.piece, size - written);
         let bytes <- readPiece(file, path, written, count, timeouts.file);
-        let _ <- Either.toOptional(Http.writeBody(connection.socket, bytes, timeouts.write));
+        let _ <- Either.toOption(Http.writeBody(connection.socket, bytes, timeouts.write));
         piecesSent(connection, file, path, size, written + count)
     }
 
@@ -334,7 +334,7 @@ fn readPiece(file : Address(Fs.FileMsg),
              path : Path,
              offset : Int,
              count : Int,
-             ms : Int) : Optional(Bytes) =
+             ms : Int) : Option(Bytes) =
     match Fs.readAt(file, offset, count, ms) {
         Right(bytes) when Bytes.size(bytes) == count ->
             Some(bytes)
@@ -354,7 +354,7 @@ fn readPiece(file : Address(Fs.FileMsg),
 
 // The status a request is refused with before it is served, in design §6's
 // order: its version, its hosts, and a body; None for one that is served.
-fn refusal(request : Http.Request) : Optional(Int) = {
+fn refusal(request : Http.Request) : Option(Int) = {
     let hosts = Http.headers(request.headers, "Host");
     if request.version != version(1, 0) && request.version != Http.http11 then
         Some(505)
@@ -381,7 +381,7 @@ fn version(major : Int, minor : Int) : Http.Version =
 
 // The number the values write, each digits alone and every one the same;
 // None where they write no one decimal number.
-fn decimal(values : List(String)) : Optional(Int) =
+fn decimal(values : List(String)) : Option(Int) =
     if List.all(values, isDigits) then match List.unique(List.filterMap(values, String.toInt)) {
         [number] -> Some(number)
       | _ -> None
@@ -503,8 +503,8 @@ fn serverOf(text : String) : Either(String, Server) receiving Seen = {
                  site = Static.site(config.root, config.contentTypes),
                  challenge = None,
                  log = adapted(self(), Logged),
-                 sessions = Optional.map(config.shell,
-                                         fn(shell) = Sessions.start(shell, config.timeouts))))
+                 sessions = Option.map(config.shell,
+                                       fn(shell) = Sessions.start(shell, config.timeouts))))
 }
 
 // The socket given to a connection served in a process of its own, whose
@@ -576,10 +576,8 @@ fn tlsConnected(client : Client) : Either(String, Address(Tcp.SocketMsg)) receiv
                        let port <- Tcp.port(listening);
                        let _ = spawn(fn() = {
                            let connected = connect(port);
-                           match connected {
-                               Right(socket) -> Tcp.give(socket, Process.fromAddress(me))
-                             | Left(_) -> Unit
-                           };
+                           Either.forEach(connected,
+                                          fn(socket) = Tcp.give(socket, Process.fromAddress(me)));
                            send(me, Connected(connected))
                        });
                        let socket <- Tcp.accept(listening, 5000);
@@ -595,7 +593,7 @@ fn tlsConnected(client : Client) : Either(String, Address(Tcp.SocketMsg)) receiv
 
 // A response as a test compares it: its status, its headers, a Date that
 // Http.parseDate reads written `a date`, and its body as text.
-type Answer = Answer(status : Int, headers : List(Http.Header), body : Optional(String))
+type Answer = Answer(status : Int, headers : List(Http.Header), body : Option(String))
 
 // The requests written in one write, and their responses read in order, a
 // HEAD's without a body.
@@ -711,7 +709,7 @@ fn told(count : Int) : List(String) receiving Seen = {
 fn shownEntry(message : AccessLog.LogMsg) : String =
     match message {
         AccessLog.Entry(=remote, =request, =status, =size) -> {
-            let requestText = Optional.withDefault(request, "-");
+            let requestText = Option.withDefault(request, "-");
             "\{remote} \{requestText} \{status} \{size}"
         }
       | AccessLog.Flush(_) ->
@@ -1136,7 +1134,7 @@ fn readToTheClose(client : Address(Tcp.SocketMsg), acc : Bytes) : Either(String,
 // after the count already read, each its 200: the count of those whole,
 // and the body of one the close cut short after them, None where none
 // was; or a Left for anything else.
-fn largeResponses(bytes : Bytes, count : Int) : Either(String, #(Int, Optional(Bytes))) =
+fn largeResponses(bytes : Bytes, count : Int) : Either(String, #(Int, Option(Bytes))) =
     if Bytes.isEmpty(bytes) then
         Right(#(count, None))
     else match Http.parseResponse(bytes, Http.defaultLimits) {
@@ -1158,7 +1156,7 @@ fn largeResponses(bytes : Bytes, count : Int) : Either(String, #(Int, Optional(B
 // and then the one cut short, whole, cut after whole pieces, or not at
 // all, since a write past its deadline may still be sent (Appendix E.18),
 // and then the close; and otherwise what it read.
-fn toTheClose(read : Either(String, #(Int, Optional(Bytes))), written : Int) : String =
+fn toTheClose(read : Either(String, #(Int, Option(Bytes))), written : Int) : String =
     match read {
         Right(#(count, None)) when count == written || count == written + 1 ->
             "the responses told, and the close"
@@ -1167,7 +1165,7 @@ fn toTheClose(read : Either(String, #(Int, Optional(Bytes))), written : Int) : S
             && Bytes.size(body) % Static.piece == 0 ->
             "the responses told, and the close"
       | Right(#(count, cut)) -> {
-            let shownCut = Io.show(Optional.map(cut, Bytes.size));
+            let shownCut = Io.show(Option.map(cut, Bytes.size));
             "\{count} of \{written} told, then \{shownCut} bytes, and the close"
         }
       | Left(text) ->
@@ -1685,7 +1683,7 @@ fn framed(client : Address(Tcp.SocketMsg),
       | Right(#(messages, rest)) -> {
             let shown = List.map(List.take(messages, count), fn(message) = match message {
                 WebSocket.Pong(bytes) ->
-                    "Pong(" <> Optional.withDefault(String.fromUtf8(bytes), "?") <> ")"
+                    "Pong(" <> Option.withDefault(String.fromUtf8(bytes), "?") <> ")"
               | WebSocket.Close(code = Some(code)) ->
                     "Close(\{code})"
               | other ->
@@ -1825,7 +1823,7 @@ let upgrades = Test.Case(name = "upgrades a request on the shell's path", run = 
 let servesTheClient = Test.Case(name = "serves the client on its path", run = fn() = {
     let result = {
         let server <- serverOf(withShell);
-        let sessions <- Either.fromOptional(server.sessions, "the server has no sessions");
+        let sessions <- Either.fromOption(server.sessions, "the server has no sessions");
         let module = match Client.serve(sessions.shell, request("GET", "/shell/client.js", 1, [])) {
             #(_, Static.Whole(bytes)) -> String.fromUtf8(bytes)
           | #(_, Static.Pieces()) -> None

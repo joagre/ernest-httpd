@@ -39,7 +39,7 @@
 /// read, its status and the size of its body in bytes; and a flush,
 /// answered once every entry sent before it is written or lost.
 export type LogMsg =
-    Entry(remote : String, time : Int, request : Optional(String), status : Int, size : Int)
+    Entry(remote : String, time : Int, request : Option(String), status : Int, size : Int)
   | Flush(Reply(Unit))
 
 //
@@ -125,11 +125,11 @@ fn appended(path : Path, lines : List(String), ms : Int) : Unit =
 ///                                                        size = 15))
 /// // => Some("::1 - - [01/Jan/1970:00:00:00 +0000] \"-\" 408 15")
 /// ```
-export fn line(message : LogMsg) : Optional(String) =
+export fn line(message : LogMsg) : Option(String) =
     match message {
         Entry(=remote, =time, =request, =status, =size) -> {
             let timeText = civilTime(time);
-            let requestText = Optional.withDefault(Optional.map(request, escaped), "-");
+            let requestText = Option.withDefault(Option.map(request, escaped), "-");
             Some("\{remote} - - [\{timeText}] \"\{requestText}\" \{status} \{size}")
         }
       | Flush(_) ->
@@ -196,7 +196,7 @@ fn escapedChar(char : Char) : String =
 // The scratch directory the tests append under.
 let scratch : String = "build/scratch/access_log"
 
-fn entry(request : Optional(String)) : LogMsg =
+fn entry(request : Option(String)) : LogMsg =
     Entry(remote = "192.0.2.7", time = 784111777000, =request, status = 200, size = 5)
 
 // design §8: the line of an entry, its time in UTC over Time.toCivil, the
@@ -236,7 +236,7 @@ fn fresh(name : String) : Either(Io.Error, #(Path, Address(LogMsg))) = {
     Right(#(path, start(path, 5000)))
 }
 
-fn text(path : Path) : Either(Io.Error, Optional(String)) = {
+fn text(path : Path) : Either(Io.Error, Option(String)) = {
     let bytes <- Fs.read(path, 5000);
     Right(String.fromUtf8(bytes))
 }
@@ -267,7 +267,7 @@ let appendsBatches =
                                    Right(Unit),
                                    Right(Some(String.join(rotatedLines, "\n") <> "\n")),
                                    Some(Unit),
-                                   Right(Optional.map(lastLine, fn(written) = "\{written}\n"))))
+                                   Right(Option.map(lastLine, fn(written) = "\{written}\n"))))
                   }
                 | Left(error) -> {
                       let errorText = Io.errorText(error);

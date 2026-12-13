@@ -52,7 +52,7 @@ export type Config =
            contentTypes : Map(String, String),
            headers : List(Http.Header),
            accessLog : Path,
-           shell : Optional(Shell))
+           shell : Option(Shell))
 
 /// A listener: its kind, the address it binds, or a name looked up as
 /// `Tcp.listen` looks one up, and its port.
@@ -101,7 +101,7 @@ export type Starts = Starts(count : Int, within : Int)
 export type Error =
     Unreadable(Io.Error)
   | NotJson(Json.Error)
-  | Invalid(field : String, rule : String, value : Optional(String))
+  | Invalid(field : String, rule : String, value : Option(String))
 
 //
 // Reading
@@ -111,7 +111,7 @@ export type Error =
 /// the file system's after the rest: the record, or the first error.
 export fn read(path : Path, ms : Int) : Either(Error, Config) = {
     let bytes <- Either.mapLeft(Fs.read(path, ms), Unreadable);
-    let text <- Either.fromOptional(String.fromUtf8(bytes), Unreadable(Io.NotUtf8(bytes)));
+    let text <- Either.fromOption(String.fromUtf8(bytes), Unreadable(Io.NotUtf8(bytes)));
     let config <- parse(text);
     let _ <- files(config, ms);
     Right(config)
@@ -208,7 +208,7 @@ fn byteText(byte : Int) : String =
 ///   ErnestHttpd.Config.host("ernest-lang.org:abc"))
 /// // => #(Some("ernest-lang.org"), Some("::1"), None)
 /// ```
-export fn host(authority : String) : Optional(String) =
+export fn host(authority : String) : Option(String) =
     match Uri.parseAuthority(authority) {
         Some(Uri.Authority(userinfo = None, =host)) -> Some(host)
       | _ -> None
@@ -364,7 +364,7 @@ fn isTokenChar(char : Char) : Bool =
         || Char.isAsciiDigit(char)
         || List.contains(String.toList("!#$%&'*+-.^_`|~"), char)
 
-fn shell(top : Map(String, Json.Value)) : Either(Error, Optional(Shell)) =
+fn shell(top : Map(String, Json.Value)) : Either(Error, Option(Shell)) =
     match Map.get(top, "shell") {
         None ->
             Right(None)
@@ -537,7 +537,7 @@ fn files(config : Config, ms : Int) : Either(Error, Unit) = {
         }
     });
     let _ <- directory("root", config.root, ms);
-    let parent = Optional.withDefault(Path.parent(config.accessLog), Path("."));
+    let parent = Option.withDefault(Path.parent(config.accessLog), Path("."));
     let _ <- match Fs.stat(parent, ms) {
         Right(Fs.Entry(kind = Fs.Directory)) ->
             Right(Unit)
@@ -621,8 +621,8 @@ fn shown(value : Json.Value) : String =
 fn required(object : Map(String, Json.Value),
             prefix : String,
             name : String) : Either(Error, Json.Value) =
-    Either.fromOptional(Map.get(object, name),
-                        Invalid(field = member(prefix, name), rule = "is required", value = None))
+    Either.fromOption(Map.get(object, name),
+                      Invalid(field = member(prefix, name), rule = "is required", value = None))
 
 // An object, the first of its members by their names' code points whose
 // name holds a control character answered before any other rule of the
@@ -818,7 +818,7 @@ fn edited(old : String, new : String) : String =
     String.replace(example, old, new)
 
 // The first field that breaks a rule, the rule, and the value refused.
-fn broken(text : String) : Optional(#(String, String, Optional(String))) =
+fn broken(text : String) : Option(#(String, String, Option(String))) =
     match parse(text) {
         Left(Invalid(=field, =rule, =value)) -> Some(#(field, rule, value))
       | _ -> None
@@ -1144,8 +1144,7 @@ let refusesEmptyPrograms =
                                         fn(text) = broken(withCommand(text))),
                                Either.map(parse(withCommand("[\"podman\", \"\"]")),
                                           fn(config) =
-                                              Optional.map(config.shell,
-                                                           fn(shell) = shell.command))),
+                                              Option.map(config.shell, fn(shell) = shell.command))),
                              #([Some(#("shell.command[0]", "not be empty", Some("\"\""))),
                                 Some(#("shell.command[0]", "not be empty", Some("\"\""))),
                                 Some(#("shell.command[0]",
@@ -1275,7 +1274,7 @@ let refusesOrigins = Test.Case(name = "refuses an origin that is none", run = fn
                            "[\"http://[::1]\", \"http://[::1\"]"],
                           fn(text) = broken(withOrigins(text))),
                  Either.map(parse(withOrigins(accepted)),
-                            fn(config) = Optional.map(config.shell, fn(shell) = shell.origins))),
+                            fn(config) = Option.map(config.shell, fn(shell) = shell.origins))),
                #([Some(#("shell.origins", "not be empty", Some("[]"))),
                   Some(#("shell.origins", "be an array", Some("\"https://ernest-lang.org\""))),
                   Some(#("shell.origins[1]", "be a string", Some("2"))),
@@ -1340,7 +1339,7 @@ let refusesShellPaths =
                                Either.map(parse(edited("\"/shell/session\"",
                                                        "\"/Az09-._~!$&'()*+,;=:@/\"")),
                                           fn(config) =
-                                              Optional.map(config.shell, fn(shell) = shell.path))),
+                                              Option.map(config.shell, fn(shell) = shell.path))),
                              #([Some(#("shell.path", pathRule, Some("\"/shell session\""))),
                                 Some(#("shell.path", pathRule, Some("\"/shell%20session\""))),
                                 Some(#("shell.path", pathRule, Some("\"/sh\u{e9}ll\""))),
@@ -1536,7 +1535,7 @@ fn prepared() : Either(Io.Error, String) = {
 // The first field that breaks a rule when the text is written to the
 // scratch directory and read from there, the rule and the value refused,
 // or the error that is no Invalid.
-fn brokenFile(text : String) : Either(Error, Optional(#(String, String, Optional(String)))) = {
+fn brokenFile(text : String) : Either(Error, Option(#(String, String, Option(String)))) = {
     let file = Path("\{scratch}/config.json");
     let _ <- Either.mapLeft(Fs.write(file, String.toUtf8(text), 5000), Unreadable);
     match read(file, 5000) {
@@ -1548,7 +1547,7 @@ fn brokenFile(text : String) : Either(Error, Optional(#(String, String, Optional
 
 // A path under the scratch directory as the refusal writes it, a JSON
 // string.
-fn scratchValue(name : String) : Optional(String) =
+fn scratchValue(name : String) : Option(String) =
     Some("\"\{scratch}/\{name}\"")
 
 // design §4: read checks the file system's rules after the rest, the

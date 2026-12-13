@@ -127,9 +127,9 @@ type Started =
 // shell has been warned, and the time the alarm is set for, as
 // Clock.monotonic counts.
 type Serving =
-    Serving(attached : Optional(Address(Told)),
+    Serving(attached : Option(Address(Told)),
             attachment : Attachment,
-            held : Optional(Bytes),
+            held : Option(Bytes),
             reading : Bool,
             unwritten : Int,
             writing : Bool,
@@ -189,7 +189,7 @@ export fn serve(shell : Config.Shell,
 // where the server has none, and no other variable (design §12).
 fn environment() : List(#(String, String)) =
     List.filterMap(["PATH", "HOME"],
-                   fn(variable) = Optional.map(Os.getEnv(variable), fn(value) = #(variable, value)))
+                   fn(variable) = Option.map(Os.getEnv(variable), fn(value) = #(variable, value)))
 
 // The reader's start: the session monitored, since a process the program
 // spawns ends with no other (report §6.9), and the first Read waited for.
@@ -354,14 +354,10 @@ fn serving(started : Started, state : Serving) : Unit receiving SessionMsg =
 fn attached(started : Started,
             state : Serving,
             shell : Address(Told)) : Serving receiving SessionMsg = {
-    match state.attached {
-        Some(before) -> {
-            send(before, Ended(4002));
-            demonitor(Process.fromAddress(before))
-        }
-      | None ->
-            Unit
-    };
+    Option.forEach(state.attached, fn(before) = {
+        send(before, Ended(4002));
+        demonitor(Process.fromAddress(before))
+    });
     monitor(Process.fromAddress(shell), ShellEnded);
     send(shell, Attached(session = self(), attachment = state.attachment));
     let unwritten = match state.held {
@@ -459,10 +455,7 @@ fn wrote(started : Started, state : Serving) : Serving =
 // The message sent to the attached shell where there is one; where none
 // is, it is dropped.
 fn tellAttached(state : Serving, message : Told) : Unit =
-    match state.attached {
-        Some(shell) -> send(shell, message)
-      | None -> Unit
-    }
+    Option.forEach(state.attached, fn(shell) = send(shell, message))
 
 //
 // The deadline
@@ -701,7 +694,7 @@ fn shell(name : String) : Address(Told) receiving Seen = {
 
 fn writingShell(test : Address(Seen),
                 name : String,
-                session : Optional(Address(SessionMsg))) : Unit receiving Told =
+                session : Option(Address(SessionMsg))) : Unit receiving Told =
     receive {
         Attached(session = attachedTo) as told -> {
             send(test, Heard(shell = name, =told));
@@ -709,10 +702,7 @@ fn writingShell(test : Address(Seen),
         }
       | Output(_) as told -> {
             send(test, Heard(shell = name, =told));
-            match session {
-                Some(attachedTo) -> send(attachedTo, Written(self()))
-              | None -> Unit
-            };
+            Option.forEach(session, fn(attachedTo) = send(attachedTo, Written(self())));
             writingShell(test, name, session)
         }
       | Ended(_) as told ->
@@ -728,7 +718,7 @@ fn shown(told : Told) : String =
         Attached(attachment = New) -> "Attached(New)"
       | Attached(attachment = Joined) -> "Attached(Joined)"
       | Unavailable -> "Unavailable"
-      | Output(bytes) -> "Output(" <> Optional.withDefault(String.fromUtf8(bytes), "?") <> ")"
+      | Output(bytes) -> "Output(" <> Option.withDefault(String.fromUtf8(bytes), "?") <> ")"
       | Resized -> "Resized"
       | Warning(seconds) -> "Warning(\{seconds})"
       | Ended(code) -> "Ended(\{code})"
@@ -748,7 +738,7 @@ fn heard(name : String, text : String, acc : String) : String receiving Seen =
         acc
     else receive {
         Heard(shell = from, told = Output(bytes)) when from == name ->
-            heard(name, text, acc <> Optional.withDefault(String.fromUtf8(bytes), "?"))
+            heard(name, text, acc <> Option.withDefault(String.fromUtf8(bytes), "?"))
       | after 5000 ->
             "\{acc} and nothing more"
     }
@@ -840,49 +830,56 @@ fn isReceiving(activity : Process.Activity) : Bool =
       | _ -> false
     }
 
-// Whether the session has taken what came and its reader waits for its
-// next Read: the session, its reader and its writer each waiting with
-// nothing in its mailbox, neither of the two in a read or a write.
-fn readerWaits(session : Address(SessionMsg)) : Test.Result = {
-    let idle = fn(process) = match Process.status(process) {
-        Some(Process.Status(queued = 0, activity = Process.Receiving)) -> true
+// The session and the live processes it spawned in serve, its reader and
+// its writer, after it, for a wait on their statuses.
+fn withHelpers(session : Address(SessionMsg)) : List(Process) =
+    Process.fromAddress(session) :: spawnedInServe(fn(_) = true)
+
+// Whether the process waits in a receive with nothing in its mailbox.
+fn isIdle(status : Process.Status) : Bool =
+    match status {
+        Process.Status(queued = 0, activity = Process.Receiving) -> true
       | _ -> false
-    };
-    let helpers = spawnedInServe(isReceiving);
-    if idle(Process.fromAddress(session)) && List.size(helpers) == 2 && List.all(helpers, idle) then
-        Test.Passed
-    else
-        Test.Failed("the reader reads")
-}
+    }
+
+// Whether the session has taken what came and its reader waits for its
+// next Read: of the statuses of the session and its two helpers, each
+// waiting with nothing in its mailbox, neither helper in a read or a write.
+fn readerWaits(statuses : List(Process.Status)) : Bool =
+    List.size(statuses) == 3 && List.all(statuses, isIdle)
 
 // Whether the session's reader waits in its read and its writer in its
-// write: both of them calling.
-fn writerWaits() : Test.Result =
-    if List.size(spawnedInServe(isCalling)) == 2 then
-        Test.Passed
-    else
-        Test.Failed("the writer does not wait in its write")
+// write: of the statuses of the session and its two helpers, both helpers
+// calling, whatever the session does.
+fn writerWaits(statuses : List(Process.Status)) : Bool = {
+    let helpers = List.drop(statuses, 1);
+    List.size(helpers) == 2 && List.all(helpers, fn(status) = isCalling(status.activity))
+}
+
+// Whether the session's reader is in a read and its writer waits for its
+// next Write: of the statuses of the session and its two helpers, one
+// helper calling and the other receiving, whatever the session does.
+fn readerInARead(statuses : List(Process.Status)) : Bool = {
+    let helpers = List.drop(statuses, 1);
+    let calling = List.filter(helpers, fn(status) = isCalling(status.activity));
+    let receiving = List.filter(helpers, fn(status) = isReceiving(status.activity));
+    List.size(calling) == 1 && List.size(receiving) == 1
+}
 
 // A program that says its process number, echoes a line, and at the signal
 // `USR1` writes `beta` and then copies what it reads.
 let writesAtTheSignal : String =
     "trap 'echo beta; exec cat' USR1; echo $$; read line; echo \"$line\"; sleep 30 & wait"
 
-// Whether the session has taken what came and its reader is in a read: the
-// session waiting with nothing in its mailbox, its reader calling and its
-// writer waiting for its next Write.
-fn readerReads(session : Address(SessionMsg)) : Test.Result = {
-    let idle = match Process.status(Process.fromAddress(session)) {
-        Some(Process.Status(queued = 0, activity = Process.Receiving)) -> true
-      | _ -> false
-    };
-    let reading = List.size(spawnedInServe(isCalling)) == 1;
-    let writerIdle = List.size(spawnedInServe(isReceiving)) == 1;
-    if idle && reading && writerIdle then
-        Test.Passed
-    else
-        Test.Failed("the reader is not in a read")
-}
+// Whether the session has taken what came and its reader is in a read: of
+// the statuses of the session and its two helpers, the session waiting with
+// nothing in its mailbox, its reader calling and its writer waiting for its
+// next Write.
+fn readerReads(statuses : List(Process.Status)) : Bool =
+    match statuses {
+        session :: _ -> isIdle(session) && readerInARead(statuses)
+      | [] -> false
+    }
 
 // design §12: the program's output is written to the attached shell, keys
 // echoed; a shell detached is written nothing more, and the piece a read
@@ -898,11 +895,11 @@ let holdsForTheNext =
         let pid = String.trim(heard("one", "\r\n", ""));
         send(session, keys(one, "alpha\n"));
         let echoed = heard("one", "alpha\r\nalpha\r\n", "");
-        let reading = Test.until(fn() = readerReads(session), 5000);
+        let reading = Test.reaches(withHelpers(session), readerReads, 5000);
         send(session, Detach(one));
-        let detached = Test.until(fn() = readerReads(session), 5000);
+        let detached = Test.reaches(withHelpers(session), readerReads, 5000);
         let signal = signaled(pid);
-        let held = Test.until(fn() = readerWaits(session), 5000);
+        let held = Test.reaches(withHelpers(session), readerWaits, 5000);
         let two = shell("two");
         send(session, Attach(two));
         let reattached = next("two");
@@ -960,7 +957,7 @@ let waitsForWritten = Test.Case(name = "reads on once its shell has written", ru
     let attachedSecond = next("second");
     let secondOutput = String.startsWith(next("second"), "Output(");
     send(session, Written(first));
-    let braked = Test.until(fn() = readerWaits(session), 5000);
+    let braked = Test.reaches(withHelpers(session), readerWaits, 5000);
     let third = named("third");
     send(session, Attach(third));
     let secondMore = outputsBefore("second", 0);
@@ -1038,7 +1035,7 @@ fn readUntil(program : Address(Os.ProgramMsg), text : String, acc : String) : St
         acc
     else match Os.read(program, 5000) {
         Right(Os.Stdout(bytes)) ->
-            readUntil(program, text, acc <> Optional.withDefault(String.fromUtf8(bytes), "?"))
+            readUntil(program, text, acc <> Option.withDefault(String.fromUtf8(bytes), "?"))
       | other -> {
             let shownRead = Io.show(other);
             "\{acc} then \{shownRead}"
@@ -1100,7 +1097,7 @@ let dropsKeysPastTheLimit =
         let attached = next("shell");
         let ready = heard("shell", "ready\r\n", "");
         send(session, keys(attachedShell, lines("a")));
-        let waiting = Test.until(writerWaits, 5000);
+        let waiting = Test.reaches(withHelpers(session), writerWaits, 5000);
         send(session, keys(attachedShell, lines("b")));
         send(session, keys(attachedShell, "gamma\n"));
         send(session, Resize(shell = attachedShell, size = size(30, 100)));
@@ -1135,7 +1132,7 @@ let endsWhileAWriteWaits = Test.Case(name = "ends at once while a write waits", 
     let attached = next("shell");
     let ready = heard("shell", "ready\r\n", "");
     send(session, keys(attachedShell, lines("a")));
-    let waiting = Test.until(writerWaits, 5000);
+    let waiting = Test.reaches(withHelpers(session), writerWaits, 5000);
     let since = Clock.monotonic();
     send(session, End(1001));
     let end = next("shell");
@@ -1416,9 +1413,9 @@ fn outputBeforeEnd(name : String, acc : Bytes) : #(String, String) receiving See
         Heard(shell = from, told = Output(bytes)) when from == name ->
             outputBeforeEnd(name, acc <> bytes)
       | Heard(shell = from, told = Ended(code)) when from == name ->
-            #(Optional.withDefault(String.fromUtf8(acc), "?"), shown(Ended(code)))
+            #(Option.withDefault(String.fromUtf8(acc), "?"), shown(Ended(code)))
       | after 5000 ->
-            #(Optional.withDefault(String.fromUtf8(acc), "?"), "nothing")
+            #(Option.withDefault(String.fromUtf8(acc), "?"), "nothing")
     }
 
 // design §12: the program's environment is the server's PATH and HOME and
@@ -1433,10 +1430,9 @@ let startsWithPathAndHomeAlone =
         let wanted =
             List.filterMap(["PATH", "HOME"],
                            fn(variable) =
-                               Optional.map(Os.getEnv(variable),
-                                            fn(value) = "\{variable}=\{value}"));
+                               Option.map(Os.getEnv(variable), fn(value) = "\{variable}=\{value}"));
         let another = Either.map(Os.run(Os.command("env", []), 5000), fn(finished) = {
-            let text = Optional.withDefault(String.fromUtf8(finished.stdout), "");
+            let text = Option.withDefault(String.fromUtf8(finished.stdout), "");
             List.any(String.lines(text), fn(line) = !List.contains(wanted, line))
         });
         let session = started(["env"], 60000, 30000, 5000);
@@ -1488,14 +1484,7 @@ let endsWithItsHelpers =
             let session = cat();
             send(session, Attach(shell("shell")));
             let attached = next("shell");
-            let settled =
-                Test.until(fn() =
-                               if List.size(spawnedInServe(isCalling)) == 1
-                                   && List.size(spawnedInServe(isReceiving)) == 1 then
-                                   Test.Passed
-                               else
-                                   Test.Failed("the reader does not wait in its read"),
-                           5000);
+            let settled = Test.reaches(withHelpers(session), readerInARead, 5000);
             List.forEach(spawnedInServe(keep), kill);
             let shownSettled = Io.show(settled);
             #("\{attached} \{shownSettled}", next("shell"), sessionEnded())
@@ -1515,7 +1504,7 @@ let endsWhenItsProgramEnds =
         let session = cat();
         send(session, Attach(shell("shell")));
         let attached = next("shell");
-        let reading = Test.until(fn() = readerReads(session), 5000);
+        let reading = Test.reaches(withHelpers(session), readerReads, 5000);
         let programs = List.filterMap(spawnedInServe(isCalling), callee);
         List.forEach(programs, kill);
         let end = next("shell");
@@ -1527,7 +1516,7 @@ let endsWhenItsProgramEnds =
     })
 
 // The process a process waits on in a call, where it is calling one.
-fn callee(process : Process) : Optional(Process) =
+fn callee(process : Process) : Option(Process) =
     match Process.status(process) {
         Some(Process.Status(activity = Process.Calling(=callee))) -> callee
       | _ -> None
@@ -1541,6 +1530,14 @@ fn endOfHelper(process : Process) : String receiving Seen =
       | after 5000 -> "no end"
     }
 
+// The wait until the session has spawned its reader and its writer: asked
+// again each time the session stops running, as it does in its receive
+// once it has spawned them.
+fn helpersSpawned(session : Address(SessionMsg)) : Test.Result =
+    Test.reaches([Process.fromAddress(session)],
+                 fn(_) = List.size(spawnedInServe(fn(_) = true)) == 2,
+                 5000)
+
 // design §12: the reader and the writer each monitor the session and
 // return at its end where they wait: a session of `cat` that no shell has
 // attached to, its reader waiting for its Read and its writer for its
@@ -1553,13 +1550,14 @@ let endsItsReaderAndWriterWithIt =
     Test.Case(name = "ends its reader and its writer with it", run = fn() = {
         let session =
             startedUnder(configured(["cat"], 60000, 30000, 5000), adapted(self(), EndingCalled));
-        let waiting = Test.until(fn() = readerWaits(session), 5000);
+        let spawned = helpersSpawned(session);
+        let waiting = Test.reaches(withHelpers(session), readerWaits, 5000);
         let helpers = spawnedInServe(isReceiving);
         List.forEach(helpers, fn(helper) = monitor(helper, HelperEnded));
         kill(Process.fromAddress(session));
         let ended = endOf();
-        Test.equal(#(waiting, ended, List.map(helpers, endOfHelper)),
-                   #(Test.Passed, "Killed", ["Returned", "Returned"]))
+        Test.equal(#(spawned, waiting, ended, List.map(helpers, endOfHelper)),
+                   #(Test.Passed, Test.Passed, "Killed", ["Returned", "Returned"]))
     })
 
 // design §12: a write that fails is dropped, its Exited being read: keys

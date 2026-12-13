@@ -59,7 +59,7 @@ The configuration is one JSON file, RFC 8259, read through `Json` at the program
 type Config = Config(listeners : List(Listener), root : Path, canonicalHost : String,
   redirectHosts : List(String), timeouts : Timeouts, limits : Limits,
   contentTypes : Map(String, String), headers : List(Http.Header), accessLog : Path,
-  shell : Optional(Shell))
+  shell : Option(Shell))
 type Listener = Listener(kind : Kind, address : String, port : Int)
 type Kind = Plain | Tls(certificate : Path, key : Path) | Redirect(acmeChallenge : Path)
 type Timeouts = Timeouts(head : Int, idle : Int, write : Int, file : Int) // milliseconds
@@ -68,11 +68,11 @@ type Limits = Limits(requestLine : Int, headers : Int, connections : Int,
 type Shell = Shell(path : String, client : String, origins : List(String), command : List(String),
   mostAtOnce : Int, perAddress : Int, starts : Starts, lifetime : Int, warning : Int, messageLimit : Int, hangup : Int)
 type Starts = Starts(count : Int, within : Int) // within in milliseconds
-type Error = Unreadable(Io.Error) | NotJson(Json.Error) | Invalid(field : String, rule : String, value : Optional(String))
+type Error = Unreadable(Io.Error) | NotJson(Json.Error) | Invalid(field : String, rule : String, value : Option(String))
 Config.read : (Path, Int) -> Either(Error, Config) // the file read within the milliseconds, each rule checked
 Config.parse : (String) -> Either(Error, Config) // the text read, every rule but the file system's checked
 Config.errorText : (Error) -> String // the error in words, the field first for an Invalid
-Config.host : (String) -> Optional(String) // the host Uri.parseAuthority reads, as Uri.Authority holds it; None for a text that is no authority or names userinfo
+Config.host : (String) -> Option(String) // the host Uri.parseAuthority reads, as Uri.Authority holds it; None for a text that is no authority or names userinfo
 ```
 
 **The file.** The file is one object whose members are the fields of the table, each required but `shell`, and no other; a text whose value is no object breaks `be an object`, its field named `the configuration`. A field that is absent breaks the rule `is required`, and a member of no field breaks the rule `is no field of` and the object's name: `the configuration` at the top, `a plain listener` for a listener with its kind named, and otherwise the object's field, `timeouts`. A field whose value is not what the table says breaks the rule naming it, `be a string`, `be an integer`, `be an array` or `be an object`; an array's elements are so held one by one, indexed from 0, `redirect-hosts[1]`.
@@ -130,7 +130,7 @@ Static.error : (Site, Int, Int) -> #(Http.Response, Body) // the response of the
 Static.methodNotAllowed : #(Http.Response, Body) // a method other than GET and HEAD answered: 405 with Allow: GET, HEAD, its body the error's
 Static.withoutBody : (#(Http.Response, Body)) -> #(Http.Response, Body) // a HEAD's response of a GET's
 Static.withoutBodyForHead : (#(Http.Response, Body), Http.Request) -> #(Http.Response, Body) // withoutBody's where the request is a HEAD, and the response as it is otherwise
-Static.pathAndQuery : (Http.Request) -> Optional(String) // the target's path and query as `Http.target` reads them; None for a target of another form
+Static.pathAndQuery : (Http.Request) -> Option(String) // the target's path and query as `Http.target` reads them; None for a target of another form
 Static.pathLine : (Path, String) -> String // the line a file's failure is said in: the path, its characters that turn or break a line written as *The errors* writes them, `: ` and the text
 ```
 
@@ -174,8 +174,8 @@ The path is placed under the root by `Http.filePath`, G.11, which drops its empt
 `Connection.serve(socket, server, listener)` is a connection's life, run in the process that owns the socket: it reads one request at a time, in the order they come, answers each before it reads the next, tells the listener at `listener` what §7 needs, and returns when the connection closes. `server` is what every connection of a listener shares. The connection first asks for its remote address, `Tcp.remote`'s host, and closes the connection without a response, and without a line, where the host cannot tell it. On a `tls` listener the first read runs the handshake, within the idle deadline, the first read's, as E.18 has it, and a handshake that fails ends the connection as a read that fails does.
 
 ```
-type Server = Server(config : Config.Config, site : Static.Site, challenge : Optional(Static.Site),
-  log : Address(AccessLog.LogMsg), sessions : Optional(Sessions.Sessions))
+type Server = Server(config : Config.Config, site : Static.Site, challenge : Option(Static.Site),
+  log : Address(AccessLog.LogMsg), sessions : Option(Sessions.Sessions))
   // the challenge site on a redirect listener, §9, None on another; the sessions where the configuration has a shell, §12
 type Told = Upgraded(Address(Shell.ShellMsg)) // what a connection tells its listener, §7
 Connection.serve : (Address(Tcp.SocketMsg), Server, Address(Told)) -> Unit receiving Shell.ShellMsg // the shell's mailbox, §11, run in the connection's process
@@ -225,10 +225,10 @@ An accept that fails is said by the acceptor on standard error, as a line of `ca
 `AccessLog.start(path, ms)` starts the access log's process and answers its address; the process appends each entry it is sent to the file at `path` as a line of Common Log Format, and holds no file open.
 
 ```
-type LogMsg = Entry(remote : String, time : Int, request : Optional(String), status : Int, size : Int)
+type LogMsg = Entry(remote : String, time : Int, request : Option(String), status : Int, size : Int)
   | Flush(Reply(Unit))
 AccessLog.start : (Path, Int) -> Address(LogMsg) // the process, appending within the milliseconds
-AccessLog.line : (LogMsg) -> Optional(String) // an Entry's line, without its line feed; None for a Flush
+AccessLog.line : (LogMsg) -> Option(String) // an Entry's line, without its line feed; None for a Flush
 ```
 
 **The line.** `remote - - [time] "request" status size` and a line feed: the time in UTC over `Time.toCivil`, `02/Nov/2026:13:55:36 +0000`, the day and the month's three letters in English; the request as the client wrote it with `"` written `\"`, `\` written `\\`, and each byte outside U+0020 to U+007E as `\x` and two upper-case hexadecimal digits, so that no request forges a line, and `-` where there was none; the size in bytes.
@@ -241,8 +241,8 @@ AccessLog.line : (LogMsg) -> Optional(String) // an Entry's line, without its li
 
 ```
 type Answer = Served | Answered(#(Http.Response, Static.Body))
-Hosts.host : (Http.Request) -> Optional(String) // the request's host, as Uri.Authority holds it; None where the request names none
-Hosts.decide : (Config.Config, Static.Site, Optional(Static.Site), Http.Request, Int) -> Answer
+Hosts.host : (Http.Request) -> Option(String) // the request's host, as Uri.Authority holds it; None where the request names none
+Hosts.decide : (Config.Config, Static.Site, Option(Static.Site), Http.Request, Int) -> Answer
 ```
 
 **The host.** A request's host is the host of its target's authority, where `Http.target` reads one, whether or not it names userinfo, and otherwise the host `Config.host` reads from its first `Host` header; a request of which neither reads one names none. It is compared with the hosts `Config.host` reads from the configuration's `canonical-host` and `redirect-hosts`, in ASCII case.
@@ -256,7 +256,7 @@ Hosts.decide : (Config.Config, Static.Site, Optional(Static.Site), Http.Request,
 `WebSocket` is RFC 6455's framing and its handshake's accept value, written as a library of Ernest's is, E.0, over `Crypto.sha1`, `Crypto.bitXor`, `Base64.encode`, `String.fromUtf8` and the bit syntax, its doc examples the RFC's own vectors. It knows no socket: it takes bytes and answers messages, and takes a message and answers a frame.
 
 ```
-type Message = Text(String) | Binary(Bytes) | Ping(Bytes) | Pong(Bytes) | Close(code : Optional(Int), reason : String)
+type Message = Text(String) | Binary(Bytes) | Ping(Bytes) | Pong(Bytes) | Close(code : Option(Int), reason : String)
 type Role = FromClient | FromServer
 type Error = ProtocolError | TooBig | NotUtf8
 abstract type Decoder // the frames one role sends, with a frame or a message under way
@@ -265,7 +265,7 @@ WebSocket.decoder : (Role, Int) -> Decoder // the role's frames, a message of at
 WebSocket.decode : (Decoder, Bytes) -> Either(Error, #(List(Message), Decoder)) // the messages the bytes complete, in order, and the decoder holding the rest
 WebSocket.closeCode : (Error) -> Int // 1002 for ProtocolError, 1009 for TooBig, 1007 for NotUtf8
 WebSocket.encode : (Message) -> Bytes // one frame, unmasked, as a server sends
-WebSocket.encodeMasked : (Message, Bytes) -> Optional(Bytes) // one frame masked with the four-byte key, as a client sends; None for a key of another size
+WebSocket.encodeMasked : (Message, Bytes) -> Option(Bytes) // one frame masked with the four-byte key, as a client sends; None for a key of another size
 ```
 
 **Decoding.** A decoder of `FromClient` takes masked frames alone, and one of `FromServer` unmasked frames alone; a payload's length is read in each of the RFC's three forms. A `Text` or a `Binary` is its fragments joined, answered at its final frame; a `Ping`, a `Pong` and a `Close` are answered in their place, between two fragments among them. A `Close`'s code is its payload's first two bytes and its reason the rest, `None` and `""` where the payload is empty.
@@ -367,7 +367,7 @@ A leading `--config-dir` goes to `ern run` with the directory after it, and one 
 
 `make` given an `ERN` that is a path stands that path's directory first on `PATH` for every target, so that what names `ern` by its name, `Smoke`'s test and the example's `shell.command`, runs the same one; a file not called `ern` is not reached so.
 
-**The archive.** `make release` refuses a build of `ern` that is no release, whose version text ends in `-dev` or holds a `+` (report §11.7), before its tests. It writes `build/ernest_httpd-VERSION.tar.gz`, which unpacks to `ernest_httpd-VERSION/`: the launcher, `src/`, the compiled modules under `build/`, `package.conf` and the packages it names under `lib/`, the `Makefile`, `VERSION`, and the user's documents, `README.md`, `LICENSE`, `CHANGES.md`, `docs/design.md` and the files git tracks under `examples/`, with the repository's icon and preview under `assets/`, so that `make run` runs in it, fetching what git ignores by `make xterm`, which fetches each archive by `curl` before it unpacks it and says a fetch that fails as `make xterm: cannot fetch ` and the URL, and fails.
+**The archive.** `make release` refuses a build of `ern` that is no release, whose version text ends in `-dev` or holds a `+` (report §11.7), before its tests. It writes `build/ernest_httpd-VERSION.tar.gz`, which unpacks to `ernest_httpd-VERSION/`: the launcher, `src/`, the compiled modules under `build/`, `package.conf` and the packages it names under `lib/`, the `Makefile`, `VERSION`, and the user's documents, `README.md`, `LICENSE`, `CHANGES.md`, `docs/design.md` and the files git tracks under `examples/`, with the repository's icon under `assets/` and not its social preview, which GitHub takes from the repository's settings, so that `make run` runs in it, fetching what git ignores by `make xterm`, which fetches each archive by `curl` before it unpacks it and says a fetch that fails as `make xterm: cannot fetch ` and the URL, and fails.
 
 **The installation.** `make install PREFIX=`, from the archive or a checkout, builds first, which compiles nothing again under the `ern` that compiled the archive, and then puts the launcher in `PREFIX/bin/ernest_httpd`, the compiled modules, `package.conf`, `VERSION` and the packages under `lib/` under `PREFIX/lib/ernest_httpd/`, and the documents under `PREFIX/share/doc/ernest_httpd/`, each at its path in the archive, so that their links resolve there. An installation already there is replaced whole, an installation of 0.1.0, which holds `build/ernest_httpd.erc` and no `package.conf`, among them, and a `PREFIX/lib/ernest_httpd/` that is none of the three, empty, holding `package.conf` or holding `build/ernest_httpd.erc`, is refused, `PREFIX/lib/ernest_httpd is there already and holds no installation of ernest_httpd`, before anything is changed. `make uninstall PREFIX=` removes them, then `PREFIX/share/doc`, `PREFIX/share`, `PREFIX/lib` and `PREFIX/bin`, each where it is empty, whoever made it, and nothing else; `PREFIX` itself stays.
 
@@ -381,7 +381,7 @@ A leading `--config-dir` goes to `ern run` with the directory after it, and one 
 
 Where the configuration has a `shell`, its `client` answers 200 with `Content-Type` `text/javascript; charset=utf-8`, §14, and its `path` upgrades with the origin a page of the site sends, `https://`, the canonical host's host as `Config.host` reads it, in ASCII lower case and an IPv6 address in its brackets, and, where the `tls` port is not 443, `:` and the port, a resize of 24 by 80 attaches a new session, `{"attached": "new"}`, `1 + 2` and a line feed typed as keys answer output holding `3 : Int`, its type dimmed as the shell writes it at a terminal, or plain where `NO_COLOR` is set, and a stop closes with 4004.
 
-`Smoke.checks(scheme, host, canonicalHost, port, redirectPort, redirectHost, shell, origin)` runs them against any site, `canonicalHost` the configuration's `canonical-host` as it writes it, which the 301s name, `redirectHost` a `String`, the first of the configuration's `redirect-hosts`, `shell` an `Optional(#(String, String))`, the shell's path and its client's, the shell's checks where it is `Some`, the upgrade at the path from the origin; `ErnestHttpd`'s end-to-end test runs them against the example site over plain HTTP at its shell's path and its client's, so that `make test` holds them. The operator's `:processes` at an attached shell is a step of the deployment, not of the program.
+`Smoke.checks(scheme, host, canonicalHost, port, redirectPort, redirectHost, shell, origin)` runs them against any site, `canonicalHost` the configuration's `canonical-host` as it writes it, which the 301s name, `redirectHost` a `String`, the first of the configuration's `redirect-hosts`, `shell` an `Option(#(String, String))`, the shell's path and its client's, the shell's checks where it is `Some`, the upgrade at the path from the origin; `ErnestHttpd`'s end-to-end test runs them against the example site over plain HTTP at its shell's path and its client's, so that `make test` holds them. The operator's `:processes` at an attached shell is a step of the deployment, not of the program.
 
 ## 14. The client
 

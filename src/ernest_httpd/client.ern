@@ -278,7 +278,7 @@ let servesTheModule = Test.Case(name = "serves the module", run = fn() = {
 // as text, None for one in pieces, which the client's is not, since a body
 // in pieces holds its open file, an address, which has no equality.
 fn compared(#(response, body) : #(Http.Response, Static.Body))
-    : #(Int, List(Http.Header), Optional(String)) =
+    : #(Int, List(Http.Header), Option(String)) =
     #(response.status, response.headers, match body {
         Static.Whole(bytes) -> String.fromUtf8(bytes)
       | Static.Pieces() -> None
@@ -573,15 +573,10 @@ fn reading(browser : Address(Os.ProgramMsg), test : Address(Heard)) : Unit =
 // The browser ended by the termination signal and its end waited for, where
 // it has not exited, and then its reader, which owns it.
 fn ended(browser : Address(Os.ProgramMsg), reader : Address(Never)) : Unit receiving Heard = {
-    match Os.signal(browser, Os.Termination) {
-        Right(Unit) ->
-            receive {
-                BrowserEnded(_) -> Unit
-              | after 10000 -> Unit
-            }
-      | Left(_) ->
-            Unit
-    };
+    Either.forEach(Os.signal(browser, Os.Termination), fn(_) = receive {
+        BrowserEnded(_) -> Unit
+      | after 10000 -> Unit
+    });
     kill(Process.fromAddress(reader))
 }
 
@@ -604,23 +599,19 @@ fn accepting(listening : Address(Tcp.ListenerMsg), test : Address(Heard)) : Unit
 // test and answered 204 once the test has taken it; then the connection is
 // closed. A connection that sends no request in time is closed unread.
 fn answering(socket : Address(Tcp.SocketMsg), test : Address(Heard)) : Unit = {
-    match Http.readRequest(socket, <<>>, Http.defaultLimits, 5000) {
-        Right(#(request, _)) -> {
-            let line =
-                Uri.percentDecode(String.drop(request.target, 1))
-                    |> Optional.andThen(String.fromUtf8)
-                    |> Optional.withDefault("undecoded \{request.target}");
-            let _ = Address.call(test, fn(reply) = Reported(=line, =reply), scenarioMs);
-            let noContent =
-                Http.Response(version = Http.http11,
-                              status = 204,
-                              headers = [Http.Header(name = "Connection", value = "close")]);
-            let _ = Http.writeResponse(socket, noContent, <<>>, 5000);
-            Unit
-        }
-      | Left(_) ->
-            Unit
-    };
+    Either.forEach(Http.readRequest(socket, <<>>, Http.defaultLimits, 5000), fn(#(request, _)) = {
+        let line =
+            Uri.percentDecode(String.drop(request.target, 1))
+                |> Option.andThen(String.fromUtf8)
+                |> Option.withDefault("undecoded \{request.target}");
+        let _ = Address.call(test, fn(reply) = Reported(=line, =reply), scenarioMs);
+        let noContent =
+            Http.Response(version = Http.http11,
+                          status = 204,
+                          headers = [Http.Header(name = "Connection", value = "close")]);
+        let _ = Http.writeResponse(socket, noContent, <<>>, 5000);
+        Unit
+    });
     Tcp.close(socket)
 }
 

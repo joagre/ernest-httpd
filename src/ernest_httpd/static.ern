@@ -249,14 +249,14 @@ fn get(site : Site, request : Http.Request, ms : Int) : #(Http.Response, Body) =
 // Http.target writes it with `/` appended, its leading `/`s made one, since
 // two would begin a host's name, then `?` and the query where the target
 // has one.
-fn location(written : String, query : Optional(String)) : String = {
+fn location(written : String, query : Option(String)) : String = {
     let #(_, rest) = List.splitWhile(String.toList(written), fn(char) = char == '/');
     "/" <> String.fromList(rest) <> "/" <> queried(query)
 }
 
 // `?` and the query, where there is one.
-fn queried(query : Optional(String)) : String =
-    Optional.withDefault(Optional.map(query, fn(query) = "?\{query}"), "")
+fn queried(query : Option(String)) : String =
+    Option.withDefault(Option.map(query, fn(query) = "?\{query}"), "")
 
 // A directory's index file, which is served where it is a regular file.
 fn index(site : Site, request : Http.Request, path : Path, ms : Int) : #(Http.Response, Body) =
@@ -324,7 +324,7 @@ fn answered(site : Site,
     }
 
 fn isUnmodified(request : Http.Request, entry : Fs.Entry) : Bool =
-    match Optional.andThen(Http.header(request.headers, "If-Modified-Since"), Http.parseDate) {
+    match Option.andThen(Http.header(request.headers, "If-Modified-Since"), Http.parseDate) {
         Some(time) -> entry.modified <= time
       | None -> false
     }
@@ -332,9 +332,9 @@ fn isUnmodified(request : Http.Request, entry : Fs.Entry) : Bool =
 // The file's content type, by its extension with its dot, and
 // application/octet-stream where the table has none.
 fn contentType(site : Site, path : Path) : String =
-    Optional.andThen(Path.extension(path),
-                     fn(extension) = Map.get(site.contentTypes, ".\{extension}"))
-        |> Optional.withDefault("application/octet-stream")
+    Option.andThen(Path.extension(path),
+                   fn(extension) = Map.get(site.contentTypes, ".\{extension}"))
+        |> Option.withDefault("application/octet-stream")
 
 // A file the file system refused to describe or to read, or did not answer
 // in time: said on standard error as pathLine writes it, and answered 500.
@@ -400,7 +400,7 @@ fn isBreaking(codePoint : Int) : Bool =
 // What a target asks for: its path and its query as Http.target writes them,
 // the characters G.11 names percent-encoded; the path it names under the
 // root; and whether it asks for a directory.
-type Asked = Asked(written : String, query : Optional(String), path : Path, asksDirectory : Bool)
+type Asked = Asked(written : String, query : Option(String), path : Path, asksDirectory : Bool)
 
 // The target read and its path placed under the root by Http.filePath, or
 // the status it is refused with: 400, or 404 for a segment it places that
@@ -410,11 +410,10 @@ type Asked = Asked(written : String, query : Optional(String), path : Path, asks
 // root itself, since the root's own may begin with a dot, as the challenge
 // site's does (design §9).
 fn asked(site : Site, request : Http.Request) : Either(Int, Asked) = {
-    let reference <- Either.fromOptional(form(request), 400);
+    let reference <- Either.fromOption(form(request), 400);
     let written = reference.path;
-    let path <- Either.fromOptional(Http.filePath(request, site.root), 400);
-    let segments =
-        Path.from(path, site.root) |> Optional.map(Path.split) |> Optional.withDefault([]);
+    let path <- Either.fromOption(Http.filePath(request, site.root), 400);
+    let segments = Path.from(path, site.root) |> Option.map(Path.split) |> Option.withDefault([]);
     let _ <- if List.any(segments, holdsControl) then Left(400) else Right(Unit);
     let _ <- if List.any(segments, beginsWithDot) then Left(404) else Right(Unit);
     Right(Asked(=written,
@@ -462,14 +461,14 @@ fn beginsWithDot(segment : String) : Bool =
 ///   ErnestHttpd.Static.pathAndQuery(get("*")))
 /// // => #(Some("/docs?page=2"), Some("/?a%5B%5D=1"), Some("/?q=1"), None)
 /// ```
-export fn pathAndQuery(request : Http.Request) : Optional(String) =
-    Optional.map(form(request), fn(reference) = reference.path <> queried(reference.query))
+export fn pathAndQuery(request : Http.Request) : Option(String) =
+    Option.map(form(request), fn(reference) = reference.path <> queried(reference.query))
 
 // The target read by Http.target in origin form, no scheme and no
 // authority before a path that begins with `/`, or in absolute form, a
 // scheme and an authority that names no userinfo, its path `/` where it is
 // empty; None for a target of another form.
-fn form(request : Http.Request) : Optional(Uri.Reference) =
+fn form(request : Http.Request) : Option(Uri.Reference) =
     match Http.target(request) {
         Some(Uri.Reference(scheme = None,
                            authority = None,
@@ -606,7 +605,7 @@ type Check = Check(site : Site, request : Http.Request, expected : Answer)
 
 // A response as a test compares it: its status, its headers, and its body
 // as text, None for one in pieces, which only the pieces' test serves.
-type Answer = Answer(status : Int, headers : List(Http.Header), body : Optional(String))
+type Answer = Answer(status : Int, headers : List(Http.Header), body : Option(String))
 
 fn request(method : String, target : String, headers : List(Http.Header)) : Http.Request =
     Http.Request(=method, =target, version = Http.http11, =headers)

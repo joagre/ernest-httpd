@@ -64,7 +64,7 @@ export type Message =
   | Binary(Bytes)
   | Ping(Bytes)
   | Pong(Bytes)
-  | Close(code : Optional(Int), reason : String)
+  | Close(code : Option(Int), reason : String)
 
 /// The side whose frames a decoder takes: `FromClient`, a client's, each
 /// masked, or `FromServer`, a server's, none masked.
@@ -115,7 +115,7 @@ export type Error = ProtocolError | TooBig | NotUtf8
 /// // => Right(#([], [ErnestHttpd.WebSocket.Text("Hello")]))
 /// ```
 export abstract type Decoder =
-    Decoder(role : Role, limit : Int, carried : Bytes, message : Optional(Fragments))
+    Decoder(role : Role, limit : Int, carried : Bytes, message : Option(Fragments))
 
 // A message under way: whether it is a text or a binary message, and its
 // fragments so far, joined.
@@ -137,7 +137,7 @@ type Frame = CloseFrame | PingFrame | PongFrame | Fragment(Fragments)
 
 // A frame placed: the message it answers, where it is a control frame or a
 // message's final frame, and the message under way after it.
-type Placed = Placed(answered : Optional(Message), message : Optional(Fragments))
+type Placed = Placed(answered : Option(Message), message : Option(Fragments))
 
 //
 // The accept value
@@ -252,7 +252,7 @@ fn decodedFrom(decoder : Decoder, acc : List(Message)) : Either(Error, #(List(Me
 
 // The header the bytes begin with, and the bytes after it; None where they
 // hold less than the header.
-fn header(bytes : Bytes) : Optional(#(Header, Bytes)) =
+fn header(bytes : Bytes) : Option(#(Header, Bytes)) =
     match bytes {
         <<final:size(1),
           reserved:size(3),
@@ -276,7 +276,7 @@ fn header(bytes : Bytes) : Optional(#(Header, Bytes)) =
 // The payload's length: the seven bits below 126, and the 16 or the 64 bits
 // the bytes begin with at 126 and 127; and the bytes after it. None where
 // those bits have not come.
-fn lengthOf(form : Int, bytes : Bytes) : Optional(#(Int, Bytes)) =
+fn lengthOf(form : Int, bytes : Bytes) : Option(#(Int, Bytes)) =
     match #(form, bytes) {
         #(126, <<length:size(16), rest:bytes>>) -> Some(#(length, rest))
       | #(127, <<length:size(64), rest:bytes>>) -> Some(#(length, rest))
@@ -303,7 +303,7 @@ fn taken(decoder : Decoder, header : Header) : Either(Error, Frame) = {
 // message, and a text or a binary message's first frame outside one; None
 // for a reserved opcode, and for a frame where it is not allowed. The
 // opcodes are RFC 6455's, §5.2.
-fn framed(opcode : Int, message : Optional(Fragments)) : Optional(Frame) =
+fn framed(opcode : Int, message : Option(Fragments)) : Option(Frame) =
     match #(opcode, message) {
         #(0, Some(fragments)) -> Some(Fragment(fragments))
       | #(1, None) -> Some(Fragment(Fragments(kind = TextMessage, payload = <<>>)))
@@ -343,7 +343,7 @@ fn limited(decoder : Decoder, header : Header, frame : Frame) : Either(Error, Fr
 // The payload of the header's frame, unmasked with the key before it where
 // the frame is masked, and the bytes after it; None where it has not all
 // come.
-fn payload(header : Header, bytes : Bytes) : Optional(#(Bytes, Bytes)) = {
+fn payload(header : Header, bytes : Bytes) : Option(#(Bytes, Bytes)) = {
     let length = header.length;
     match #(header.isMasked, bytes) {
         #(true, <<key:size(4)-bytes, payload:size(length)-bytes, rest:bytes>>) ->
@@ -361,7 +361,7 @@ fn payload(header : Header, bytes : Bytes) : Optional(#(Bytes, Bytes)) = {
 fn placed(frame : Frame,
           isFinal : Bool,
           payload : Bytes,
-          message : Optional(Fragments)) : Either(Error, Placed) =
+          message : Option(Fragments)) : Either(Error, Placed) =
     match frame {
         CloseFrame ->
             Either.map(closed(payload), fn(close) = Placed(answered = Some(close), =message))
@@ -404,7 +404,7 @@ fn isCloseCode(code : Int) : Bool =
 fn completed(fragments : Fragments) : Either(Error, Message) =
     match fragments.kind {
         TextMessage ->
-            Either.fromOptional(Optional.map(String.fromUtf8(fragments.payload), Text), NotUtf8)
+            Either.fromOption(Option.map(String.fromUtf8(fragments.payload), Text), NotUtf8)
       | BinaryMessage ->
             Right(Binary(fragments.payload))
     }
@@ -487,14 +487,14 @@ export fn encode(message : Message) : Bytes = {
 ///
 /// ```ernest
 /// let key = <<0x37, 0xfa, 0x21, 0x3d>>;
-/// [Optional.map(ErnestHttpd.WebSocket.encodeMasked(ErnestHttpd.WebSocket.Text("Hello"), key),
-///               Bytes.toHex),
-///  Optional.map(ErnestHttpd.WebSocket.encodeMasked(ErnestHttpd.WebSocket.Text("Hello"),
-///                                                  <<1, 2, 3>>),
-///               Bytes.toHex)]
+/// [Option.map(ErnestHttpd.WebSocket.encodeMasked(ErnestHttpd.WebSocket.Text("Hello"), key),
+///             Bytes.toHex),
+///  Option.map(ErnestHttpd.WebSocket.encodeMasked(ErnestHttpd.WebSocket.Text("Hello"),
+///                                                <<1, 2, 3>>),
+///             Bytes.toHex)]
 /// // => [Some("818537fa213d7f9f4d5158"), None]
 /// ```
-export fn encodeMasked(message : Message, key : Bytes) : Optional(Bytes) =
+export fn encodeMasked(message : Message, key : Bytes) : Option(Bytes) =
     if Bytes.size(key) == 4 then {
         let #(opcode, payload) = opcodeAndPayload(message);
         Some(<<(frameHead(opcode, 1, Bytes.size(payload))):bytes,
@@ -967,7 +967,7 @@ let roundTrips = Test.Case(name = "decodes what it encodes", run = fn() = {
     let maskedFrames = List.map(messages, fn(message) = encodeMasked(message, key));
     Test.equal(#(List.map(unmasked, fn(frame) = decoded(FromServer, frame)),
                  List.map(maskedFrames,
-                          fn(frame) = Optional.map(frame, fn(bytes) = decoded(FromClient, bytes))),
+                          fn(frame) = Option.map(frame, fn(bytes) = decoded(FromClient, bytes))),
                  decoded(FromServer, Bytes.join(unmasked, <<>>)),
                  decoded(FromClient,
                          Bytes.join(List.filterMap(maskedFrames, fn(frame) = frame), <<>>)),

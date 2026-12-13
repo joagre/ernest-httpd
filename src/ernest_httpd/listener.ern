@@ -47,7 +47,7 @@ type Listening =
 
 // A connection open: its counted address, and its address as a shell once
 // it has told Upgraded, which the end closes with 1001.
-type Open = Open(counted : String, shell : Optional(Address(Shell.ShellMsg)))
+type Open = Open(counted : String, shell : Option(Address(Shell.ShellMsg)))
 
 // Whether the listener has asked its acceptor for a connection: asked and
 // not yet answered, an alarm set to ask again after a failed accept, or
@@ -331,13 +331,21 @@ fn got(socket : Address(Tcp.SocketMsg),
        target : String,
        headers : List(Http.Header),
        ms : Int) : Either(String, #(Int, Int)) = {
+    let _ <- requested(socket, target, headers);
+    response(socket, ms)
+}
+
+// A GET of the target naming the host `localhost`, with the headers,
+// written to the socket, or the error.
+fn requested(socket : Address(Tcp.SocketMsg),
+             target : String,
+             headers : List(Http.Header)) : Either(String, Unit) = {
     let request =
         Http.Request(method = "GET",
                      =target,
                      version = Http.http11,
                      headers = Http.Header(name = "Host", value = "localhost") :: headers);
-    let _ <- Either.mapLeft(Http.writeRequest(socket, request, <<>>, 5000), Http.socketErrorText);
-    response(socket, ms)
+    Either.mapLeft(Http.writeRequest(socket, request, <<>>, 5000), Http.socketErrorText)
 }
 
 // The status of the next response the socket carries, read within the
@@ -396,7 +404,9 @@ let capsAddresses = Test.Case(name = "closes a connection past an address's cap"
 })
 
 // design §7: with its cap of connections open the listener accepts none,
-// and a connection waits in the host's backlog until one ends.
+// and a connection waits in the host's backlog until one ends: its request
+// is answered nothing within 300 milliseconds, a read of its socket that
+// takes nothing (Appendix E.18), and is answered once the first ends.
 let capsConnections =
     Test.Case(name = "holds a connection past the cap until one ends", run = fn() = {
         let result = {
@@ -404,7 +414,8 @@ let capsConnections =
             let first <- client(port);
             let one <- got(first, "/a.txt", [], 5000);
             let second <- client(port);
-            let held = got(second, "/a.txt", [], 300);
+            let _ <- requested(second, "/a.txt", []);
+            let held = Either.mapLeft(Tcp.read(second, 300), Io.errorText);
             let two <- got(first, "/a.txt", [close], 5000);
             let three <- response(second, 5000);
             let four <- got(second, "/a.txt", [close], 5000);
@@ -465,7 +476,7 @@ let capsA64 = Test.Case(name = "counts the addresses of one /64 together", run =
 fn logged(acc : List(String)) : List(String) receiving Seen =
     receive {
         Logged(AccessLog.Entry(=request, =status, =size)) -> {
-            let requestText = Optional.withDefault(request, "-");
+            let requestText = Option.withDefault(request, "-");
             logged(acc <> ["\{requestText} \{status} \{size}"])
         }
       | after 0 ->
@@ -559,18 +570,17 @@ fn spawnedIn(function : String) : (Process) -> Bool =
       | None -> false
     }
 
-// Whether the connection waits in a call of its own socket, as a write
-// does that the host holds back (Appendix E.18, E.21).
+// The wait until the connection waits in a call of its own socket, as a
+// write does that the host holds back (Appendix E.18, E.21).
 fn waitsOnItsSocket(connection : Process) : Test.Result =
-    match Process.status(connection) {
-        Some(Process.Status(activity = Process.Calling(callee = Some(callee)))) ->
-            if List.contains(Process.owned(connection), callee) then
-                Test.Passed
-            else
-                Test.Failed("it calls another")
-      | _ ->
-            Test.Failed("it calls nothing")
-    }
+    Test.reaches([connection],
+                 fn(statuses) = List.all(statuses, fn(status) = match status.activity {
+                     Process.Calling(callee = Some(callee)) ->
+                         List.contains(Process.owned(connection), callee)
+                   | _ ->
+                         false
+                 }),
+                 5000)
 
 // design §7: told to stop, the listener ends a connection in its
 // response's first write at once, `kill`, though that write waits and the
@@ -610,17 +620,17 @@ let endsAWaitingWrite =
                                Io.errorText);
             let first = receive {
                 Logged(AccessLog.Entry(=request, =status, =size)) -> {
-                    let requestText = Optional.withDefault(request, "-");
+                    let requestText = Option.withDefault(request, "-");
                     ["\{requestText} \{status} \{size}"]
                 }
               | after 5000 ->
                     ["no response told"]
             };
             let connection <-
-                Either.fromOptional(List.find(Process.live(), spawnedIn("admitted")),
-                                    "no connection");
+                Either.fromOption(List.find(Process.live(), spawnedIn("admitted")),
+                                  "no connection");
             monitor(connection, Watched);
-            let waits = Test.until(fn() = waitsOnItsSocket(connection), 5000);
+            let waits = waitsOnItsSocket(connection);
             let end = prompt(stopped(listener));
             let connectionEnd = receive {
                 Watched(down) when down.process == connection -> Io.show(down.reason)
@@ -650,9 +660,11 @@ let endsAWaitingWrite =
 
 // design §7: an acceptor that ends before the stop, here killed wherever it
 // stands in its round, ends the listener, which returns, no process of the
-// acceptor's is left, and nothing is said. A regression test, written after
-// the code; it does not cover a close of the socket by another process,
-// which §7 rules out.
+// acceptor's is left, and nothing is said. The listener spawns the
+// acceptor before its first receive, so the test finds the acceptor once
+// the listener waits there. A regression test, written after the code; it
+// does not cover a close of the socket by another process, which §7 rules
+// out.
 let endsWithItsAcceptor = Test.Case(name = "ends when its acceptor ends", run = fn() = {
     let #(result, captured) = Test.capture(fn() = {
         let _ <- Either.mapLeft(prepared(), Io.errorText);
@@ -664,16 +676,14 @@ let endsWithItsAcceptor = Test.Case(name = "ends when its acceptor ends", run = 
                               challenge = None,
                               log = adapted(self(), Logged),
                               sessions = None);
-        let _ = spawnMonitored(fn() = serve(socket, server), Ended);
+        let listener = spawnMonitored(fn() = serve(socket, server), Ended);
         let spawned =
-            Test.until(fn() =
-                           if List.any(Process.live(), spawnedIn("serve")) then
-                               Test.Passed
-                           else
-                               Test.Failed("no acceptor"),
-                       5000);
+            Test.reaches([Process.fromAddress(listener)],
+                         fn(statuses) =
+                             List.all(statuses, fn(status) = status.activity == Process.Receiving),
+                         5000);
         let acceptor <-
-            Either.fromOptional(List.find(Process.live(), spawnedIn("serve")), "no acceptor");
+            Either.fromOption(List.find(Process.live(), spawnedIn("serve")), "no acceptor");
         monitor(acceptor, Watched);
         kill(acceptor);
         let acceptorEnd = receive {
@@ -710,7 +720,7 @@ fn errorLine(program : Address(Os.ProgramMsg), acc : String) : Either(Io.Error, 
       | None ->
             match Os.read(program, 30000) {
                 Right(Os.Stderr(bytes)) ->
-                    errorLine(program, acc <> Optional.withDefault(String.fromUtf8(bytes), "?"))
+                    errorLine(program, acc <> Option.withDefault(String.fromUtf8(bytes), "?"))
               | Right(Os.Stdout(_)) ->
                     errorLine(program, acc)
               | Right(Os.Exited(status)) ->

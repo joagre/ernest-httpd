@@ -74,7 +74,7 @@ fn refused(path : String, errorText : String) : Unit = {
 fn serving(config : Config.Config) : Unit receiving MainMsg = {
     let site = Static.site(config.root, config.contentTypes);
     let log = AccessLog.start(config.accessLog, config.timeouts.file);
-    let sessions = Optional.map(config.shell, fn(shell) = Sessions.start(shell, config.timeouts));
+    let sessions = Option.map(config.shell, fn(shell) = Sessions.start(shell, config.timeouts));
     let listeners = List.map(config.listeners, fn(listener) = {
         let server =
             Connection.Server(=config,
@@ -93,12 +93,12 @@ fn serving(config : Config.Config) : Unit receiving MainMsg = {
 type Started =
     Started(listeners : List(Address(Listener.ListenerMsg)),
             log : Address(AccessLog.LogMsg),
-            sessions : Optional(Sessions.Sessions))
+            sessions : Option(Sessions.Sessions))
 
 // The challenge site of a redirect listener: its directory's
 // .well-known/acme-challenge, with the configuration's content types
 // (design §9); None for another listener.
-fn challenge(config : Config.Config, listener : Config.Listener) : Optional(Static.Site) =
+fn challenge(config : Config.Config, listener : Config.Listener) : Option(Static.Site) =
     match listener.kind {
         Config.Redirect(=acmeChallenge) ->
             Some(Static.site(acmeChallenge <> Path(".well-known/acme-challenge"),
@@ -184,10 +184,8 @@ fn waiting(started : Started) : Unit receiving MainMsg =
 // listener told to stop, the count of them that live waited for to end,
 // and the access log flushed.
 fn stopped(started : Started, count : Int) : Unit receiving MainMsg = {
-    match started.sessions {
-        Some(sessions) -> Address.callForever(sessions.address, Sessions.Stop)
-      | None -> Unit
-    };
+    Option.forEach(started.sessions,
+                   fn(sessions) = Address.callForever(sessions.address, Sessions.Stop));
     List.forEach(started.listeners, fn(listener) = send(listener, Listener.Stop));
     ended(count);
     Address.callForever(started.log, AccessLog.Flush)
@@ -290,33 +288,24 @@ fn written(name : String, text : String) : Either(Io.Error, String) = {
     Right(path)
 }
 
-// What a test's process takes: a run of the launcher's outcome, by the
-// index of its command.
-type Ran = Ran(index : Int, outcome : Either(Io.Error, Os.Finished))
-
 // The launcher's command with the arguments, from the repository's root.
 fn launcher(arguments : List(String)) : Os.Command =
     Os.command("bin/ernest_httpd", arguments)
 
 // Each command run to its end, the runs at once, each in a process of its
-// own, since each starts a runtime: their outcomes, in the order given.
-fn ran(runs : List(Os.Command)) : List(Either(Io.Error, Os.Finished)) receiving Ran = {
-    let me = self();
-    List.forEach(List.indexed(runs), fn(#(index, command)) = {
-        let _ = spawn(fn() = send(me, Ran(=index, outcome = Os.run(command, 30000))));
-        Unit
-    });
-    List.map(List.indexed(runs), fn(#(wanted, _)) = receive {
-        Ran(=index, =outcome) when index == wanted -> outcome
-      | after 60000 -> Left(Io.Timeout)
+// own, since each starts a runtime: their outcomes, in the order given, a
+// run whose process did not return answered Other with how it ended.
+fn ran(runs : List(Os.Command)) : List(Either(Io.Error, Os.Finished)) =
+    List.map(Process.runEach(runs, fn(command) = Os.run(command, 30000)), fn(ended) = match ended {
+        Right(outcome) -> outcome
+      | Left(reason) -> Left(Io.Other(Io.show(reason)))
     })
-}
 
 // An outcome as the tests compare it: the status, standard output and
 // standard error.
 fn compared(outcome : Either(Io.Error, Os.Finished)) : Either(Io.Error, #(Int, String, String)) =
     Either.map(outcome, fn(finished) = {
-        let text = fn(bytes) = Optional.withDefault(String.fromUtf8(bytes), "?");
+        let text = fn(bytes) = Option.withDefault(String.fromUtf8(bytes), "?");
         #(finished.status, text(finished.stdout), text(finished.stderr))
     })
 
@@ -488,7 +477,7 @@ fn got(socket : Address(Tcp.SocketMsg),
     let #(response, body) <- Smoke.get(socket, target, host, 5000);
     let text =
         Http.header(response.headers, "Location")
-            |> Optional.withDefault(Optional.withDefault(String.fromUtf8(body), "?"));
+            |> Option.withDefault(Option.withDefault(String.fromUtf8(body), "?"));
     Right("\{response.status} \{text}")
 }
 
@@ -533,7 +522,7 @@ fn answered(plainPort : Int,
 // line begins with the remote address and the time.
 fn logged(text : String) : #(List(String), Bool) = {
     let lines = String.lines(text);
-    let afterTime = fn(line) = Optional.map(String.splitOnce(line, "] "), fn(#(_, rest)) = rest);
+    let afterTime = fn(line) = Option.map(String.splitOnce(line, "] "), fn(#(_, rest)) = rest);
     #(List.sort(List.filterMap(lines, afterTime)),
       List.all(lines, fn(line) = String.startsWith(line, "127.0.0.1 - - [")))
 }
@@ -587,7 +576,7 @@ fn shellClient(port : Int)
     Right(#(response.status,
             Http.header(response.headers, "Set-Cookie") != None,
             attached,
-            Optional.withDefault(String.fromUtf8(output), "?"),
+            Option.withDefault(String.fromUtf8(output), "?"),
             socket,
             decoder))
 }
@@ -654,7 +643,7 @@ let servesAndEnds = Test.Case(name = "serves the site and ends in order", run = 
                 took < 3000,
                 kept,
                 later,
-                Optional.map(String.fromUtf8(text), logged)))
+                Option.map(String.fromUtf8(text), logged)))
     };
     Test.equal(result,
                Right(#(["200 alpha",
@@ -729,7 +718,7 @@ fn described(socket : Address(Tcp.SocketMsg),
     let #(response, body) <- Smoke.get(socket, target, host, 5000);
     let shown = match Http.header(response.headers, "Location") {
         Some(location) -> location
-      | None -> Optional.withDefault(Http.header(response.headers, "Content-Type"), "")
+      | None -> Option.withDefault(Http.header(response.headers, "Content-Type"), "")
     };
     Right(#(response.status, shown, body))
 }
@@ -761,7 +750,7 @@ let servesTheExample = Test.Case(name = "serves the example site", run = fn() = 
         let text <- example("config.json");
         let path <-
             written("example.json",
-                    logMoved(portsZeroed(Optional.withDefault(String.fromUtf8(text), "")), log));
+                    logMoved(portsZeroed(Option.withDefault(String.fromUtf8(text), "")), log));
         let _ <- removed(Path(log));
         // the rule the configuration breaks named where it breaks one
         let config <-
@@ -790,8 +779,8 @@ let servesTheExample = Test.Case(name = "serves the example site", run = fn() = 
                         fn(target) = described(redirect, target, "localhost"));
         let #(response, _, shell) <- upgraded(plainPort, "/shell/session", "http://localhost:8080");
         let redirectHost <-
-            Either.fromOptional(List.get(config.redirectHosts, 0),
-                                Io.Other("the example has no redirect host"));
+            Either.fromOption(List.get(config.redirectHosts, 0),
+                              Io.Other("the example has no redirect host"));
         let failed =
             Smoke.checks("http",
                          "localhost",
@@ -799,7 +788,7 @@ let servesTheExample = Test.Case(name = "serves the example site", run = fn() = 
                          plainPort,
                          redirectPort,
                          redirectHost,
-                         Optional.map(config.shell, fn(shell) = #(shell.path, shell.client)),
+                         Option.map(config.shell, fn(shell) = #(shell.path, shell.client)),
                          "http://localhost:8080")
                 |> List.filter(fn(check) = check.result != Right(Unit));
         let status <- Smoke.terminate(program);
@@ -812,8 +801,8 @@ let servesTheExample = Test.Case(name = "serves the example site", run = fn() = 
         let challenge <- example("acme\{challengeTarget}");
         let entries <- Fs.read(Path(log), 5000);
         let queried =
-            Optional.map(String.fromUtf8(entries),
-                         fn(lines) = String.contains(lines, "\"GET /?a[]=1 HTTP/1.1\" 200 "));
+            Option.map(String.fromUtf8(entries),
+                       fn(lines) = String.contains(lines, "\"GET /?a[]=1 HTTP/1.1\" 200 "));
         let html = "text/html; charset=utf-8";
         Right(#(#(served <> redirected, response.status, shellEnd, status, failed, queried),
                 #([#(200, html, index),

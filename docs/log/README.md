@@ -4,6 +4,8 @@ The dated rationale for the design and the plan, newest last, and what was rejec
 
 ## Index
 
+**2026-12-13.** [The template's v0.13.14 to v0.14.1](2026-12-13.md#the-templates-v01314-to-v0141); [The rise to 0.14.0 and Http 0.2.0](2026-12-13.md#the-rise-to-0140-and-http-020); [Lines 95 to 97](2026-12-13.md#lines-95-to-97)
+
 **2026-12-09.** [Ernest's verdict on issue 72](2026-12-09.md#ernests-verdict-on-issue-72); [The template's v0.13.8 to v0.13.11](2026-12-09.md#the-templates-v0138-to-v01311); [The template's v0.13.13](2026-12-09.md#the-templates-v01313); [The README's title](2026-12-09.md#the-readmes-title)
 
 **2026-12-08.** [The installed smoke test](2026-12-08.md#the-installed-smoke-test); [Line 97](2026-12-08.md#line-97)

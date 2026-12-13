@@ -95,7 +95,7 @@ export fn main() : Unit =
         [host, path] ->
             match configured(path) {
                 Right(#(config, redirectHost, port, redirectPort)) -> {
-                    let paths = Optional.map(config.shell, fn(shell) = #(shell.path, shell.client));
+                    let paths = Option.map(config.shell, fn(shell) = #(shell.path, shell.client));
                     let checked =
                         checks("https",
                                host,
@@ -142,15 +142,15 @@ fn configured(path : String) : Either(String, #(Config.Config, String, Int, Int)
 // reads it.
 fn parsed(path : String) : Either(Config.Error, Config.Config) = {
     let bytes <- Either.mapLeft(Fs.read(Path(path), fileMs), Config.Unreadable);
-    let text <- Either.fromOptional(String.fromUtf8(bytes), Config.Unreadable(Io.NotUtf8(bytes)));
+    let text <- Either.fromOption(String.fromUtf8(bytes), Config.Unreadable(Io.NotUtf8(bytes)));
     Config.parse(text)
 }
 
 // The port of the configuration's first listener whose kind passes the
 // test, where it has one.
-fn firstPort(config : Config.Config, test : (Config.Kind) -> Bool) : Optional(Int) =
-    Optional.map(List.find(config.listeners, fn(listener) = test(listener.kind)),
-                 fn(listener) = listener.port)
+fn firstPort(config : Config.Config, test : (Config.Kind) -> Bool) : Option(Int) =
+    Option.map(List.find(config.listeners, fn(listener) = test(listener.kind)),
+               fn(listener) = listener.port)
 
 fn isTls(kind : Config.Kind) : Bool =
     match kind {
@@ -169,7 +169,7 @@ fn isRedirect(kind : Config.Kind) : Bool =
 // an IPv6 address, the one host that holds `:`, in its brackets, and `:`
 // and the port where it is not HTTPS's own, 443.
 fn origin(canonicalHost : String, port : Int) : String = {
-    let read = String.toAsciiLower(Optional.withDefault(Config.host(canonicalHost), canonicalHost));
+    let read = String.toAsciiLower(Option.withDefault(Config.host(canonicalHost), canonicalHost));
     let host = if String.contains(read, ":") then "[\{read}]" else read;
     if port == 443 then "https://\{host}" else "https://\{host}:\{port}"
 }
@@ -217,11 +217,11 @@ export fn checks(scheme : String,
                  port : Int,
                  redirectPort : Int,
                  redirectHost : String,
-                 shell : Optional(#(String, String)),
+                 shell : Option(#(String, String)),
                  origin : String) : List(Check) = {
     // the host dialed without a port it names, each check dialing its
     // listener's, and asked for as it is given
-    let dialed = Optional.withDefault(Config.host(host), host);
+    let dialed = Option.withDefault(Config.host(host), host);
     let canonical = "https://\{canonicalHost}/";
     let site = "\{scheme}://\{dialed}:\{port}";
     let redirect = "http://\{dialed}:\{redirectPort}";
@@ -284,7 +284,7 @@ fn clientAnswered(connection : Either(String, Address(Tcp.SocketMsg)),
     Tcp.close(socket);
     let #(response, _) <- Either.mapLeft(got, Io.errorText);
     let contentType =
-        Optional.withDefault(Http.header(response.headers, "Content-Type"), "with no type");
+        Option.withDefault(Http.header(response.headers, "Content-Type"), "with no type");
     let came = "\{response.status} \{contentType}";
     if came == "200 \{javascript}" then Right(Unit) else Left(came)
 }
@@ -443,7 +443,7 @@ fn outputUntil(socket : Address(Tcp.SocketMsg),
                decoder : WebSocket.Decoder,
                carried : Bytes,
                test : (Bytes) -> Bool,
-               attached : Optional(String),
+               attached : Option(String),
                acc : Bytes,
                time : Int) : Either(String, #(String, Bytes, WebSocket.Decoder)) = {
     let #(messages, rest) <-
@@ -468,8 +468,8 @@ fn outputUntil(socket : Address(Tcp.SocketMsg),
 // A message taken after the attach's word and the output before it: the
 // attach's text first, and then binary messages; any other message is what
 // came instead.
-fn taken(#(attached, output) : #(Optional(String), Bytes),
-         message : WebSocket.Message) : Either(String, #(Optional(String), Bytes)) =
+fn taken(#(attached, output) : #(Option(String), Bytes),
+         message : WebSocket.Message) : Either(String, #(Option(String), Bytes)) =
     match #(attached, message) {
         #(None, WebSocket.Text(text)) ->
             match attachedWord(text) {
@@ -483,7 +483,7 @@ fn taken(#(attached, output) : #(Optional(String), Bytes),
     }
 
 // The word of the text `{"attached": word}`, read through Json.
-fn attachedWord(text : String) : Optional(String) =
+fn attachedWord(text : String) : Option(String) =
     match Json.parse(text) {
         Right(Json.Object(members)) ->
             match Map.toList(members) {
@@ -533,7 +533,7 @@ fn ioError(error : Http.SocketError) : Io.Error =
 /// `Other` with its status and what it said.
 export fn launch(path : String,
                  kinds : List(String),
-                 limit : Optional(Int)) : Either(Io.Error, #(Address(Os.ProgramMsg), List(Int))) = {
+                 limit : Option(Int)) : Either(Io.Error, #(Address(Os.ProgramMsg), List(Int))) = {
     let program <- Os.start(launcher(path, limit));
     let out <- said(program, "", <<>>, List.size(kinds));
     let lines = String.lines(out);
@@ -547,7 +547,7 @@ export fn launch(path : String,
 // The launcher's command on the configuration at the path, under the limit
 // of open files where one is given: no call of Os sets one, so sh sets it
 // and then runs the launcher in its own place, as the launcher runs ern.
-fn launcher(path : String, limit : Optional(Int)) : Os.Command =
+fn launcher(path : String, limit : Option(Int)) : Os.Command =
     match limit {
         Some(count) ->
             Os.command("sh",
@@ -584,9 +584,9 @@ fn portSaid(line : String, kind : String) : Either(Io.Error, Int) = {
     let prefix = "listening on 127.0.0.1:";
     let suffix = " (\{kind})";
     let digits =
-        Optional.andThen(String.stripPrefix(line, prefix),
-                         fn(rest) = String.stripSuffix(rest, suffix));
-    match Optional.andThen(digits, String.toInt) {
+        Option.andThen(String.stripPrefix(line, prefix),
+                       fn(rest) = String.stripSuffix(rest, suffix));
+    match Option.andThen(digits, String.toInt) {
         Some(port) when prefix <> Int.toString(port) <> suffix == line -> Right(port)
       | _ -> Left(Io.Other("said " <> Io.show(line)))
     }
@@ -1047,7 +1047,7 @@ let refusesTheCommandLine = Test.Case(name = "refuses a command line it cannot t
 // once, each in a process of its own: its status, its standard output and
 // its standard error, in the order of the command lines.
 fn ranSmoke(runs : List(List(String)))
-    : List(Either(Io.Error, #(Int, Optional(String), Optional(String)))) receiving Ran = {
+    : List(Either(Io.Error, #(Int, Option(String), Option(String)))) receiving Ran = {
     let me = self();
     List.forEach(List.indexed(runs), fn(#(index, arguments)) = {
         let _ =
@@ -1076,6 +1076,6 @@ fn ranSmoke(runs : List(List(String)))
 // read.
 fn text(path : String) : String =
     match Fs.read(Path(path), 5000) {
-        Right(bytes) -> Optional.withDefault(String.fromUtf8(bytes), "")
+        Right(bytes) -> Option.withDefault(String.fromUtf8(bytes), "")
       | Left(_) -> ""
     }
