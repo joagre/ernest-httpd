@@ -108,8 +108,8 @@ fn appended(path : Path, lines : List(String), ms : Int) : Unit =
 
 /// An entry's line in Common Log Format, without its line feed:
 /// `remote - - [time] "request" status size`, the time in UTC,
-/// `06/Nov/1994:08:49:37 +0000`, and the request `-` where there was none;
-/// `None` for a `Flush`.
+/// `06/Nov/1994:08:49:37 +0000`, the request `-` where there was none, and
+/// the size `-` where it is 0; `None` for a `Flush`.
 ///
 /// The request is written so that no client forges a line: `"` as `\"`, `\`
 /// as `\\`, and each byte outside U+0020 to U+007E as `\x` and two
@@ -125,12 +125,24 @@ fn appended(path : Path, lines : List(String), ms : Int) : Unit =
 ///                                                        size = 15))
 /// // => Some("::1 - - [01/Jan/1970:00:00:00 +0000] \"-\" 408 15")
 /// ```
+///
+/// A redirect, whose body is empty:
+///
+/// ```ernest
+/// ErnestHttpd.AccessLog.line(ErnestHttpd.AccessLog.Entry(remote = "::1",
+///                                                        time = 0,
+///                                                        request = Some("GET /guide HTTP/1.1"),
+///                                                        status = 301,
+///                                                        size = 0))
+/// // => Some("::1 - - [01/Jan/1970:00:00:00 +0000] \"GET /guide HTTP/1.1\" 301 -")
+/// ```
 export fn line(message : LogMsg) : Option(String) =
     match message {
         Entry(=remote, =time, =request, =status, =size) -> {
             let timeText = civilTime(time);
             let requestText = Option.withDefault(Option.map(request, escaped), "-");
-            Some("\{remote} - - [\{timeText}] \"\{requestText}\" \{status} \{size}")
+            let sizeText = if size == 0 then "-" else Int.toString(size);
+            Some("\{remote} - - [\{timeText}] \"\{requestText}\" \{status} \{sizeText}")
         }
       | Flush(_) ->
             None
@@ -200,7 +212,8 @@ fn entry(request : Option(String)) : LogMsg =
     Entry(remote = "192.0.2.7", time = 784111777000, =request, status = 200, size = 5)
 
 // design §8: the line of an entry, its time in UTC over Time.toCivil, the
-// day and the month in English, and `-` for no request.
+// day and the month in English, `-` for no request, and `-` for a size of
+// 0, a 301's and a 304's.
 let writesLines =
     Test.Case(name = "writes an entry's line",
               run = fn() =
@@ -209,10 +222,24 @@ let writesLines =
                                          time = 1793627736999,
                                          request = None,
                                          status = 408,
-                                         size = 15))],
+                                         size = 15)),
+                              line(Entry(remote = "::1",
+                                         time = 1793627736999,
+                                         request = Some("GET /guide HTTP/1.1"),
+                                         status = 301,
+                                         size = 0)),
+                              line(Entry(remote = "::1",
+                                         time = 1793627736999,
+                                         request = Some("GET / HTTP/1.1"),
+                                         status = 304,
+                                         size = 0))],
                              [Some("192.0.2.7 - - [06/Nov/1994:08:49:37 +0000] \"GET /a.txt "
                                        <> "HTTP/1.1\" 200 5"),
-                              Some("::1 - - [02/Nov/2026:13:55:36 +0000] \"-\" 408 15")]))
+                              Some("::1 - - [02/Nov/2026:13:55:36 +0000] \"-\" 408 15"),
+                              Some("::1 - - [02/Nov/2026:13:55:36 +0000] \"GET /guide HTTP/1.1\" "
+                                       <> "301 -"),
+                              Some("::1 - - [02/Nov/2026:13:55:36 +0000] \"GET / HTTP/1.1\" 304 "
+                                       <> "-")]))
 
 // design §8: a request is written so that it forges no line: a quote and a
 // backslash escaped, and a control byte and each byte of a character

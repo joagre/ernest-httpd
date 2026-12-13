@@ -296,9 +296,9 @@ fn answered(socket : Address(Tcp.SocketMsg),
             bytes : Bytes,
             idle : Int) : Unit receiving ReaderMsg =
     match WebSocket.decode(decoder, bytes) {
-        Right(#(messages, rest)) -> {
+        Right(#(messages, decoder)) -> {
             send(shell, Received(messages));
-            reading(socket, shell, rest, None, idle)
+            reading(socket, shell, decoder, None, idle)
         }
       | Left(error) ->
             send(shell, Failed(error))
@@ -1003,16 +1003,11 @@ fn decodedNext(client : Client) : #(Either(String, WebSocket.Message), Client) =
 
 fn shown(message : WebSocket.Message) : String =
     match message {
-        WebSocket.Binary(bytes) ->
-            "Binary(" <> Option.withDefault(String.fromUtf8(bytes), "?") <> ")"
-      | WebSocket.Pong(bytes) ->
-            "Pong(" <> Option.withDefault(String.fromUtf8(bytes), "?") <> ")"
-      | WebSocket.Close(code = Some(code)) ->
-            "Close(\{code})"
-      | WebSocket.Close(code = None) ->
-            "Close()"
-      | other ->
-            Io.show(other)
+        WebSocket.Binary(bytes) -> "Binary(" <> String.fromUtf8Lossy(bytes) <> ")"
+      | WebSocket.Pong(bytes) -> "Pong(" <> String.fromUtf8Lossy(bytes) <> ")"
+      | WebSocket.Close(code = Some(code)) -> "Close(\{code})"
+      | WebSocket.Close(code = None) -> "Close()"
+      | other -> Io.show(other)
     }
 
 // The binary messages the client is sent, as text, until they hold the
@@ -1351,7 +1346,6 @@ let closesAtItsSessionsEnd =
             kill(Process.fromAddress(session));
             Right(#(attached, messages(client, 2), ended()))
         };
-        kill(Process.fromAddress(sessions.address));
         Test.equal(result, Right(#(attachedText("new"), ["Close(1011)", "closed"], "Returned")))
     })
 
@@ -1361,7 +1355,7 @@ let closesAtItsSessionsEnd =
 fn toldSession(message : Session.SessionMsg, shell : Process) : String =
     match message {
         Session.Keys(shell = by, =bytes) when Process.fromAddress(by) == shell ->
-            "Keys(" <> Option.withDefault(String.fromUtf8(bytes), "?") <> ")"
+            "Keys(" <> String.fromUtf8Lossy(bytes) <> ")"
       | Session.Resize(shell = by, =size) when Process.fromAddress(by) == shell ->
             "Resize(\{size.rows}, \{size.columns})"
       | Session.Extend(by) when Process.fromAddress(by) == shell ->
@@ -1383,7 +1377,7 @@ fn toldSession(message : Session.SessionMsg, shell : Process) : String =
 // with the shell's address, and at the close Detach.
 let dropsBeforeTheResize =
     Test.Case(name = "drops what comes before the first resize", run = fn() = {
-        let #(sessions, session) = standingIn();
+        let #(sessions, _) = standingIn();
         let early =
             Smoke.masked(WebSocket.Binary(String.toUtf8("early")))
                 <> Smoke.masked(page("{\"extend\": true}"))
@@ -1420,8 +1414,6 @@ let dropsBeforeTheResize =
             });
             Right(#(attached, output, closing, end, taken))
         };
-        kill(Process.fromAddress(session));
-        kill(Process.fromAddress(sessions.address));
         Test.equal(result,
                    Right(#(attachedText("new"),
                            "Binary(out)",
@@ -1465,7 +1457,7 @@ fn takenBySession(shell : Address(Session.Told)) : String receiving Seen =
 // with 1008 or a write that fails before what follows it.
 let dropsWhatFollowsAClose =
     Test.Case(name = "drops what follows a close in one read", run = fn() = {
-        let #(sessions, session) = standingIn();
+        let #(sessions, _) = standingIn();
         let result = {
             let AttachedClient(=client, text = attached, =shell) <-
                 attachedClient(sessions, deadlines(60000));
@@ -1478,8 +1470,6 @@ let dropsWhatFollowsAClose =
             let end = ended();
             Right(#(attached, closing, end, takenBySession(shell)))
         };
-        kill(Process.fromAddress(session));
-        kill(Process.fromAddress(sessions.address));
         Test.equal(result,
                    Right(#(attachedText("new"),
                            ["Close(1000)", "closed"],
@@ -1502,7 +1492,7 @@ fn shellReader() : Option(Process) =
 // not cover a reader that faults.
 let closesAtItsReadersEnd =
     Test.Case(name = "closes where its reader ends otherwise", run = fn() = {
-        let #(sessions, session) = standingIn();
+        let #(sessions, _) = standingIn();
         let result = {
             let AttachedClient(=client, text = attached, =shell) <-
                 attachedClient(sessions, deadlines(60000));
@@ -1510,8 +1500,6 @@ let closesAtItsReadersEnd =
             kill(reader);
             Right(#(attached, messages(client, 1), ended(), takenBySession(shell)))
         };
-        kill(Process.fromAddress(session));
-        kill(Process.fromAddress(sessions.address));
         Test.equal(result,
                    Right(#(attachedText("new"), ["closed"], "Returned", "Detach of the shell")))
     })
@@ -1524,15 +1512,13 @@ let closesAtItsReadersEnd =
 // writes no frame, which a client that has closed cannot read.
 let closesAtItsClientsClose =
     Test.Case(name = "closes where its client closes with no Close frame", run = fn() = {
-        let #(sessions, session) = standingIn();
+        let #(sessions, _) = standingIn();
         let result = {
             let AttachedClient(=client, text = attached, =shell) <-
                 attachedClient(sessions, deadlines(60000));
             Tcp.close(client.socket);
             Right(#(attached, ended(), takenBySession(shell)))
         };
-        kill(Process.fromAddress(session));
-        kill(Process.fromAddress(sessions.address));
         Test.equal(result, Right(#(attachedText("new"), "Returned", "Detach of the shell")))
     })
 
@@ -1610,7 +1596,7 @@ fn endOf(process : Process) : String receiving Seen =
 // take.
 let closesWhereAWriteWaits =
     Test.Case(name = "closes where a write does not end in time", run = fn() = {
-        let #(sessions, session) = standingIn();
+        let #(sessions, _) = standingIn();
         let timeouts = Config.Timeouts(head = 5000, idle = 60000, write = 200, file = 5000);
         let result = {
             let AttachedClient(=client, text = attached, =shell) <-
@@ -1629,8 +1615,6 @@ let closesWhereAWriteWaits =
             let #(count, last) = writtenUntil(shell, 0);
             Right(#(attached, readerEnd, waited, toTheClose(read, count), last, ended()))
         };
-        kill(Process.fromAddress(session));
-        kill(Process.fromAddress(sessions.address));
         Test.equal(result,
                    Right(#(attachedText("new"),
                            "Killed",
@@ -1675,7 +1659,6 @@ let endsItsReaderWithIt = Test.Case(name = "ends its reader with it", run = fn()
         kill(shell);
         Right(#(endOf(shell), endOf(reader)))
     };
-    kill(Process.fromAddress(sessions.address));
     Test.equal(result, Right(#("Killed", "Returned")))
 })
 
@@ -1724,7 +1707,7 @@ fn handledThrough(client : Client, bytes : Bytes, payload : String) : #(String, 
 // next resize is written.
 let holdsTheLatestResize =
     Test.Case(name = "keeps one resize outstanding and holds the latest", run = fn() = {
-        let #(sessions, session) = standingIn();
+        let #(sessions, _) = standingIn();
         let result = {
             let AttachedClient(=client, text = attached, =shell) <-
                 attachedClient(sessions, deadlines(60000));
@@ -1759,8 +1742,6 @@ let holdsTheLatestResize =
                     end,
                     takenBySession(shell)))
         };
-        kill(Process.fromAddress(session));
-        kill(Process.fromAddress(sessions.address));
         Test.equal(result,
                    Right(#(attachedText("new"),
                            "Pong(resized)",
@@ -1784,7 +1765,7 @@ let holdsTheLatestResize =
 // once.
 let holdsTheResizesOfItsAttach =
     Test.Case(name = "holds the resizes of its attach as one", run = fn() = {
-        let #(sessions, session) = standingIn();
+        let #(sessions, _) = standingIn();
         let carried =
             resizeFrame(24, 80)
                 <> keysFrame("a")
@@ -1809,8 +1790,6 @@ let holdsTheResizesOfItsAttach =
             let closing = messages(client, 2);
             Right(#(attached, held, answered, again, next, closing, ended()))
         };
-        kill(Process.fromAddress(session));
-        kill(Process.fromAddress(sessions.address));
         Test.equal(result,
                    Right(#(attachedText("new"),
                            ["Keys(a)", "Extend", "Stop", "Keys(b)", "Resize(31, 101)"],
@@ -1844,6 +1823,5 @@ let closesAnUnansweredAttach =
             let end = ended();
             Right(#(attach, closing, end, Clock.monotonic() - since >= 200))
         };
-        kill(Process.fromAddress(sessions.address));
         Test.equal(result, Right(#("attached", ["Close(1011)", "closed"], "Returned", true)))
     })

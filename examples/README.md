@@ -12,11 +12,11 @@ The examples, by topic: what each shows and how it is run. There is one, a site.
 - `404.html`, the page for a path that leads nowhere;
 - the shell page, `shell.html`, a terminal in the browser.
 
-The shell page's script, `shell.js`, imports the server's client from the configuration's `shell.client`, `/shell/client.js`. The page writes its sentence on a session's life from the server's limits, which the client gives it.
+The shell page's script, `shell.js`, imports the server's client from the configuration's `shell.client`, `/shell/client.js`. The page's sentence on how long a session lives is written from the server's limits, which the client gives the page.
 
-The configuration has two listeners on 127.0.0.1. The plain one, on port 8080, serves the site and the shell. The redirect one, on 8081, answers 301 to `https://localhost/` and serves the ACME challenge from `acme/`. It serves the host `localhost` and redirects `www.localhost`. Every response carries `X-Content-Type-Options: nosniff` and a `Content-Security-Policy` that admits the site's own scripts and styles, the WebSocket back to it, and the inline styles xterm.js writes as it draws the terminal.
+The configuration has two listeners on 127.0.0.1. The plain one, on port 8080, serves the site and the shell. The redirect one, on 8081, answers 301 to `https://localhost/` and serves the ACME challenge from `acme/`. The configuration serves the host `localhost` and redirects `www.localhost`. Every response carries `X-Content-Type-Options: nosniff` and a `Content-Security-Policy` that admits the site's own scripts and styles, the WebSocket back to it, and the inline styles xterm.js writes as it draws the terminal.
 
-The shell runs `ern shell` under a terminal, at most four at once, whatever their addresses, and ten starts within an hour from one address. A start past a cap is refused, and the page says *unavailable*. A session counts toward the four until it ends, at Stop, at its program's exit or at its deadline, a closed tab ending none, and a start counts for the hour however its session ends. A session lives three minutes from its last key or Extend; a minute before its end the page shows the time and an Extend button.
+The shell runs `ern shell` under a terminal, at most four at once, whatever their addresses, and ten starts within an hour from one address. A start past a cap is refused, and the page says *unavailable*. It says so too where `ern shell` cannot start, and standard error then has `cannot start ern: ` and the error. A session counts toward the four until it ends, at Stop, at its program's exit or at its deadline. Closing the tab does not end it. A start counts toward the ten for the hour, however its session ends. A session lives three minutes from its last key or Extend; a minute before its end the page shows the time and an Extend button.
 
 ## Running it
 
@@ -24,11 +24,13 @@ The shell runs `ern shell` under a terminal, at most four at once, whatever thei
 make run
 ```
 
-`make run` builds the server and serves the site until it is ended. The first time, it fetches xterm.js and its fit addon from registry.npmjs.org by `curl` into `root/xterm/`, each script's MIT license beside it as `xterm.js.LICENSE.txt` and `addon-fit.js.LICENSE.txt`. Ctrl-C ends the server at once. `kill -TERM` of its process, which `pgrep -f ernest_httpd.erc` finds, ends it in order. The run then writes `the end waits for 1 subscriber: ErnestHttpd.main` and `the subscriber ErnestHttpd.main answered` on standard error, as Ernest's deployment guide says, and make then writes its own `Terminated`. `ern` must be on `PATH`, since the shell's command names it; `ERN=path/to/ern make run` puts that one first. It runs from a checkout or an unpacked archive, and not from the copy `make install` puts under `share/doc/`, which has no `xterm/`.
+`make run` builds the server and serves the site until it is ended. The first time, it fetches xterm.js and its fit addon from registry.npmjs.org by `curl` into `root/xterm/`, each script's MIT license beside it as `xterm.js.LICENSE.txt` and `addon-fit.js.LICENSE.txt`. Without them, the shell page says *the terminal is missing: make xterm fetches it*. `ern` must be on `PATH`, since the shell's command names it; `ERN=path/to/ern make run` puts that one first. It runs from a checkout or an unpacked archive, and not from the copy `make install` puts under `share/doc/`, which has no `xterm/`.
+
+Ctrl-C ends the server at once. `kill -TERM` of its process ends it in order. `pgrep -f ernest_httpd.erc` finds that process, and every other server of the program on the machine too. The run then writes `the end waits for 1 subscriber: ErnestHttpd.main` and `the subscriber ErnestHttpd.main answered` on standard error, as Ernest's deployment guide says, and make then writes its own line, ending in `Terminated`.
 
 The example's shell is `ern shell` run as the server's own user, with no container around it. It runs as you, with your files and whatever else your user may reach, and your `PATH` and `HOME` are its only variables. What it starts by `setsid` outlives the session. Any process of the machine may open it, since any may send the origin `http://localhost:8080`. It is for a machine you alone use, and never for the internet, where a site's command runs its program in a container instead.
 
-Open http://localhost:8080 in a browser, and not http://127.0.0.1:8080: the configuration serves the host `localhost` alone and answers another 421, and the shell takes the origin `http://localhost:8080` alone. A copy of the configuration on other ports is served once a first `make run` has fetched xterm.js and made the log's directory. The copy changes `shell.origins` with its ports. Otherwise its shell page says only *disconnected*: the upgrade is answered 403, which the access log alone shows. The shell's cookie, `__Host-shell`, is `Secure`, which a browser keeps from `localhost` over plain HTTP as from a site over TLS. The pages link each other, and the shell page's Stop ends the session, Restart starts a new one, and the status line says why the session ended.
+Open http://localhost:8080 in a browser, and not http://127.0.0.1:8080: the configuration serves the host `localhost` alone and answers another 421, and the shell takes the origin `http://localhost:8080` alone. To serve a copy of the configuration on other ports, run `make run` once first, which fetches xterm.js and makes the log's directory. The copy must change `shell.origins` to its ports. Otherwise its shell page says only *disconnected*: the upgrade is answered 403, which the access log alone shows. The shell's cookie, `__Host-shell`, is `Secure`. A browser keeps it from `localhost` over plain HTTP as it keeps one from a site over TLS, since it counts `localhost` as secure. The pages link each other, and the shell page's Stop ends the session, Restart starts a new one, and the status line says why the session ended.
 
 ## Your own site
 
@@ -44,7 +46,7 @@ A configuration without `shell` serves the site's files alone, with no WebSocket
 
 ## What curl shows
 
-What a browser does not show, a request each, with what it answers; the headers every response carries, `Date` and the configuration's two, are left out of the comments. Run them from the checkout, while `make run` serves the site:
+Below are requests whose answers a browser does not show, each with what it answers. The comments leave out the headers every response carries: `Date` and the configuration's two. Run them from the checkout, while `make run` serves the site:
 
 ```
 # the directory without its slash: 301, Location: /guide/, no body

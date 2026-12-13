@@ -398,8 +398,8 @@ fn isBreaking(codePoint : Int) : Bool =
 //
 
 // What a target asks for: its path and its query as Http.target writes them,
-// the characters G.11 names percent-encoded; the path it names under the
-// root; and whether it asks for a directory.
+// the characters `Http`'s design §6 names percent-encoded; the path it
+// names under the root; and whether it asks for a directory.
 type Asked = Asked(written : String, query : Option(String), path : Path, asksDirectory : Bool)
 
 // The target read and its path placed under the root by Http.filePath, or
@@ -969,10 +969,11 @@ let refusesPaths =
                                   fn(target) = getting(withPage, target, plainError(400)))))
 
 // design §5: the path and the query are as Http.target reads them, each
-// character G.11 names and each `%` not before two hexadecimal digits
-// percent-encoded: a segment that holds one is decoded to the name as the
-// client wrote it, a query that holds one is ignored, and a directory's 301
-// has the path so encoded as its Location, which names the directory.
+// character `Http`'s design §6 names and each `%` not before two
+// hexadecimal digits percent-encoded: a segment that holds one is decoded
+// to the name as the client wrote it, a query that holds one is ignored,
+// and a directory's 301 has the path so encoded as its Location, which
+// names the directory.
 let readsEncodedTargets =
     Test.Case(name = "reads a target with characters Http.target encodes", run = fn() = {
         let untyped = fn(body) = fileAnswer("application/octet-stream", body);
@@ -1030,12 +1031,13 @@ let readsAbsoluteForm =
                           getting(withPage, "http://ernest-lang.org/docs", redirect("/docs/"))]))
 
 // design §5: pathAndQuery answers the target's path and query as
-// Http.target reads them, each character G.11 names and each `%` not before
-// two hexadecimal digits percent-encoded: an origin-form target whole, an
-// absolute-form one after its scheme and its authority, `/` for its empty
-// path, before a query or not; and None for a target of another form, an
-// OPTIONS's `*` and an authority that names userinfo among them. Those two
-// are a regression test's cases, written after the code.
+// Http.target reads them, each character `Http`'s design §6 names and
+// each `%` not before two hexadecimal digits percent-encoded: an
+// origin-form target whole, an absolute-form one after its scheme and its
+// authority, `/` for its empty path, before a query or not; and None for a
+// target of another form, an OPTIONS's `*` and an authority that names
+// userinfo among them. Those two are a regression test's cases, written
+// after the code.
 let readsPathAndQuery =
     Test.Case(name = "reads a target's path and query",
               run = fn() =

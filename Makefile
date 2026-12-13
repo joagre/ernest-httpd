@@ -15,9 +15,9 @@
 #   make run      runs the program through its launcher with the arguments
 #                 RUN_ARGS names, after the targets RUN_NEEDS names, none by
 #                 default
-#   make smoke    the smoke test against the deployed site whose canonical
-#                 host HOST names, the checks its configuration, which
-#                 CONFIG names, takes: make smoke HOST=ernest-lang.org
+#   make smoke    the smoke test against a deployed site: HOST names its
+#                 canonical host and CONFIG its configuration, which decides
+#                 the checks: make smoke HOST=ernest-lang.org
 #                 CONFIG=path/to/config.json
 #   make lib      fills lib/: each package package.conf names unpacked there
 #                 from its archive by ern unpack, and then, in a checkout and

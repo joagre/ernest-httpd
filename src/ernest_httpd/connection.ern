@@ -1682,12 +1682,9 @@ fn framed(client : Address(Tcp.SocketMsg),
             }
       | Right(#(messages, rest)) -> {
             let shown = List.map(List.take(messages, count), fn(message) = match message {
-                WebSocket.Pong(bytes) ->
-                    "Pong(" <> Option.withDefault(String.fromUtf8(bytes), "?") <> ")"
-              | WebSocket.Close(code = Some(code)) ->
-                    "Close(\{code})"
-              | other ->
-                    Io.show(other)
+                WebSocket.Pong(bytes) -> "Pong(" <> String.fromUtf8Lossy(bytes) <> ")"
+              | WebSocket.Close(code = Some(code)) -> "Close(\{code})"
+              | other -> Io.show(other)
             });
             shown <> framed(client, rest, <<>>, count - List.size(shown))
         }

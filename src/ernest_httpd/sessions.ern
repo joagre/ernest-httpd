@@ -23,12 +23,12 @@
 /// A session calls the sessions as its end begins, `SessionEnding`: its
 /// cookie names it no more, and the call is then answered, so that every
 /// attach passed to the session before stands in its mailbox, told its
-/// end's code. The session is counted among the live until it has ended,
-/// and an attach under its cookie meanwhile waits, held in order with any
-/// other under that cookie, until it has ended, and is then taken as any
-/// attach is, so that a visitor's restart starts its session in the place
-/// of the one ending and never meets `most-at-once` or `per-address`, nor
-/// runs two programs at once; it counts a start, as any start does.
+/// end's code. The session is counted among the live until it has ended.
+/// Meanwhile an attach under its cookie waits, in order with any other
+/// under that cookie. Once the session has ended, the attach is taken as
+/// any attach is. So a visitor's restart starts its session in the place
+/// of the one ending: it never meets `most-at-once` or `per-address`, and
+/// never runs two programs at once. It counts a start, as any start does.
 ///
 /// `Stop` tells each attach waiting `Unavailable` and ends every session
 /// with 1001, which closes every shell attached, and answers once each has
@@ -348,7 +348,7 @@ fn heard(name : String, text : String, acc : String) : String receiving Seen =
         acc
     else receive {
         Heard(shell = from, told = Session.Output(bytes)) when from == name ->
-            heard(name, text, acc <> Option.withDefault(String.fromUtf8(bytes), "?"))
+            heard(name, text, acc <> String.fromUtf8Lossy(bytes))
       | after 5000 ->
             "\{acc} and nothing more"
     }
@@ -410,7 +410,7 @@ fn shown(told : Session.Told) : String =
         Session.Attached(attachment = Session.New) -> "Attached(New)"
       | Session.Attached(attachment = Session.Joined) -> "Attached(Joined)"
       | Session.Unavailable -> "Unavailable"
-      | Session.Output(bytes) -> "Output(" <> Option.withDefault(String.fromUtf8(bytes), "?") <> ")"
+      | Session.Output(bytes) -> "Output(" <> String.fromUtf8Lossy(bytes) <> ")"
       | Session.Resized -> "Resized"
       | Session.Warning(seconds) -> "Warning(\{seconds})"
       | Session.Ended(code) -> "Ended(\{code})"
@@ -423,7 +423,7 @@ fn stop(sessions : Sessions) : Bool =
 
 // What was written to standard error, as text.
 fn written(captured : Test.Captured) : String =
-    Option.withDefault(String.fromUtf8(captured.stderr), "?")
+    String.fromUtf8Lossy(captured.stderr)
 
 // design §12: an attach whose cookie names a live session is passed to
 // it, which takes it over; another cookie starts a session while fewer

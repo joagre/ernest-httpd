@@ -518,7 +518,7 @@ fn servedOn(server : Address(Os.ProgramMsg),
             port : Int) : Either(String, #(List(String), Bool)) receiving Heard = {
     let listening <- Either.mapLeft(Tcp.listen("127.0.0.1", 0), Io.errorText);
     let me = self();
-    let acceptor = spawn(fn() = accepting(listening, me));
+    let _ = spawn(fn() = accepting(listening, me));
     let outcome = {
         let reportPort <- Either.mapLeft(Tcp.port(listening), Io.errorText);
         let #(browser, reader) <- browsed(port, reportPort);
@@ -527,7 +527,6 @@ fn servedOn(server : Address(Os.ProgramMsg),
         Right(lines)
     };
     Tcp.closeListener(listening);
-    kill(Process.fromAddress(acceptor));
     outcome
 }
 

@@ -304,10 +304,11 @@ fn ran(runs : List(Os.Command)) : List(Either(Io.Error, Os.Finished)) =
 // An outcome as the tests compare it: the status, standard output and
 // standard error.
 fn compared(outcome : Either(Io.Error, Os.Finished)) : Either(Io.Error, #(Int, String, String)) =
-    Either.map(outcome, fn(finished) = {
-        let text = fn(bytes) = Option.withDefault(String.fromUtf8(bytes), "?");
-        #(finished.status, text(finished.stdout), text(finished.stderr))
-    })
+    Either.map(outcome,
+               fn(finished) =
+                   #(finished.status,
+                     String.fromUtf8Lossy(finished.stdout),
+                     String.fromUtf8Lossy(finished.stderr)))
 
 // The usage line the program refuses a command line with.
 let usage : String = "usage: ernest_httpd [--config-dir dir] config.json\n"
@@ -476,8 +477,7 @@ fn got(socket : Address(Tcp.SocketMsg),
        host : String) : Either(Io.Error, String) = {
     let #(response, body) <- Smoke.get(socket, target, host, 5000);
     let text =
-        Http.header(response.headers, "Location")
-            |> Option.withDefault(Option.withDefault(String.fromUtf8(body), "?"));
+        Http.header(response.headers, "Location") |> Option.withDefault(String.fromUtf8Lossy(body));
     Right("\{response.status} \{text}")
 }
 
@@ -576,7 +576,7 @@ fn shellClient(port : Int)
     Right(#(response.status,
             Http.header(response.headers, "Set-Cookie") != None,
             attached,
-            Option.withDefault(String.fromUtf8(output), "?"),
+            String.fromUtf8Lossy(output),
             socket,
             decoder))
 }
@@ -665,9 +665,9 @@ let servesAndEnds = Test.Case(name = "serves the site and ends in order", run = 
                                "\"GET /a.txt HTTP/1.1\" 200 5",
                                "\"GET /a.txt HTTP/1.1\" 200 5",
                                "\"GET /a.txt HTTP/1.1\" 421 24",
-                               "\"GET /docs?page=2 HTTP/1.1\" 301 0",
-                               "\"GET /shell HTTP/1.1\" 101 0",
-                               "\"GET /shell HTTP/1.1\" 101 0"],
+                               "\"GET /docs?page=2 HTTP/1.1\" 301 -",
+                               "\"GET /shell HTTP/1.1\" 101 -",
+                               "\"GET /shell HTTP/1.1\" 101 -"],
                               true)))))
 })
 
@@ -748,9 +748,7 @@ let servesTheExample = Test.Case(name = "serves the example site", run = fn() = 
     let result = {
         let log = "\{scratch}/example-access.log";
         let text <- example("config.json");
-        let path <-
-            written("example.json",
-                    logMoved(portsZeroed(Option.withDefault(String.fromUtf8(text), "")), log));
+        let path <- written("example.json", logMoved(portsZeroed(String.fromUtf8Lossy(text)), log));
         let _ <- removed(Path(log));
         // the rule the configuration breaks named where it breaks one
         let config <-

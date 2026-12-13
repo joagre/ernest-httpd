@@ -8,6 +8,8 @@ Each release's note, newest first, from the first release on. Between releases t
 - A checkout fetches `http` 0.2.0 into `lib/` before `make`, where it fetched 0.1.0, as the README's *Building* says: §13.
 - A program that calls the modules writes `Option` where it wrote `Optional`, in `Config.host`, `Static.pathAndQuery`, `AccessLog.line`, `Hosts.host`, `WebSocket.encodeMasked` and the types that hold one, and its own `package.conf` names `http` 0.2.0: §4, §5, §6, §8, §9, §10.
 - The archive and the installation leave out `assets/social.png`, the repository's social preview, which GitHub takes from its settings: §13.
+- The access log writes `-` as a line's size where no byte of a body went, a 301, a 304 or a `HEAD`'s answer among them, where it wrote `0`, as Common Log Format does: §8.
+- The example's shell page says *the terminal is missing: make xterm fetches it* where xterm.js has not been fetched, where it said *connecting* for ever, as the example's README says.
 - An installation runs the smoke test with no archive and from any directory, `ern run --package-dir PREFIX/lib/ernest_httpd PREFIX/lib/ernest_httpd/build/ernest_httpd/smoke.erc` and the host and the configuration's path `make smoke` takes: §13.
 - `sudo make install` leaves the compiled modules, the program's and each package's, and the documents root's, where they kept the owner of the files they were copied from, and a document that cannot be copied fails the install, where it was left out: §13.
 

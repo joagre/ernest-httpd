@@ -12,9 +12,10 @@
 /// - over plain HTTP on the port of its first `redirect` listener, the host
 ///   dialed without a port it names;
 /// - and the shell's, where the configuration has a `shell`, at its path,
-///   from the origin a page of the site sends: `https://` and the canonical
-///   host's host, as `Config.host` reads it, in ASCII lower case and an IPv6
-///   address in its brackets, with `:` and the port where it is not 443.
+///   with the origin a page of the site sends. The origin is `https://`
+///   and the canonical host as `Config.host` reads it, in ASCII lower case
+///   and an IPv6 address in its brackets. Where the port is not 443, `:`
+///   and the port follow.
 ///
 /// It prints each check's line, the check's name and `: ok`, or
 /// `: failed: ` and what came, and exits with the status 0 where every
@@ -28,8 +29,8 @@
 ///   `redirect-hosts must not be empty: []` and
 ///   `listeners must hold a tls listener and a redirect listener`.
 ///
-/// The rules of the file system's are not checked, since the files they
-/// name are the machine's.
+/// The configuration is read by `Config.parse`, so no rule on a file it
+/// names is checked: those files are on the deployed machine.
 ///
 /// `checks` runs the same checks against any site, over the scheme its port
 /// takes, `https` or `http`, dialing the host without a port it names and
@@ -328,12 +329,12 @@ fn shellOver(socket : Address(Tcp.SocketMsg),
     // the server's messages, a piece of the terminal's output each, of at
     // most 1 MiB
     let decoder = WebSocket.decoder(WebSocket.FromServer, 1048576);
-    let #(attached, _, rest) <- readOutput(socket, decoder, carried, holdsTheAnswer, answerMs);
+    let #(attached, _, decoder) <- readOutput(socket, decoder, carried, holdsTheAnswer, answerMs);
     let _ <- if attached == "new" then Right(Unit) else Left("attached \{attached}, not new");
     let _ <-
         Either.mapLeft(Tcp.write(socket, masked(WebSocket.Text("{\"stop\": true}")), socketMs),
                        Io.errorText);
-    let code <- closeCode(socket, rest, <<>>);
+    let code <- closeCode(socket, decoder, <<>>);
     if code == 4004 then Right(Unit) else Left("Close(\{code})")
 }
 
@@ -349,7 +350,7 @@ fn holdsTheAnswer(output : Bytes) : Bool =
 fn closeCode(socket : Address(Tcp.SocketMsg),
              decoder : WebSocket.Decoder,
              carried : Bytes) : Either(String, Int) = {
-    let #(messages, rest) <- Either.mapLeft(WebSocket.decode(decoder, carried), Io.show);
+    let #(messages, decoder) <- Either.mapLeft(WebSocket.decode(decoder, carried), Io.show);
     match List.filter(messages, fn(message) = !isBinary(message)) {
         WebSocket.Close(code = Some(code)) :: _ ->
             Right(code)
@@ -357,7 +358,7 @@ fn closeCode(socket : Address(Tcp.SocketMsg),
             Left(Io.show(message))
       | [] ->
             match Tcp.read(socket, socketMs) {
-                Right(bytes) -> closeCode(socket, rest, bytes)
+                Right(bytes) -> closeCode(socket, decoder, bytes)
               | Left(Io.Closed) -> Left("closed")
               | Left(error) -> Left(Io.errorText(error))
             }
@@ -446,19 +447,19 @@ fn outputUntil(socket : Address(Tcp.SocketMsg),
                attached : Option(String),
                acc : Bytes,
                time : Int) : Either(String, #(String, Bytes, WebSocket.Decoder)) = {
-    let #(messages, rest) <-
+    let #(messages, decoder) <-
         Either.mapLeft(WebSocket.decode(decoder, carried),
                        fn(error) = following(acc, Io.show(error)));
     let #(word, output) <- List.tryFold(messages, #(attached, acc), taken);
     let left = time - Clock.monotonic();
     match word {
         Some(said) when test(output) ->
-            Right(#(said, output, rest))
+            Right(#(said, output, decoder))
       | _ when left <= 0 ->
             Left(following(output, "nothing more within the time"))
       | _ ->
             match Tcp.read(socket, left) {
-                Right(bytes) -> outputUntil(socket, rest, bytes, test, word, output, time)
+                Right(bytes) -> outputUntil(socket, decoder, bytes, test, word, output, time)
               | Left(Io.Timeout) -> Left(following(output, "nothing more within the time"))
               | Left(error) -> Left(following(output, Io.errorText(error)))
             }
@@ -991,10 +992,6 @@ let takesThePortsOfTheConfiguration =
                      "https://ernest-lang.org:8443"))
     })
 
-// What a test's process takes: a run of `ern run` on this module's
-// compiled form, by the index of its arguments.
-type Ran = Ran(index : Int, outcome : Either(Io.Error, Os.Finished))
-
 // design §13: the program refuses a command line of another count of
 // arguments than two, none, one and three, with the usage on standard
 // error, nothing on standard output, and the status 2; and a configuration
@@ -1045,37 +1042,26 @@ let refusesTheCommandLine = Test.Case(name = "refuses a command line it cannot t
 
 // Each command line run by `ern run` on the module's compiled form, at
 // once, each in a process of its own: its status, its standard output and
-// its standard error, in the order of the command lines.
+// its standard error, in the order of the command lines, a run whose
+// process did not return answered Other with how it ended.
 fn ranSmoke(runs : List(List(String)))
-    : List(Either(Io.Error, #(Int, Option(String), Option(String)))) receiving Ran = {
-    let me = self();
-    List.forEach(List.indexed(runs), fn(#(index, arguments)) = {
-        let _ =
-            spawn(fn() =
-                      send(me,
-                           Ran(=index,
-                               outcome = Os.run(Os.command("ern",
-                                                           ["run", "build/ernest_httpd/smoke.erc"]
-                                                               <> arguments),
-                                                30000))));
-        Unit
-    });
-    List.map(List.indexed(runs), fn(#(wanted, _)) = receive {
-        Ran(=index, =outcome) when index == wanted ->
-            Either.map(outcome,
-                       fn(finished) =
-                           #(finished.status,
-                             String.fromUtf8(finished.stdout),
-                             String.fromUtf8(finished.stderr)))
-      | after 60000 ->
-            Left(Io.Timeout)
-    })
+    : List(Either(Io.Error, #(Int, Option(String), Option(String)))) = {
+    let command =
+        fn(arguments) = Os.command("ern", ["run", "build/ernest_httpd/smoke.erc"] <> arguments);
+    let compared =
+        fn(finished : Os.Finished) =
+            #(finished.status, String.fromUtf8(finished.stdout), String.fromUtf8(finished.stderr));
+    List.map(Process.runEach(runs, fn(arguments) = Os.run(command(arguments), 30000)),
+             fn(ended) = match ended {
+                 Right(outcome) -> Either.map(outcome, compared)
+               | Left(reason) -> Left(Io.Other(Io.show(reason)))
+             })
 }
 
 // The text of a file of the repository, by its path; "" where it cannot be
 // read.
 fn text(path : String) : String =
     match Fs.read(Path(path), 5000) {
-        Right(bytes) -> Option.withDefault(String.fromUtf8(bytes), "")
+        Right(bytes) -> String.fromUtf8Lossy(bytes)
       | Left(_) -> ""
     }

@@ -145,7 +145,8 @@ export fn decide(config : Config.Config,
 
 // A challenge's target on the challenge site: the path and query after
 // /.well-known/acme-challenge, where a `/` follows it; None for another.
-// A target is visible ASCII (G.11), each character a grapheme of its own.
+// A target is visible ASCII (`Http`'s design §5), each character a
+// grapheme of its own.
 fn challenged(pathAndQuery : String) : Option(String) =
     match String.stripPrefix(pathAndQuery, "/.well-known/acme-challenge") {
         Some(rest) when String.startsWith(rest, "/") -> Some(rest)
@@ -535,9 +536,9 @@ let servesTheChallenge =
 
 // design §9: a 301's Location is https://, the canonical host as the
 // configuration writes it, and the target's path and query as
-// Static.pathAndQuery reads them, each character G.11 names percent-encoded
-// and an encoding kept, `/` for an absolute-form target's empty path; a
-// target of another form answers 400 where a 301 is due.
+// Static.pathAndQuery reads them, each character `Http`'s design §6 names
+// percent-encoded and an encoding kept, `/` for an absolute-form target's
+// empty path; a target of another form answers 400 where a 301 is due.
 let writesTheRedirect =
     Test.Case(name = "writes a redirect's location",
               run = fn() =

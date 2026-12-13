@@ -16,16 +16,12 @@ const words = {
     lost: "disconnected",
 };
 
-const terminal = new Terminal();
-const fit = new FitAddon.FitAddon();
-terminal.loadAddon(fit);
-terminal.open(document.getElementById("terminal"));
-fit.fit();
-
 const statusLine = document.getElementById("status");
 const warning = document.getElementById("warning");
 const left = document.getElementById("left");
 const encoder = new TextEncoder();
+let terminal = null; // xterm.js's terminal, once the page has opened it
+let fit = null; // its fit addon
 let session = null; // the session under way, null once it has ended
 let restarting = false;
 
@@ -112,6 +108,17 @@ function loaded(client) {
     connect(client);
 }
 
-import("/shell/client.js").then(loaded, () => {
-    statusLine.textContent = "the client did not load";
-});
+// The terminal opened and the client imported, where xterm.js and its fit
+// addon loaded; make xterm fetches them into the site.
+if (typeof Terminal === "undefined" || typeof FitAddon === "undefined") {
+    statusLine.textContent = "the terminal is missing: make xterm fetches it";
+} else {
+    terminal = new Terminal();
+    fit = new FitAddon.FitAddon();
+    terminal.loadAddon(fit);
+    terminal.open(document.getElementById("terminal"));
+    fit.fit();
+    import("/shell/client.js").then(loaded, () => {
+        statusLine.textContent = "the client did not load";
+    });
+}

@@ -27,4 +27,4 @@ The lines stand under headings by what meets them, and a new line goes in its fa
 
 ## The repository's own tests and tools
 
-- **`tools/docs.ern` reads Markdown by its own rules, but for code spans and fences.** A backtick escaped by `\` still opens or closes a span, a span runs on into a heading or a list item that follows its line with no blank line between, a line that begins with three backticks and holds another opens a fence where CommonMark reads a span, and an indented code block is read as prose, so the checker can pass over a path or check one that is code. It waits for Ernest's `Markdown.parse` to give each block its line, the template's ask, Ernest's issue 20.
+- **`tools/docs.ern` reads a table directly under a paragraph's line as the paragraph's text.** Ernest's `Markdown` begins a table only after a blank line or another block (report Appendix G.2), where GitHub draws one, so the table's words count toward the paragraph's 150 and, on a first reader's page, its last sentence's 35, and a path in it is reported at the paragraph's first line.

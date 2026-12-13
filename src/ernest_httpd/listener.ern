@@ -331,15 +331,15 @@ fn got(socket : Address(Tcp.SocketMsg),
        target : String,
        headers : List(Http.Header),
        ms : Int) : Either(String, #(Int, Int)) = {
-    let _ <- requested(socket, target, headers);
+    let _ <- requestWritten(socket, target, headers);
     response(socket, ms)
 }
 
 // A GET of the target naming the host `localhost`, with the headers,
 // written to the socket, or the error.
-fn requested(socket : Address(Tcp.SocketMsg),
-             target : String,
-             headers : List(Http.Header)) : Either(String, Unit) = {
+fn requestWritten(socket : Address(Tcp.SocketMsg),
+                  target : String,
+                  headers : List(Http.Header)) : Either(String, Unit) = {
     let request =
         Http.Request(method = "GET",
                      =target,
@@ -403,27 +403,49 @@ let capsAddresses = Test.Case(name = "closes a connection past an address's cap"
     Test.equal(result, Right(#(#(200, 5), "closed", #(200, 5), "closed", #("Returned", true))))
 })
 
+// Whether a process was spawned in the function of this module named, as
+// the acceptor is in serve and a connection in admitted.
+fn spawnedIn(function : String) : (Process) -> Bool =
+    fn(process) = match Process.status(process) {
+        Some(status) -> String.startsWith(status.site, "ErnestHttpd.Listener.\{function}:")
+      | None -> false
+    }
+
+// Whether a process waits in a receive with nothing in its mailbox.
+fn isIdle(status : Process.Status) : Bool =
+    match status {
+        Process.Status(queued = 0, activity = Process.Receiving) -> true
+      | _ -> false
+    }
+
 // design §7: with its cap of connections open the listener accepts none,
-// and a connection waits in the host's backlog until one ends: its request
-// is answered nothing within 300 milliseconds, a read of its socket that
-// takes nothing (Appendix E.18), and is answered once the first ends.
+// and a connection waits in the host's backlog until one ends. Once the
+// first connection is served, the listener and its acceptor both wait in a
+// receive with nothing in their mailboxes, the acceptor not in Tcp.accept
+// and so asked for no connection; a second connection's request is then
+// answered once the first ends.
 let capsConnections =
     Test.Case(name = "holds a connection past the cap until one ends", run = fn() = {
         let result = {
             let #(listener, port) <- listening(60000, 1, 4);
             let first <- client(port);
             let one <- got(first, "/a.txt", [], 5000);
+            let acceptor <-
+                Either.fromOption(List.find(Process.live(), spawnedIn("serve")), "no acceptor");
+            let atCap =
+                Test.reaches([Process.fromAddress(listener), acceptor],
+                             fn(statuses) = List.all(statuses, isIdle),
+                             5000);
             let second <- client(port);
-            let _ <- requested(second, "/a.txt", []);
-            let held = Either.mapLeft(Tcp.read(second, 300), Io.errorText);
+            let _ <- requestWritten(second, "/a.txt", []);
             let two <- got(first, "/a.txt", [close], 5000);
             let three <- response(second, 5000);
             let four <- got(second, "/a.txt", [close], 5000);
-            Right(#(one, held, two, three, four, prompt(stopped(listener))))
+            Right(#(one, atCap, two, three, four, prompt(stopped(listener))))
         };
         Test.equal(result,
                    Right(#(#(200, 5),
-                           Left("timed out"),
+                           Test.Passed,
                            #(200, 5),
                            #(200, 5),
                            #(200, 5),
@@ -562,14 +584,6 @@ let endsWritingPieces =
         Test.equal(result, Right(#(200, #("Returned", true), "fewer than the size", [])))
     })
 
-// Whether a process was spawned in the function of this module named, as
-// the acceptor is in serve and a connection in admitted.
-fn spawnedIn(function : String) : (Process) -> Bool =
-    fn(process) = match Process.status(process) {
-        Some(status) -> String.startsWith(status.site, "ErnestHttpd.Listener.\{function}:")
-      | None -> false
-    }
-
 // The wait until the connection waits in a call of its own socket, as a
 // write does that the host holds back (Appendix E.18, E.21).
 fn waitsOnItsSocket(connection : Process) : Test.Result =
@@ -659,12 +673,13 @@ let endsAWaitingWrite =
     })
 
 // design §7: an acceptor that ends before the stop, here killed wherever it
-// stands in its round, ends the listener, which returns, no process of the
-// acceptor's is left, and nothing is said. The listener spawns the
-// acceptor before its first receive, so the test finds the acceptor once
-// the listener waits there. A regression test, written after the code; it
-// does not cover a close of the socket by another process, which §7 rules
-// out.
+// stands in its round, ends the listener, which closes the socket and
+// returns, no process of the acceptor's is left, and nothing is said. The
+// test's process opened the socket and owns it, so that it closes by the
+// listener's close alone. The listener spawns the acceptor before its first
+// receive, so the test finds the acceptor once the listener waits there. A
+// regression test, written after the code; it does not cover a close of the
+// socket by another process, which §7 rules out.
 let endsWithItsAcceptor = Test.Case(name = "ends when its acceptor ends", run = fn() = {
     let #(result, captured) = Test.capture(fn() = {
         let _ <- Either.mapLeft(prepared(), Io.errorText);
@@ -694,10 +709,14 @@ let endsWithItsAcceptor = Test.Case(name = "ends when its acceptor ends", run = 
             Ended(down) -> Io.show(down.reason)
           | after 5000 -> "no end"
         };
-        Right(#(spawned, acceptorEnd, end, List.any(Process.live(), spawnedIn("serve"))))
+        Right(#(spawned,
+                acceptorEnd,
+                end,
+                List.any(Process.live(), spawnedIn("serve")),
+                Tcp.port(socket)))
     });
     Test.equal(#(result, String.fromUtf8(captured.stderr)),
-               #(Right(#(Test.Passed, "Killed", "Returned", false)), Some("")))
+               #(Right(#(Test.Passed, "Killed", "Returned", false, Left(Io.Closed))), Some("")))
 })
 
 // The tests' configuration with the idle deadline and the caps given,
@@ -719,14 +738,10 @@ fn errorLine(program : Address(Os.ProgramMsg), acc : String) : Either(Io.Error, 
             Right(line)
       | None ->
             match Os.read(program, 30000) {
-                Right(Os.Stderr(bytes)) ->
-                    errorLine(program, acc <> Option.withDefault(String.fromUtf8(bytes), "?"))
-              | Right(Os.Stdout(_)) ->
-                    errorLine(program, acc)
-              | Right(Os.Exited(status)) ->
-                    Left(Io.Other("exited with \{status} after \{acc}"))
-              | Left(error) ->
-                    Left(error)
+                Right(Os.Stderr(bytes)) -> errorLine(program, acc <> String.fromUtf8Lossy(bytes))
+              | Right(Os.Stdout(_)) -> errorLine(program, acc)
+              | Right(Os.Exited(status)) -> Left(Io.Other("exited with \{status} after \{acc}"))
+              | Left(error) -> Left(error)
             }
     }
 
