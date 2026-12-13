@@ -58,7 +58,7 @@ The `curl` line fetches the one package the program loads, `http`, whose digest 
 
 ## Building
 
-It needs [Ernest](https://ernest-lang.org) on your `PATH`, the release `package.conf` names or a later one. Before Ernest's 1.0 a later release may refuse the program, and the program is then brought to that release. An older `ern` from 0.13 on stops `make` with lines that name both releases. For 0.13.0 the first is `ern build: package.conf: written for ern from 0.14.0, and this is ern 0.13.0`. One before 0.11 stops it at its first step, `ern unpack`, with `ern: no job unpack`. Releases 0.11 and 0.12 stop it at that step too, since their own library holds `Http`: `ern unpack: package.conf: the entry for http names Http, which a library of the toolchain's own provides`.
+It needs [Ernest](https://ernest-lang.org) on your `PATH`: the release this repository's `package.conf` names, or a later one. A checkout needs git too, and `make release` needs `sha256sum`. Before Ernest's 1.0 a later release may refuse the program, and the program is then brought to that release. An older `ern` from 0.13 on stops `make` with lines that name both releases. For 0.13.0 the first is `ern build: package.conf: written for ern from 0.14.0, and this is ern 0.13.0`. One before 0.11 stops it at its first step, `ern unpack`, with `ern: no job unpack`. Releases 0.11 and 0.12 stop it at that step too, since their own library holds `Http`: `ern unpack: package.conf: the entry for http names Http, which a library of the toolchain's own provides`.
 
 `ERN=path/to/ern make` names another `ern`, and its directory stands first on `PATH` for everything the build starts. The tests and the example's shell run `ern` by its name, so they find the file `ERN` names only where that file is called `ern`. For a file of another name, make a link called `ern` to it, and name the link with `ERN=`. An Ernest installed under a prefix of your own, by `make install PREFIX=<prefix>` in its unpacked archive, builds the program with `ERN=<prefix>/bin/ern make`. `make test` needs Chromium too, `chromium` on `PATH`, Debian's package of that name, since the client's test runs the client in it.
 
@@ -77,8 +77,9 @@ make smoke      # the smoke test against a deployed site: HOST names its canonic
                 # redirect listener, a redirect host and a certificate the system's bundle
                 # verifies, as the Smoke module's page, build/doc/ernest_httpd/smoke.md
                 # after make doc, says
-make release    # in a checkout: the archive, build/ernest_httpd-VERSION.tar.gz, and its
-                # checksum beside it; needs a released ern, and every file it carries committed
+make release    # in a checkout: make test, then the archive, build/ernest_httpd-VERSION.tar.gz,
+                # and its checksum beside it; needs a released ern, and every file it carries
+                # committed
 make install    # builds, then installs under PREFIX, /usr/local by default, from a
                 # checkout or an unpacked archive: make install PREFIX=/home/httpd/opt/local
 make uninstall  # removes from PREFIX what make install put there, as the design's §13 says
