@@ -28,4 +28,5 @@ The lines stand under headings by what meets them, and a new line goes in its fa
 
 ## The repository's own tests and tools
 
+- **`make install` from a checkout with no git leaves out the examples and succeeds.** The Makefile asks `git ls-files` for the files under `examples/` and `assets/`, and with no `git` on `PATH` it goes on without them, with make's `git: No such file or directory` the only sign; so the installed README links to an `examples/README.md` that is not there. The release's archive asks git for nothing, and who cloned the repository has git. The Makefile is the template's, and this is its issue 43.
 - **`tools/docs.ern` reads a table directly under a paragraph's line as the paragraph's text.** Ernest's `Markdown` begins a table only after a blank line or another block (report Appendix G.2), where GitHub draws one, so the table's words count toward the paragraph's 150 and, on a first reader's page, its last sentence's 35, and a path in it is reported at the paragraph's first line.
