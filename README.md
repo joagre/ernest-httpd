@@ -95,7 +95,7 @@ The launcher runs the server on a configuration, from the checkout once `make` h
 bin/ernest_httpd [--config-dir dir] config.json
 ```
 
-Once `make install` has put it under a prefix, the installed `ernest_httpd` runs the same way, by its path or by a link to it. It runs the `ern` on `PATH`, or the one `ERN=path/to/ern` names, and ends with the status 127 where that one cannot be run, as *What it writes* says. An installed program must run under the `ern` that built it: another refuses it with `compiled by another build of ern`. Once that `ern` is replaced, `make install` from the program's archive builds the program again.
+Once `make install` has put it under a prefix, the installed `ernest_httpd` runs the same way, by its path or by a link to it. It runs the `ern` on `PATH`, or the one `ERN=path/to/ern` names, and ends with the status 127 where that one cannot be run, as *What it writes* says. An installed program must run under the `ern` that built it. Once that `ern` is replaced, the new one refuses the program, `compiled by ern 0.14.0, and this is ern 0.14.2; ern build compiles it again`. For an installation, `make install` from the program's archive is what builds it again. An `ern 0.14.0` says only `compiled by another build of ern`.
 
 An installation runs the smoke test too, with no archive and from any directory. It takes the host and the configuration's path that `make smoke` takes, and reads a relative path from the directory you run it in:
 

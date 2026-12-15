@@ -4,7 +4,19 @@ Each release's note, newest first, from the first release on. Between releases t
 
 ## 0.5.1, unreleased
 
+The sixth release, a patch, built and installed with `ern 0.14.2`, where 0.5.0 was with `ern 0.14.0`. The server answers as 0.5.0 does, and no configuration, script or program of 0.5.0 changes.
+
+**Moving from 0.5.0.** What an operator of 0.5.0 changes:
+
+- The server is installed again from this release's archive, since an `ern` refuses a module another build compiled. `make install` compiles nothing again under `ern 0.14.2`, and builds the server again under `ern 0.14.0`, still the least release it needs, or `ern 0.14.1`: §13.
+- An operator's own `ern` can stay at 0.14.0 or 0.14.1, since its shell attaches to a server on 0.14.2.
+
+The other changes:
+
 - `make release` outside a checkout, in an unpacked archive among them, refuses first in its own words, `make release runs in a checkout of the repository; this directory has no tools/`, where it refused in `make test`'s: §13.
+- A checkout's `make test` passes on `ern 0.14.1` and later, where one case of 0.5.0's fails, `waits out a write past its deadline`. The server is the same; the case did not read the program's output while it waited: §12.
+
+The design's diff is `git diff v0.5.0..v0.5.1 -- docs/design.md`.
 
 ## 0.5.0, 2026-12-13
 

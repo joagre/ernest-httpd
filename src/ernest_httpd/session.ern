@@ -1049,8 +1049,10 @@ fn readUntil(program : Address(Os.ProgramMsg), text : String, acc : String) : St
 // terminal is resized, a write of 32000 bytes within 100 milliseconds
 // passes its deadline, and once the writer, seen in a call, waits in one
 // made later, an empty write behind the keys, no Wrote has come; once the
-// resize lets the program read, Wrote comes and the program has read the
-// keys once; the next write is written and told as any.
+// resize lets the program read, it has read the keys once and Wrote comes;
+// the next write is written and told as any. The copy is read before Wrote
+// is waited for, since a program that no one reads waits on its output and
+// takes no more (report Appendix E.23).
 let waitsOutATimedOutWrite = Test.Case(name = "waits out a write past its deadline", run = fn() = {
     let command = Os.command("sh", ["-c", readsAtResize]);
     match Os.startTerminal(command, size(24, 80)) {
@@ -1070,9 +1072,9 @@ let waitsOutATimedOutWrite = Test.Case(name = "waits out a write past its deadli
                 Test.reaches(writing, fn(statuses) = isInACallAfter(statuses, seen), 5000);
             let early = wrote(0);
             let _ = Os.resize(program, size(30, 100));
-            let late = wrote(5000);
             let a = String.replace(lines("a"), "\n", "\r\n");
             let read = readUntil(program, a, "");
+            let late = wrote(5000);
             send(writer, Write(String.toUtf8("beta\n")));
             let again = wrote(5000);
             let beta = readUntil(program, "beta\r\n", "");
