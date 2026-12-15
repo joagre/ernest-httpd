@@ -2,7 +2,7 @@
 
 Each release's note, newest first, from the first release on. Between releases the next release's section stands first, headed `## x.y.z, unreleased`, and each change writes its lines there in its commit; the release step dates the heading before its tag and copies the section to the release on GitHub, so that the note is written once (`docs/release.md`). In the repository, `docs/release.md` says what a section holds.
 
-## 0.5.1, unreleased
+## 0.5.1, 2026-12-15
 
 The sixth release, a patch, built and installed with `ern 0.14.2`, where 0.5.0 was with `ern 0.14.0`. The server answers as 0.5.0 does, and no configuration, script or program of 0.5.0 changes.
 

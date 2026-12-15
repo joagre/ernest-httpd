@@ -5,7 +5,7 @@ What remains to be built, in order, and the milestones done. Why anything is the
 ## Where we are
 
 - **Live:** release 0.5.0 serves Ernest's site at https://ernest-lang.org, with the shell, on `ern 0.14.0`, deployed by Ernest's session on 2026-12-13.
-- **Next:** release 0.5.1, a patch built on Ernest's 0.14.2, so that Ernest's session deploys the server and the shell's image on one release (the log's *Ernest 0.14.2*).
+- **Next:** release 0.5.1, a patch built on Ernest's 0.14.2, goes to GitHub on the user's word. Ernest's session then checks it and deploys the server and the shell's image on 0.14.2 (the log's *Release 0.5.1*).
 - **Ernest:** floor 0.14, built against Ernest's 0.14.2 from its release archive since 2026-12-15, and `http` 0.2.0. Line 106 of the language feedback waits on Ernest, its issue 95.
 - **The site's deployment** is Ernest's since 2026-11-30, its `site/deploy/`, and the shell's cap read is its plan's item 185 (the log's *The split*).
 
@@ -28,3 +28,4 @@ What comes when its condition does.
 | 3 | after the switch: the split, the server for anyone, a file in pieces, the release review at `f488ca0` and its two rounds, and release 0.3.0 | 2026-11-30 | the log's entries *The split*, *The server for anyone, and a file in pieces*, *The release review* and *Release 0.3.0*, with the steps between them |
 | 4 | Ernest's 0.13.0: the rise to it and to Http 0.1.0 with the open file, the sweep of its answers, the renewed certificate, the template's v0.13.5, the release review at `7e5a145` and its two rounds, and release 0.4.0 | 2026-12-06 | the log's entries *The rise to 0.13.0 and Http 0.1.0* to *Release 0.4.0* |
 | 5 | Ernest's 0.14.0: the rise to it and to Http 0.2.0 with the template's v0.14.1, the release review at `6e91761` and its two rounds, and release 0.5.0 | 2026-12-13 | the log's entries *The template's v0.13.14 to v0.14.1* to *Release 0.5.0* |
+| 6 | Ernest's 0.14.2: the template's v0.14.2 to v0.14.4, the alias, the answers of Ernest's 0.14.1, the release review at `a3327e0` and its round, and release 0.5.1 | 2026-12-15 | the log's entries *The alias* to *Release 0.5.1* |
