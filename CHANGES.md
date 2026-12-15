@@ -9,13 +9,13 @@ The sixth release, a patch, built and installed with `ern 0.14.2`, where 0.5.0 w
 **Moving from 0.5.0.** What an operator of 0.5.0 changes:
 
 - To move to 0.5.1, run `make install` from this release's archive and start the server again. Under `ern 0.14.2` the install compiles nothing again. Under `ern 0.14.0`, still the least release the server needs, or `ern 0.14.1`, it compiles every module again: §13.
-- To replace the `ern` under an installed server, run `make install` again from the archive of the release it runs, since an `ern` refuses a module another build compiled. An installation of 0.5.0 moves to `ern 0.14.2` the same way. The README's *Running* says more.
+- An `ern` refuses a module another build compiled. So once the `ern` under an installed server is replaced, run `make install` under the new one, from the archive of the release the server runs, and start the server again. An installation of 0.5.0 moves to `ern 0.14.2` the same way. The README's *Running* says more.
 - An operator's own `ern` can stay at 0.14.0 or 0.14.1 and still attach a shell to a server on 0.14.2. The installation's smoke test needs the `ern` that built the installation.
 
 The other changes, each with the design's section where one holds it:
 
 - `make release` in a directory without `tools/`, as an unpacked archive is, refuses first in its own words, `make release runs in a checkout of the repository; this directory has no tools/`, where it refused in `make test`'s: §13.
-- `Static.Response` is a new name for `#(Http.Response, Static.Body)`, a response with its body beside it. A program that writes the tuple builds as before: §5.
+- `Static.Response` is a new name for `#(Http.Response, Static.Body)`, a response with its body beside it. A program that writes out the tuple still builds: §5.
 - In a checkout, 0.5.0's `make test` fails one case on `ern 0.14.1` and later, `waits out a write past its deadline`. The fault was the case's and not the server's, and this release's `make test` passes on `ern 0.14.0` and later.
 
 The design's diff is `git diff v0.5.0..v0.5.1 -- docs/design.md`.
