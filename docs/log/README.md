@@ -4,6 +4,8 @@ The dated rationale for the design and the plan, newest last, and what was rejec
 
 ## Index
 
+**2026-12-19.** [The template's v0.14.5](2026-12-19.md#the-templates-v0145)
+
 **2026-12-15.** [The template's v0.14.4](2026-12-15.md#the-templates-v0144); [Ernest 0.14.2](2026-12-15.md#ernest-0142); [The release review of 0.5.1](2026-12-15.md#the-release-review-of-051); [Release 0.5.1](2026-12-15.md#release-051); [The round of 0.5.1's review](2026-12-15.md#the-round-of-051s-review); [The second round of 0.5.1's review](2026-12-15.md#the-second-round-of-051s-review); [Release 0.5.1 published](2026-12-15.md#release-051-published); [Release 0.5.1 live](2026-12-15.md#release-051-live)
 
 **2026-12-13.** [The template's v0.13.14 to v0.14.1](2026-12-13.md#the-templates-v01314-to-v0141); [The rise to 0.14.0 and Http 0.2.0](2026-12-13.md#the-rise-to-0140-and-http-020); [Lines 95 to 97](2026-12-13.md#lines-95-to-97); [The release review of 0.5.0](2026-12-13.md#the-release-review-of-050); [The round of 0.5.0's review](2026-12-13.md#the-round-of-050s-review); [The second round of 0.5.0's review](2026-12-13.md#the-second-round-of-050s-review); [Release 0.5.0](2026-12-13.md#release-050); [The alias](2026-12-13.md#the-alias); [The template's v0.14.2](2026-12-13.md#the-templates-v0142); [The template's v0.14.3](2026-12-13.md#the-templates-v0143)

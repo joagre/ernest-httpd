@@ -2,6 +2,12 @@
 
 Each release's note, newest first, from the first release on. Between releases the next release's section stands first, headed `## x.y.z, unreleased`, and each change writes its lines there in its commit; the release step dates the heading before its tag and copies the section to the release on GitHub, so that the note is written once (`docs/release.md`). In the repository, `docs/release.md` says what a section holds.
 
+## 0.5.2, unreleased
+
+- `make release` and `make test` in a directory with `tools/` and no `.git`, as a tree of `git archive` or GitHub's source download is, refuse first in their own words, `make release runs in a checkout of the repository; this directory has no .git`, where they ran every test before the documents' check failed: §13.
+- `make release` refuses a `PATH` that finds no `sha256sum` before its tests, `make release writes the archive's checksum with sha256sum, which is not on PATH`, where it failed at its last step and left an empty checksum beside the archive: §13.
+- In a checkout where git does not answer, as with no `git` on `PATH`, `make install` refuses before anything is changed, `make install in a checkout asks git which files it tracks, and git did not answer`, where it installed without the documents under `examples/` and `assets/` and exited 0: §13.
+
 ## 0.5.1, 2026-12-15
 
 The sixth release, a patch, built and installed with `ern 0.14.2`, where 0.5.0 was with `ern 0.14.0`. The server answers as 0.5.0 does, and no configuration, script or program of 0.5.0 changes.
