@@ -360,7 +360,7 @@ The reader and the writer each monitor the session, and one that waits for its `
 
 ## 13. The deployment
 
-ernest-lang.org's deployment, in Ernest's repository, is one worked deployment of the server: its steps and files at https://github.com/joagre/ernest/tree/main/site/deploy, and its design in https://github.com/joagre/ernest/blob/main/docs/design/site.md, *The deployment*.
+ernest-lang.org's deployment, in Ernest's repository, is one worked deployment of the server: its steps and files at https://github.com/ernest-language/ernest/tree/main/site/deploy, and its design in https://github.com/ernest-language/ernest/blob/main/docs/design/site.md, *The deployment*.
 
 The launcher follows its own path through symbolic links, so that a link to it runs the installation it stands in, and runs `../lib/ernest_httpd/build/ernest_httpd.erc` where that stands beside it, installed, and `../build/ernest_httpd.erc` otherwise, from a checkout or an unpacked archive, with that root as the run's root package, `--package-dir`, so that the packages its `package.conf` names are on the load path (report §11.9), and finds `ern` on `PATH` or as `ERN` names it.
 

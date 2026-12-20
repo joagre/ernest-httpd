@@ -98,7 +98,7 @@ The third release, built and installed with `ern 0.12.0`, as 0.2.0 was. It serve
 
 **Moving from 0.2.0.** What an operator or a program of 0.2.0 changes:
 
-- ernest-lang.org's deployment is no longer in this repository: its steps and files are at https://github.com/joagre/ernest/tree/main/site/deploy, and `make smoke` takes `CONFIG=`, the deployed configuration's path, beside `HOST=`: §13.
+- ernest-lang.org's deployment is no longer in this repository: its steps and files are at https://github.com/ernest-language/ernest/tree/main/site/deploy, and `make smoke` takes `CONFIG=`, the deployed configuration's path, beside `HOST=`: §13.
 - A configuration whose `access-log` is empty, whose `shell.command` begins with an empty program, or whose `headers` name one header twice in ASCII case is refused: §4.
 - Each listener's line ends with its kind, `listening on 127.0.0.1:8080 (plain)`, and a listen that fails is said as `cannot listen on 127.0.0.1:8080: ` and the error: §2.
 - A program that calls the modules: `Static.serve`, `Static.error`, `Static.methodNotAllowed`, `Static.withoutBody`, `Static.withoutBodyForHead`, `Hosts.Answer` and `Client.serve` carry a `Static.Body`, `Whole` or `Pieces`, where they carried `Bytes`, `Connection.Told` is `Upgraded` alone, and `Smoke.launch` takes the listeners' kinds where it took their count: §5, §6, §9, §13, §14.

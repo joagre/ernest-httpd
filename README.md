@@ -2,7 +2,7 @@
 
 *The Importance of Being Ernest, a Trivial Comedy for Serious People*
 
-ernest_httpd is a small web server written in [Ernest](https://github.com/joagre/ernest), and the one [ernest-lang.org](https://ernest-lang.org) runs on. It does two things:
+ernest_httpd is a small web server written in [Ernest](https://github.com/ernest-language/ernest), and the one [ernest-lang.org](https://ernest-lang.org) runs on. It does two things:
 
 - It serves a directory of static files over HTTP/1.1 and TLS, with what one site needs of the protocol and nothing more: `GET` and `HEAD`, no request body, no ranges, no compression.
 - Where its configuration has a `shell`, it gives each visitor a shell. The terminal in the page opens a WebSocket, and the server runs a program under a terminal for that visitor and carries the keys and the output between the two. A visitor who reloads the page comes back to the same session. On ernest-lang.org the program is `ern shell` in a container.
@@ -56,7 +56,7 @@ make run
 
 The `curl` line fetches the one package the program loads, `http`, whose digest `make` checks against `package.conf`'s. `make run` then serves the example site at http://localhost:8080, whose shell page runs your own `ern shell`. On its first run, `make run` fetches xterm.js, the page's terminal, from registry.npmjs.org by `curl`. [`examples/README.md`](examples/README.md) says what the site shows, with a `curl` line for each answer a browser hides.
 
-[`docs/design.md`](docs/design.md) states the program as rules: each process and what it owns, each module's job, the configuration, and what the server leaves out of HTTP/1.1 and WebSocket. This repository was begun from [`ernest-template`](https://github.com/joagre/ernest-template).
+[`docs/design.md`](docs/design.md) states the program as rules: each process and what it owns, each module's job, the configuration, and what the server leaves out of HTTP/1.1 and WebSocket. This repository was begun from [`ernest-template`](https://github.com/ernest-language/ernest-template).
 
 ## Building
 
@@ -119,7 +119,7 @@ The site is the configuration's `root`, served as the design's §5 says. A direc
 
 `make run` serves the example site under `examples/site/`, its pages and its shell, on localhost; [`examples/README.md`](examples/README.md) says what it shows and how to try it.
 
-ernest-lang.org's deployment, in Ernest's repository, is one worked deployment of the server: its steps and files at https://github.com/joagre/ernest/tree/main/site/deploy, and its design in https://github.com/joagre/ernest/blob/main/docs/design/site.md, *The deployment*.
+ernest-lang.org's deployment, in Ernest's repository, is one worked deployment of the server: its steps and files at https://github.com/ernest-language/ernest/tree/main/site/deploy, and its design in https://github.com/ernest-language/ernest/blob/main/docs/design/site.md, *The deployment*.
 
 ### What it writes
 
