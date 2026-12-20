@@ -17,6 +17,8 @@ What comes when its condition does.
 
 **Ernest's site.** Design §11's messages stay as Ernest's site speaks them, and a change to them is told to Ernest's session before it is built.
 
+**Release 0.5.2.** It waits for `http`'s next release, whose archive's `ebin/http_head.beam` no longer names ernest-http's checkout, as 0.2.0's does. The program then rises to it, and 0.5.2 carries it (the log's *0.5.2 waits on http*).
+
 **The WebSocket.** When a second program asks for one, the user decides whether `web_socket.ern` becomes a package, of its own or under `Http`'s namespace in `ernest-http` (the log's *The WebSocket stays the program's*).
 
 ## Milestones
