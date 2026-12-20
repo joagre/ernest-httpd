@@ -9,7 +9,7 @@ ernest_httpd is a small web server written in [Ernest](https://github.com/joagre
 
 With a `shell`, it serves the client as well, the JavaScript module a page imports to speak to its shell.
 
-The module pages stand at [ernest-lang.org/projects/ernest-httpd/](https://ernest-lang.org/projects/ernest-httpd/).
+The module pages stand at [ernest-lang.org/projects/ernest-httpd/](https://ernest-lang.org/projects/ernest-httpd/), for the release the page names.
 
 Every part of the server is a process that owns one thing. A listener owns the connections of its socket, a connection owns its socket, and a session owns one visitor's program and its deadline. Each has a mailbox whose type names every message it takes, so the compiler has checked each send between them.
 
@@ -62,14 +62,14 @@ The `curl` line fetches the one package the program loads, `http`, whose digest 
 
 It needs [Ernest](https://ernest-lang.org) on your `PATH`: the release this repository's `package.conf` names, or a later one. In a checkout, `make test`, `make install` and `make release` need git too, and `make release` needs `sha256sum`.
 
-Before Ernest's 1.0 a later release may refuse the program, and the program is then brought to that release. An older `ern` from 0.13 on stops `make` with a line that names both releases. For 0.14.2 it is `ern unpack: package.conf: written for ern from 0.15.0, and this is ern 0.14.2`. For 0.13.0 it is `ern build: package.conf: written for ern from 0.15.0, and this is ern 0.13.0`. A second line follows, `ern build: package.conf: http 0.3.0 is written for ern from 0.15.0, and this is ern 0.13.0`. One before 0.11 stops it at its first step, `ern unpack`, with `ern: no job unpack`. Releases 0.11 and 0.12 stop it at that step too, since their own library holds `Http`: `ern unpack: package.conf: the entry for http names Http, which a library of the toolchain's own provides`.
+Before Ernest's 1.0 a later release may refuse the program, and the program is then brought to that release. An older `ern` stops every target that builds, all but `format`, `uninstall` and `clean`, with a line that names both releases. One from 0.14.0 on stops at `ern unpack`, make's first step, as 0.14.2 does with `ern unpack: package.conf: written for ern from 0.15.0, and this is ern 0.14.2`. Release 0.13.0 stops at `ern build` with `ern build: package.conf: written for ern from 0.15.0, and this is ern 0.13.0`. A second line follows, `ern build: package.conf: http 0.3.0 is written for ern from 0.15.0, and this is ern 0.13.0`. Releases 0.11 and 0.12 stop at `ern unpack` too, since their own library holds `Http`: `ern unpack: package.conf: the entry for http names Http, which a library of the toolchain's own provides`. One before 0.11.0 stops it with `ern: no job unpack`.
 
 `ERN=path/to/ern make` names another `ern`, and its directory stands first on `PATH` for everything the build starts. The tests and the example's shell run `ern` by its name, so they find the file `ERN` names only where that file is called `ern`. For a file of another name, make a link called `ern` to it, and name the link with `ERN=`. An Ernest installed under a prefix of your own, by `make install PREFIX=<prefix>` in its unpacked archive, builds the program with `ERN=<prefix>/bin/ern make`. `make test` needs Chromium too, `chromium` on `PATH`, Debian's package of that name, since the client's test runs the client in it.
 
 ```
 make            # builds the program
-make test       # in a checkout: every module's tests, the client's in Chromium, a dependent's
-                # build of the program, then the documents' check;
+make test       # in a checkout: the layout, every module's tests, the client's in Chromium,
+                # a dependent's build of the program, then the documents' check;
                 # its tests serve the example's shell, which runs as you, for seconds at a time
 make run        # runs the example site through the launcher, bin/ernest_httpd, on
                 # examples/site/config.json; CONFIG=path make run serves another configuration,

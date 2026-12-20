@@ -2,6 +2,10 @@
 
 Each release's note, newest first, from the first release on. Between releases the next release's section stands first, headed `## x.y.z, unreleased`, and each change writes its lines there in its commit; the release step dates the heading before its tag and copies the section to the release on GitHub, so that the note is written once (`docs/release.md`). In the repository, `docs/release.md` says what a section holds.
 
+## 0.6.1, unreleased
+
+- In a checkout where git does not answer, as with no `git` on `PATH`, `make release` refuses before its tests and `make test` after its build and before any test, each in its own name, `make test in a checkout asks git which files it tracks, and git did not answer`. `make release` stopped at the shell's `git: not found` with no words of its own, and `make test` ran every test before the documents' check failed: §13.
+
 ## 0.6.0, 2026-12-20
 
 The seventh release, built and installed with `ern 0.15.0`, where 0.5.1 was with `ern 0.14.2`, and with the package `http` 0.3.0, where 0.5.1 had 0.2.0. The server answers as 0.5.1 does but for the words of two refusals of a configuration.
