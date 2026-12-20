@@ -4,6 +4,7 @@ Each release's note, newest first, from the first release on. Between releases t
 
 ## 0.6.0, unreleased
 
+- A checkout fetches `http` 0.3.0 into `lib/` before `make`, where it fetched 0.2.0, as the README's *Building* says. A checkout of 0.5.1 removes its `lib/http` first, as `ern unpack` then says. The release's archive carries the package, whose `http_head.beam` no longer names the path of the machine that built it: §13.
 - The server needs `ern 0.15.0` or later, where 0.5.1 needed 0.14.0. An older `ern` stops `make` with a line that names both releases, as the README's *Building* says.
 - A configuration that is not JSON is refused in Ernest's words after `is not JSON: `, ``is not JSON: unexpected `o` at line 1, column 2``, where it was `is not JSON: line 1, column 2: "o" was not expected`, and one that names a member twice as `the member "port" named twice`, where it was `names the member "port" twice`: §4.
 - `make release` and `make test` in a directory with `tools/` and no `.git`, as a tree of `git archive` or GitHub's source download is, refuse first in their own words, `make release runs in a checkout of the repository; this directory has no .git`, where they ran every test before the documents' check failed: §13.

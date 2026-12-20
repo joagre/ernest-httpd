@@ -50,7 +50,7 @@ To see the server at work, open [ernest-lang.org](https://ernest-lang.org) and p
 git clone https://github.com/joagre/ernest-httpd.git
 cd ernest-httpd
 mkdir -p lib
-curl -fLo lib/http-0.2.0.tar.gz https://github.com/joagre/ernest-http/releases/download/v0.2.0/http-0.2.0.tar.gz
+curl -fLo lib/http-0.3.0.tar.gz https://github.com/joagre/ernest-http/releases/download/v0.3.0/http-0.3.0.tar.gz
 make run
 ```
 
@@ -89,7 +89,7 @@ make install    # builds, then installs under PREFIX, /usr/local by default, fro
 make uninstall  # removes from PREFIX what make install put there, as the design's §13 says
 ```
 
-Beyond Ernest's own libraries the program loads one package, `http`, ernest-http's, which `package.conf` names by its release, URL and digest. In a checkout `make` stops at its first step until the package's archive is under `lib/`, and says where to fetch it: `ern unpack: package.conf: http 0.2.0 is not under lib; download https://github.com/joagre/ernest-http/releases/download/v0.2.0/http-0.2.0.tar.gz to lib/http-0.2.0.tar.gz`. An unpacked release carries the package. The Makefile's head lists every target with what it does, `make xterm`, `make doc`, `make format` and `make clean` among them.
+Beyond Ernest's own libraries the program loads one package, `http`, ernest-http's, which `package.conf` names by its release, URL and digest. In a checkout `make` stops at its first step until the package's archive is under `lib/`, and says where to fetch it: `ern unpack: package.conf: http 0.3.0 is not under lib; download https://github.com/joagre/ernest-http/releases/download/v0.3.0/http-0.3.0.tar.gz to lib/http-0.3.0.tar.gz`. An unpacked release carries the package. The Makefile's head lists every target with what it does, `make xterm`, `make doc`, `make format` and `make clean` among them.
 
 ## Running
 

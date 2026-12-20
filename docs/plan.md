@@ -5,8 +5,8 @@ What remains to be built, in order, and the milestones done. Why anything is the
 ## Where we are
 
 - **Live:** release 0.5.1 serves Ernest's site at https://ernest-lang.org, with the shell, on `ern 0.14.2`, deployed by Ernest's session from the release archive on 2026-12-15 (the log's *Release 0.5.1 live*).
-- **Next:** no item is planned. What comes stands under *Outside the milestones*, with what it waits on.
-- **Ernest:** floor 0.15, built against Ernest's 0.15.0 from its release archive since 2026-12-20, and `http` 0.2.0. No line of the language feedback is open.
+- **Next:** release 0.6.0, as `docs/release.md` has it but for its review (*Release 0.6.0* below). What else comes stands under *Outside the milestones*, with what it waits on.
+- **Ernest:** floor 0.15, built against Ernest's 0.15.0 from its release archive since 2026-12-20, and `http` 0.3.0. No line of the language feedback is open.
 - **The site's deployment** is Ernest's since 2026-11-30, its `site/deploy/`, and the shell's cap read is its plan's item 185 (the log's *The split*).
 
 ## Outside the milestones
@@ -17,7 +17,7 @@ What comes when its condition does.
 
 **Ernest's site.** Design §11's messages stay as Ernest's site speaks them, and a change to them is told to Ernest's session before it is built.
 
-**Release 0.6.0.** It waits for `http`'s next release, whose archive's `ebin/http_head.beam` no longer names ernest-http's checkout, as 0.2.0's does. The program then rises to it, and 0.6.0 carries it (the log's *0.5.2 waits on http*). Its review reads as for a patch but C: K reads only the diff since `v0.5.1`, and the known issues are read only where their code changed, while C reads the diff since `v0.5.1` and each declaration that 0.15.0's notes touch (the log's *0.6.0 and its review*).
+**Release 0.6.0.** It is under way on `http` 0.3.0, whose archive's `ebin/http_head.beam` no longer names ernest-http's checkout, as 0.2.0's did (the log's *0.5.2 waits on http* and *http 0.3.0*). Its review reads as for a patch but C: K reads only the diff since `v0.5.1`, and the known issues are read only where their code changed, while C reads the diff since `v0.5.1` and each declaration that 0.15.0's notes touch (the log's *0.6.0 and its review*).
 
 **The WebSocket.** When a second program asks for one, the user decides whether `web_socket.ern` becomes a package, of its own or under `Http`'s namespace in `ernest-http` (the log's *The WebSocket stays the program's*).
 
