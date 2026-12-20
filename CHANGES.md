@@ -2,7 +2,7 @@
 
 Each release's note, newest first, from the first release on. Between releases the next release's section stands first, headed `## x.y.z, unreleased`, and each change writes its lines there in its commit; the release step dates the heading before its tag and copies the section to the release on GitHub, so that the note is written once (`docs/release.md`). In the repository, `docs/release.md` says what a section holds.
 
-## 0.5.2, unreleased
+## 0.6.0, unreleased
 
 - The server needs `ern 0.15.0` or later, where 0.5.1 needed 0.14.0. An older `ern` stops `make` with a line that names both releases, as the README's *Building* says.
 - A configuration that is not JSON is refused in Ernest's words after `is not JSON: `, ``is not JSON: unexpected `o` at line 1, column 2``, where it was `is not JSON: line 1, column 2: "o" was not expected`, and one that names a member twice as `the member "port" named twice`, where it was `names the member "port" twice`: §4.
