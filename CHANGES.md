@@ -4,12 +4,13 @@ Each release's note, newest first, from the first release on. Between releases t
 
 ## 0.6.0, unreleased
 
-- A checkout fetches `http` 0.3.0 into `lib/` before `make`, where it fetched 0.2.0, as the README's *Building* says. A checkout of 0.5.1 removes its `lib/http` first, as `ern unpack` then says. The release's archive carries the package, whose `http_head.beam` no longer names the path of the machine that built it: §13.
+- A checkout fetches `http` 0.3.0 into `lib/` before `make`, where it fetched 0.2.0, as the README's *Building* says. In a checkout of 0.5.1, remove `lib/http` first, as `ern unpack` says: `the entry for http says 0.3.0, and lib/http holds 0.2.0; remove it, and ern unpack puts 0.3.0 there`. The release's archive carries the package, whose `http_head.beam` no longer names the path of the machine that built it: §13.
 - The server needs `ern 0.15.0` or later, where 0.5.1 needed 0.14.0. An older `ern` stops `make` with a line that names both releases, as the README's *Building* says.
-- A configuration that is not JSON is refused in Ernest's words after `is not JSON: `, ``is not JSON: unexpected `o` at line 1, column 2``, where it was `is not JSON: line 1, column 2: "o" was not expected`, and one that names a member twice as `the member "port" named twice`, where it was `names the member "port" twice`: §4.
-- `make release` and `make test` in a directory with `tools/` and no `.git`, as a tree of `git archive` or GitHub's source download is, refuse first in their own words, `make release runs in a checkout of the repository; this directory has no .git`, where they ran every test before the documents' check failed: §13.
+- A configuration that is not JSON is refused in Ernest's words after `is not JSON: `, ``is not JSON: unexpected `o` at line 1, column 2``, where it was `is not JSON: line 1, column 2: "o" was not expected`: §4.
+- A configuration that names a member twice is refused as `the member "port" named twice`, where it was `names the member "port" twice`: §4.
+- `make release` in a directory with `tools/` and no `.git`, as a tree of `git archive` or GitHub's source download is, refuses first in its own words, `make release runs in a checkout of the repository; this directory has no .git`, and `make test` after its build and before any test, `make test runs in a checkout of the repository; this directory has no .git`, where each ran every test before the documents' check failed: §13.
 - `make release` refuses a `PATH` that finds no `sha256sum` before its tests, `make release writes the archive's checksum with sha256sum, which is not on PATH`, where it failed at its last step and left an empty checksum beside the archive: §13.
-- In a checkout where git does not answer, as with no `git` on `PATH`, `make install` refuses before anything is changed, `make install in a checkout asks git which files it tracks, and git did not answer`, where it installed without the documents under `examples/` and `assets/` and exited 0: §13.
+- In a checkout where git does not answer, as with no `git` on `PATH`, `make install` refuses before it installs anything, `make install in a checkout asks git which files it tracks, and git did not answer`, where it installed without the documents under `examples/` and `assets/` and exited 0: §13.
 
 ## 0.5.1, 2026-12-15
 

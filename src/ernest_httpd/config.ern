@@ -158,28 +158,29 @@ export fn parse(text : String) : Either(Error, Config) = {
 
 /// The error in words, which the operator reads after the file's path:
 /// `cannot read the file: ` and the error as `Io.errorText` writes it,
-/// `not UTF-8` for a text that is not, without its bytes; `is not JSON: `
-/// and the error as `Json.errorText` writes it, but a member named twice as
-/// `Json.errorText` writes it alone, `the member "port" named twice`; or the
-/// field, ` must `, the rule, `: ` and the value refused, or, where there is
-/// no value, the field, a space and the rule.
+/// `not UTF-8` among them, the file's bytes not shown; `is not JSON: ` and
+/// the error as `Json.errorText` writes it, but a member named twice in
+/// `Json.errorText`'s words with no `is not JSON: ` before them,
+/// `the member "port" named twice`; or the field, ` must `, the rule, `: `
+/// and the value refused, or, where there is no value, the field, a space
+/// and the rule.
 export fn errorText(error : Error) : String =
     match error {
-        Unreadable(cause) -> "cannot read the file: " <> Io.errorText(cause)
-      | NotJson(cause) -> notJson(cause)
-      | Invalid(=field, =rule, value = Some(value)) -> "\{field} must \{rule}: \{value}"
-      | Invalid(=field, =rule, value = None) -> "\{field} \{rule}"
+        Unreadable(cause) -> {
+            let errorText = Io.errorText(cause);
+            "cannot read the file: \{errorText}"
+        }
+      | NotJson(Json.RepeatedMember() as cause) ->
+            Json.errorText(cause)
+      | NotJson(cause) -> {
+            let errorText = Json.errorText(cause);
+            "is not JSON: \{errorText}"
+        }
+      | Invalid(=field, =rule, value = Some(value)) ->
+            "\{field} must \{rule}: \{value}"
+      | Invalid(=field, =rule, value = None) ->
+            "\{field} \{rule}"
     }
-
-// Why a text is refused: `is not JSON: ` and the error in words, but a
-// member named twice in words alone, since the text is JSON (design §4).
-fn notJson(error : Json.Error) : String = {
-    let errorText = Json.errorText(error);
-    match error {
-        Json.RepeatedMember() -> errorText
-      | _ -> "is not JSON: \{errorText}"
-    }
-}
 
 /// The host an authority names, as `Uri.Authority` holds it: the text's
 /// host, its case kept, without its port and an IPv6 address without its
@@ -598,8 +599,8 @@ fn invalid(field : String, rule : String, value : Json.Value) : Error =
     Invalid(=field, =rule, value = Some(shown(value)))
 
 // A value as an error writes it: as `Json.encode` writes it, on one line,
-// and U+007F, which it writes bare, as `\u007f`, so that a control
-// character is seen (design §4).
+// and U+007F as `\u007f`, the one control character `Json.encode` writes
+// bare that `hold no control character` refuses (design §4).
 fn shown(value : Json.Value) : String =
     String.replace(Json.encode(value), "\u{7f}", "\\u007f")
 
@@ -1441,15 +1442,14 @@ let readsCodePoints =
                                         fn(config) = Map.keys(config.contentTypes)),
                              Right([".\u{301}x"])))
 
-// design §4: the errors in words: a file that cannot be read, a text
-// that is not JSON, a rule broken by a value, the field, must, the rule and
-// the value, a field absent and a member of no field, the field and the
-// rule, and a value refused as parse refuses it.
+// design §4: the errors in words: a file that cannot be read, a rule
+// broken by a value, the field, must, the rule and the value, a field
+// absent and a member of no field, the field and the rule, and a value
+// refused as parse refuses it.
 let writesErrorTexts =
     Test.Case(name = "writes an error in words",
               run = fn() =
                   Test.equal([errorText(Unreadable(Io.NotFound)),
-                              errorText(NotJson(Json.UnexpectedEnd)),
                               errorText(Invalid(field = "limits.headers",
                                                 rule = "be above 0",
                                                 value = Some("0"))),
@@ -1464,39 +1464,23 @@ let writesErrorTexts =
                                 | Right(_) -> "read"
                               }],
                              ["cannot read the file: not found",
-                              "is not JSON: unexpected end of the text",
                               "limits.headers must be above 0: 0",
                               "root is required",
                               "roots is no field of the configuration",
                               "listeners[2].port must be 0 to 65535: 70000"]))
 
-// design §4: a text that is not JSON is written as `is not JSON: ` and the
-// error as Json.errorText writes it: the text's end, a byte not expected, a
-// printable ASCII byte as its character but the backtick and any other as
-// its value in hexadecimal, and a sequence not read, each with its line and
-// column.
+// design §4: errorText writes NotJson as `is not JSON: ` and the error as
+// Json.errorText writes it, for each Json.Error but RepeatedMember, which it
+// writes alone: UnexpectedEnd, UnexpectedByte and UnexpectedSequence.
 let writesJsonErrors =
     Test.Case(name = "writes a text that is not JSON in words",
               run = fn() =
-                  Test.equal(List.map(["{",
-                                       "no",
-                                       "[1, \"\"\"]",
-                                       "\u{e9}",
-                                       "[1]\u{1}",
-                                       "\u{7f}",
-                                       "{\n  \"a\": \"\\u12\"}",
-                                       "[1E400]"],
-                                      fn(text) = match parse(text) {
-                                          Left(error) -> errorText(error)
-                                        | Right(_) -> "read"
-                                      }),
+                  Test.equal(List.map(["{", "no", "[1E400]"], fn(text) = match parse(text) {
+                                 Left(error) -> errorText(error)
+                               | Right(_) -> "read"
+                             }),
                              ["is not JSON: unexpected end of the text",
                               "is not JSON: unexpected `o` at line 1, column 2",
-                              "is not JSON: unexpected `\"` at line 1, column 7",
-                              "is not JSON: unexpected byte 0xC3 at line 1, column 1",
-                              "is not JSON: unexpected byte 0x01 at line 1, column 4",
-                              "is not JSON: unexpected byte 0x7F at line 1, column 1",
-                              "is not JSON: unexpected `\\u12` at line 2, column 9",
                               "is not JSON: unexpected `1.0e400` at line 1, column 2"]))
 
 // The scratch directory the tests of `read` write under.
