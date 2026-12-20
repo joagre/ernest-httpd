@@ -5,8 +5,8 @@ What remains to be built, in order, and the milestones done. Why anything is the
 ## Where we are
 
 - **Live:** release 0.5.1 serves Ernest's site at https://ernest-lang.org, with the shell, on `ern 0.14.2`, deployed by Ernest's session from the release archive on 2026-12-15 (the log's *Release 0.5.1 live*).
-- **Next:** release 0.6.0's round of its review, then its tag and its archive, as `docs/release.md` has them. The push and the release on GitHub wait on the user's word. What else comes stands under *Outside the milestones*, with what it waits on.
-- **Ernest:** floor 0.15, built against Ernest's 0.15.0 from its release archive since 2026-12-20, and `http` 0.3.0. Lines 107 to 109 of the language feedback wait on Ernest's issues 111 and 112 and on its issue 108.
+- **Next:** release 0.6.0's second round of its review, then its tag and its archive, as `docs/release.md` has them, and then the template's v0.15.2. The push and the release on GitHub wait on the user's word. What else comes stands under *Outside the milestones*, with what it waits on.
+- **Ernest:** floor 0.15, built against Ernest's 0.15.0 from its release archive since 2026-12-20, and `http` 0.3.0. Lines 107 to 110 of the language feedback wait on Ernest's issues 111, 112 and 114 and on its issue 108.
 - **The site's deployment** is Ernest's since 2026-11-30, its `site/deploy/`, and the shell's cap read is its plan's item 185 (the log's *The split*).
 
 ## Outside the milestones
@@ -29,4 +29,4 @@ What comes when its condition does.
 | 4 | Ernest's 0.13.0: the rise to it and to Http 0.1.0 with the open file, the sweep of its answers, the renewed certificate, the template's v0.13.5, the release review at `7e5a145` and its two rounds, and release 0.4.0 | 2026-12-06 | the log's entries *The rise to 0.13.0 and Http 0.1.0* to *Release 0.4.0* |
 | 5 | Ernest's 0.14.0: the rise to it and to Http 0.2.0 with the template's v0.14.1, the release review at `6e91761` and its two rounds, and release 0.5.0 | 2026-12-13 | the log's entries *The template's v0.13.14 to v0.14.1* to *Release 0.5.0* |
 | 6 | Ernest's 0.14.2: the template's v0.14.2 to v0.14.4, the alias, the answers of Ernest's 0.14.1, the release review at `a3327e0` and its two rounds, and release 0.5.1 | 2026-12-15 | the log's entries *The alias* to *The second round of 0.5.1's review* |
-| 7 | Ernest's 0.15.0: the template's v0.14.5 to v0.15.1, the rise to it with `Json.errorText`, `http` 0.3.0, the release review at `cef0069` and its round, and release 0.6.0 | 2026-12-20 | the log's entries *The template's v0.14.5* to *Release 0.6.0* |
+| 7 | Ernest's 0.15.0: the template's v0.14.5 to v0.15.1, the rise to it with `Json.errorText`, `http` 0.3.0, the release review at `cef0069` and its two rounds, and release 0.6.0 | 2026-12-20 | the log's entries *The template's v0.14.5* to *Release 0.6.0* |
