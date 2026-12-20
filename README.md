@@ -9,6 +9,8 @@ ernest_httpd is a small web server written in [Ernest](https://github.com/joagre
 
 With a `shell`, it serves the client as well, the JavaScript module a page imports to speak to its shell.
 
+The module pages stand at [ernest-lang.org/projects/ernest-httpd/](https://ernest-lang.org/projects/ernest-httpd/).
+
 Every part of the server is a process that owns one thing. A listener owns the connections of its socket, a connection owns its socket, and a session owns one visitor's program and its deadline. Each has a mailbox whose type names every message it takes, so the compiler has checked each send between them.
 
 The access log is the smallest of them. Its mailbox's type and its loop:

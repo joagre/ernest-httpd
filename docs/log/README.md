@@ -4,7 +4,7 @@ The dated rationale for the design and the plan, newest last, and what was rejec
 
 ## Index
 
-**2026-12-20.** [The template's v0.14.6](2026-12-20.md#the-templates-v0146); [The template's v0.14.7](2026-12-20.md#the-templates-v0147); [0.5.2 waits on http](2026-12-20.md#052-waits-on-http); [The template's v0.14.8](2026-12-20.md#the-templates-v0148)
+**2026-12-20.** [The template's v0.14.6](2026-12-20.md#the-templates-v0146); [The template's v0.14.7](2026-12-20.md#the-templates-v0147); [0.5.2 waits on http](2026-12-20.md#052-waits-on-http); [The template's v0.14.8](2026-12-20.md#the-templates-v0148); [The template's v0.14.9](2026-12-20.md#the-templates-v0149)
 
 **2026-12-19.** [The template's v0.14.5](2026-12-19.md#the-templates-v0145)
 
