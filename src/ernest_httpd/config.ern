@@ -161,9 +161,10 @@ export fn parse(text : String) : Either(Error, Config) = {
 /// `not UTF-8` among them, the file's bytes not shown; `is not JSON: ` and
 /// the error as `Json.errorText` writes it; for a member named twice,
 /// `Json.errorText`'s words alone, with no `is not JSON: ` before them,
-/// `the member "port" named twice`; or the field, ` must `, the rule, `: `
-/// and the value refused, or, where there is no value, the field, a space
-/// and the rule.
+/// `the member "port" named twice`; or the field, a space, `must`, a space,
+/// the rule, `: ` and the value refused, `limits.headers must be above 0: 0`,
+/// or, where there is no value, the field, a space and the rule,
+/// `root is required`.
 export fn errorText(error : Error) : String =
     match error {
         Unreadable(cause) -> {
