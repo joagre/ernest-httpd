@@ -358,6 +358,8 @@ The reader and the writer each monitor the session, and one that waits for its `
 
 **The end.** The session ends with a code: it calls the sessions `Ending`, within `shell.hangup`, which answer once they have dropped its cookie, so that every `Attach` they passed it stands in its mailbox, and tells the attached shell `Ended` with the code; it ends the writer, `kill`, and waits for `WriterEnded`; where the program has not exited it hangs the terminal up, `Os.closeInput`, and reads on through the reader until `Exited` comes or `shell.hangup` milliseconds pass; it then ends the reader, `kill`, waits for `ReaderEnded`, and kills the program, `kill`, where it has not exited; it tells each `Attach` that has reached it `Ended` with the code; then it returns.
 
+**The helper's failure.** Where the runtime's helper `ern_exec` fails, the next call of `Os` on the program faults (Appendix E.23). A read of the reader's or a write of the writer's ends that process, and the session with 1011 as above. The session's own call, a `Resize`'s `Os.resize` or the end's `Os.closeInput`, ends the session's process at the call, the rest of its end not done, so that an `Attach` that has reached it is told nothing and its shell closes with 1011 at the idle deadline, §11. A session whose reader waits for its `Read`, as a detached one holding output does, is counted among the live until it next calls `Os`: at an attach, a key, a resize or its end.
+
 ## 13. The deployment
 
 ernest-lang.org's deployment, in Ernest's repository, is one worked deployment of the server: its steps and files at https://github.com/ernest-language/ernest/tree/main/site/deploy, and its design in https://github.com/ernest-language/ernest/blob/main/docs/design/site.md, *The deployment*.
