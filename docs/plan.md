@@ -5,7 +5,7 @@ What remains to be built, in order, and the milestones done. Why anything is the
 ## Where we are
 
 - **Live:** release 0.6.0 serves Ernest's site at https://ernest-lang.org, with the shell, on `ern 0.15.0`, deployed by Ernest's session from the release archive on 2026-12-20 (the log's *Release 0.6.0 live*).
-- **Next:** no item is planned. What comes stands under *Outside the milestones*, with what it waits on.
+- **Next:** release 0.7.0, as `docs/release.md` has it but for its review (*Release 0.7.0* below). What else comes stands under *Outside the milestones*, with what it waits on.
 - **Ernest:** floor 0.16, built against Ernest's 0.16.0 from its release archive since 2026-12-23, and `http` 0.4.0. No line of the language feedback is open.
 - **The site's deployment** is Ernest's since 2026-11-30, its `site/deploy/`, and the shell's cap read is its plan's item 185 (the log's *The split*).
 
@@ -16,6 +16,8 @@ What comes when its condition does.
 **Ernest's answers.** When a release answers a line, the program takes the answer in place of its own (the log's *The lines and the known issues read* and *Ernest's verdicts on issues 2 to 12*).
 
 **Ernest's site.** Design §11's messages stay as Ernest's site speaks them, and a change to them is told to Ernest's session before it is built.
+
+**Release 0.7.0.** A minor of 0.6.0, for the floor's rise to Ernest 0.16.0 and `http` 0.4.0. Its review reads as for a patch but C: K reads only the diff since `v0.6.0`, and C the diff since `v0.6.0` and each declaration 0.16.0's notes touch. The release's commit and archive go to Ernest's session, which checks them, before the push (the log's *0.7.0 and its review*).
 
 **The WebSocket.** When a second program asks for one, the user decides whether `web_socket.ern` becomes a package, of its own or under `Http`'s namespace in `ernest-http` (the log's *The WebSocket stays the program's*).
 

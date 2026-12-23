@@ -2,7 +2,7 @@
 
 Each release's note, newest first, from the first release on. Between releases the next release's section stands first, headed `## x.y.z, unreleased`, and each change writes its lines there in its commit; the release step dates the heading before its tag and copies the section to the release on GitHub, so that the note is written once (`docs/release.md`). In the repository, `docs/release.md` says what a section holds.
 
-## 0.6.1, unreleased
+## 0.7.0, unreleased
 
 - The server needs `ern 0.16.0` or later, where 0.6.0 needed 0.15.0. An older `ern` stops `make` with a line that names both releases, as the README's *Building* says.
 - The server loads the package `http` 0.4.0, where 0.6.0 loaded 0.3.0. In a checkout moved from 0.6.0, fetch it into `lib/` as the README's *Building* says, and remove `lib/http` before `make`. Until then `ern unpack` says `the entry for http says 0.4.0, and lib/http holds 0.3.0; remove it, and ern unpack puts 0.4.0 there`: §13.
