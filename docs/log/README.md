@@ -4,7 +4,7 @@ The dated rationale for the design and the plan, newest last, and what was rejec
 
 ## Index
 
-**2026-12-23.** [The template's v0.15.3](2026-12-23.md#the-templates-v0153); [The rise to 0.16.0](2026-12-23.md#the-rise-to-0160); [Ernest 0.16.0's answers](2026-12-23.md#ernest-0160s-answers); [The helper's failure in design §12](2026-12-23.md#the-helpers-failure-in-design-12); [0.7.0 and its review](2026-12-23.md#070-and-its-review); [The review of 0.7.0](2026-12-23.md#the-review-of-070); [The release commit of 0.7.0](2026-12-23.md#the-release-commit-of-070)
+**2026-12-23.** [The template's v0.15.3](2026-12-23.md#the-templates-v0153); [The rise to 0.16.0](2026-12-23.md#the-rise-to-0160); [Ernest 0.16.0's answers](2026-12-23.md#ernest-0160s-answers); [The helper's failure in design §12](2026-12-23.md#the-helpers-failure-in-design-12); [0.7.0 and its review](2026-12-23.md#070-and-its-review); [The review of 0.7.0](2026-12-23.md#the-review-of-070); [The release commit of 0.7.0](2026-12-23.md#the-release-commit-of-070); [The round of 0.7.0](2026-12-23.md#the-round-of-070)
 
 **2026-12-21.** [The spaces around must](2026-12-21.md#the-spaces-around-must)
 
