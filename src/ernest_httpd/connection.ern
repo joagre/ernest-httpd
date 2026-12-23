@@ -25,7 +25,7 @@
 //!
 //! On a socket a TLS listener accepted, the first read runs the handshake,
 //! within the idle deadline, and a handshake that fails closes the
-//! connection as a read that fails does, without a response (design §2).
+//! connection as a read that fails does, without a response (design §6).
 //!
 //! Each response written is told to the access log as an entry. The
 //! listener is told only that the connection has become a shell, after a
@@ -96,7 +96,7 @@ export fn serve(socket : Address(Tcp.SocketMsg),
 // The next request: its first bytes waited for within the idle deadline
 // where none were carried, and then its head. The connection closes where
 // none come, the client closes or the read fails, as a failed TLS
-// handshake's does (design §2).
+// handshake's does (design §6).
 fn nextRequest(connection : Connection, carried : Bytes) : Unit receiving Shell.ShellMsg =
     if Bytes.isEmpty(carried) then
         match Tcp.read(connection.socket, connection.server.config.timeouts.idle) {

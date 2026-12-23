@@ -243,8 +243,8 @@ fn get(site : Site, request : Http.Request, ms : Int) : Response =
                     fileServed(site, request, path, ms)
               | Right(_) or Left(Io.NotFound) or Left(Io.Invalid) ->
                     error(site, 404, ms)
-              | Left(cause) ->
-                    refused(path, cause)
+              | Left(ioError) ->
+                    refused(path, ioError)
             }
     }
 
@@ -266,7 +266,7 @@ fn index(site : Site, request : Http.Request, path : Path, ms : Int) : Response 
     match Fs.stat(path, ms) {
         Right(Fs.Entry(kind = Fs.File)) -> fileServed(site, request, path, ms)
       | Right(_) or Left(Io.NotFound) or Left(Io.Invalid) -> error(site, 404, ms)
-      | Left(cause) -> refused(path, cause)
+      | Left(ioError) -> refused(path, ioError)
     }
 
 // The response of the regular file the path names: the file opened,
@@ -281,7 +281,7 @@ fn fileServed(site : Site, request : Http.Request, path : Path, ms : Int) : Resp
         Right(file) -> {
             let outcome = match Fs.statOpen(file, ms) {
                 Right(entry) -> answered(site, request, file, entry, ms)
-              | Left(cause) -> refused(path, cause)
+              | Left(ioError) -> refused(path, ioError)
             };
             match outcome {
                 #(_, Pieces()) -> Unit
@@ -291,8 +291,8 @@ fn fileServed(site : Site, request : Http.Request, path : Path, ms : Int) : Resp
         }
       | Left(Io.NotFound) or Left(Io.NotAFile) ->
             error(site, 404, ms)
-      | Left(cause) ->
-            refused(path, cause)
+      | Left(ioError) ->
+            refused(path, ioError)
     }
 
 // The answer of a file open, by its entry: 304 where the request's
@@ -321,8 +321,8 @@ fn answered(site : Site,
                 #(response(200, headers <> [length]),
                   Pieces(=first, =file, path = entry.path, size = entry.size))
             }
-          | Left(cause) ->
-                refused(entry.path, cause)
+          | Left(ioError) ->
+                refused(entry.path, ioError)
         }
     }
 
@@ -341,8 +341,8 @@ fn contentType(site : Site, path : Path) : String =
 
 // A file the file system refused to describe or to read, or did not answer
 // in time: said on standard error as pathLine writes it, and answered 500.
-fn refused(path : Path, cause : Io.Error) : Response = {
-    Io.log(pathLine(path, Io.errorText(cause)));
+fn refused(path : Path, ioError : Io.Error) : Response = {
+    Io.log(pathLine(path, Io.errorText(ioError)));
     plain(500)
 }
 
@@ -521,8 +521,8 @@ export fn error(site : Site, status : Int, ms : Int) : Response =
                   Whole(bytes))
           | Left(Io.NotFound) or Left(Io.NotAFile) ->
                 plain(404)
-          | Left(cause) ->
-                refused(path, cause)
+          | Left(ioError) ->
+                refused(path, ioError)
         }
     } else
         plain(status)
@@ -1148,8 +1148,8 @@ let writesErrors = Test.Case(name = "writes an error's response", run = fn() = m
                     Answer(..plainError(431), body = Some("431 Request Header Fields Too Large\n")),
                     plainError(404),
                     notFoundPage])
-  | Left(cause) -> {
-        let errorText = Io.errorText(cause);
+  | Left(ioError) -> {
+        let errorText = Io.errorText(ioError);
         Test.Failed("cannot prepare \{scratch}: \{errorText}")
     }
 })

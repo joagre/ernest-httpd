@@ -512,8 +512,8 @@ fn requested(target : String, headers : List(Http.Header)) : Http.Request =
 // written as `Other`.
 fn ioError(error : Http.SocketError) : Io.Error =
     match error {
-        Http.Socket(cause) -> cause
-      | Http.Protocol(cause) -> Io.Other("the response is " <> Http.errorText(cause))
+        Http.Socket(socketError) -> socketError
+      | Http.Protocol(httpError) -> Io.Other("the response is " <> Http.errorText(httpError))
     }
 
 //

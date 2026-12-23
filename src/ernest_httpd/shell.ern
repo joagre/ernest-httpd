@@ -1109,6 +1109,14 @@ let closesOnBadMessages = Test.Case(name = "closes on a message it does not take
                  true))
 })
 
+// design §11: a text that opens with a byte-order mark is read past it, as
+// Json passes over one, and is the resize it holds.
+let takesAResizeAfterAByteOrderMark =
+    Test.Case(name = "takes a resize after a byte-order mark",
+              run = fn() =
+                  Test.equal(asked("\u{FEFF}{\"resize\": [24, 80]}"),
+                             Some(Resize(Terminal.Size(rows = 24, columns = 80)))))
+
 // design §11: a round of the idle deadline that reads nothing closes a
 // shell no session is attached to, without a frame.
 let closesIdle = Test.Case(name = "closes an unattached shell at the idle deadline", run = fn() = {

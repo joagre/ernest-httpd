@@ -98,7 +98,8 @@ fn accepted(socket : Address(Tcp.ListenerMsg),
       | Left(Io.Timeout) ->
             accepted(socket, listener, idle)
       | Left(error) -> {
-            Io.log("cannot accept: " <> Io.errorText(error));
+            let errorText = Io.errorText(error);
+            Io.log("cannot accept: \{errorText}");
             Left(error)
         }
     }

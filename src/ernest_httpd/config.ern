@@ -160,20 +160,20 @@ export fn parse(text : String) : Either(Error, Config) = {
 /// `not UTF-8` among them, the file's bytes not shown; `is not JSON: ` and
 /// the error as `Json.errorText` writes it; for a member named twice,
 /// `Json.errorText`'s words alone, with no `is not JSON: ` before them,
-/// `the member "port" named twice in the object at line 1, column 1`; or
+/// `the member "root" named twice in the object at line 1, column 1`; or
 /// the field, a space, `must`, a space, the rule, `: ` and the value
 /// refused, `limits.headers must be above 0: 0`, or, where there is no
 /// value, the field, a space and the rule, `root is required`.
 export fn errorText(error : Error) : String =
     match error {
-        Unreadable(cause) -> {
-            let errorText = Io.errorText(cause);
+        Unreadable(ioError) -> {
+            let errorText = Io.errorText(ioError);
             "cannot read the file: \{errorText}"
         }
-      | NotJson(Json.RepeatedMember() as cause) ->
-            Json.errorText(cause)
-      | NotJson(cause) -> {
-            let errorText = Json.errorText(cause);
+      | NotJson(Json.RepeatedMember() as jsonError) ->
+            Json.errorText(jsonError)
+      | NotJson(jsonError) -> {
+            let errorText = Json.errorText(jsonError);
             "is not JSON: \{errorText}"
         }
       | Invalid(=field, =rule, value = Some(value)) ->
@@ -865,6 +865,12 @@ let readsNoShell =
               run = fn() =
                   Test.equal(Either.map(parse(withoutShell), fn(config) = config.shell),
                              Right(None)))
+
+// design §4: a byte-order mark at the text's start is passed over, the
+// text read as the same configuration as without it.
+let readsAByteOrderMark =
+    Test.Case(name = "passes over a byte-order mark",
+              run = fn() = Test.equal(parse("\u{FEFF}" <> example), parse(example)))
 
 // design §4: a text that is not JSON, and one that is no object.
 let refusesNoJson =
