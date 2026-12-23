@@ -17,6 +17,8 @@ The lines stand under headings by what meets them, and a new line goes in its fa
 
 - **Enough addresses fill a listener.** A listener holds `limits.connections`, at most `limits.connections-per-address` of them from one counted address, so five counted addresses at the deployed 80 and 16 hold every place, each connection kept by a request within the idle deadline, and the next client waits in the backlog until one ends (design §7). Ending an idle connection for a newcomer was weighed and refused, since its kill frees the place while the host still sends its last response, for up to 3 minutes (the log's *Milestone 2, item 12: the caps by address*); and Ernest has decided on no function that ends a socket at once, its issue 47, so it stands.
 
+- **A key file whose `ENCRYPTED PRIVATE KEY` block holds no encrypted key is refused in the host's words.** `cannot listen on` is followed by the host's raise, about 1.3 KB, naming no file, where every other key file the host refuses is named with `not a key`. Ernest's 0.16.0 note says such a block answers `not a key`. It goes to Ernest by its session, and its line of `language_feedback.md` follows its verdict.
+
 ## The shell and its sessions
 
 - **A restart slower than the idle deadline closes with 1011.** A restart's attach waits for the session ending under its cookie, whose program has up to `shell.hangup` to exit, and a shell waits for its attach's answer within `timeouts.idle` (design §11, §12); so a configuration whose hangup comes near its idle deadline closes the restart of a program slow to exit with 1011, and the session then started is joined at the page's next attach. The deployed 5000 and 15000 milliseconds, and the example's 2000 and 60000, do not meet it.
