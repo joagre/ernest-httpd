@@ -4,7 +4,8 @@ Each release's note, newest first, from the first release on. Between releases t
 
 ## 0.6.1, unreleased
 
-- In a checkout where git does not answer, as with no `git` on `PATH`, `make release` refuses before its tests and `make test` after its build and before any test, each in its own name, `make test in a checkout asks git which files it tracks, and git did not answer`. `make release` stopped at the shell's `git: not found` with no words of its own, and `make test` ran every test before the documents' check failed: §13.
+- In a checkout where git does not answer, as with no `git` on `PATH`, `make release` refuses before its tests and `make test` before its build, each in its own name, `make test in a checkout asks git which files it tracks, and git did not answer`. `make release` stopped at the shell's `git: not found` with no words of its own, and `make test` ran every test before the documents' check failed: §13.
+- `make test` in a directory with `tools/` and no `.git` refuses before its build, where it refused after it, so that in GitHub's source download, whose `lib/` is empty, it no longer sends you to download `http` for a run it then refuses. Each of its refusals comes first under `make -j` too: §13.
 
 ## 0.6.0, 2026-12-20
 

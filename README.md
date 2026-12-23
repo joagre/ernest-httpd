@@ -62,14 +62,17 @@ The `curl` line fetches the one package the program loads, `http`, whose digest 
 
 It needs [Ernest](https://ernest-lang.org) on your `PATH`: the release this repository's `package.conf` names, or a later one. In a checkout, `make test`, `make install` and `make release` need git too, and `make release` needs `sha256sum`.
 
-Before Ernest's 1.0 a later release may refuse the program, and the program is then brought to that release. An older `ern` stops every target that builds, all but `format`, `uninstall` and `clean`, with a line that names both releases. One from 0.14.0 on stops at `ern unpack`, make's first step, as 0.14.2 does with `ern unpack: package.conf: written for ern from 0.15.0, and this is ern 0.14.2`. Release 0.13.0 stops at `ern build` with `ern build: package.conf: written for ern from 0.15.0, and this is ern 0.13.0`. A second line follows, `ern build: package.conf: http 0.3.0 is written for ern from 0.15.0, and this is ern 0.13.0`. Releases 0.11 and 0.12 stop at `ern unpack` too, since their own library holds `Http`: `ern unpack: package.conf: the entry for http names Http, which a library of the toolchain's own provides`. One before 0.11.0 stops it with `ern: no job unpack`.
+Before Ernest's 1.0 a later release may refuse the program, and the program is then brought to that release. An older `ern` stops each target below that builds the program with a line that names both releases, and `make format` lays the modules out with it.
+
+An `ern` from 0.14.0 on stops at `ern unpack`, make's first step, as 0.14.2 does with `ern unpack: package.conf: written for ern from 0.15.0, and this is ern 0.14.2`. Release 0.13.0 stops at `ern build` with `ern build: package.conf: written for ern from 0.15.0, and this is ern 0.13.0`. A second line follows, `ern build: package.conf: http 0.3.0 is written for ern from 0.15.0, and this is ern 0.13.0`. Releases 0.11 and 0.12 stop at `ern unpack` too, since their own library holds `Http`: `ern unpack: package.conf: the entry for http names Http, which a library of the toolchain's own provides`. One before 0.11.0 stops it with `ern: no job unpack`.
 
 `ERN=path/to/ern make` names another `ern`, and its directory stands first on `PATH` for everything the build starts. The tests and the example's shell run `ern` by its name, so they find the file `ERN` names only where that file is called `ern`. For a file of another name, make a link called `ern` to it, and name the link with `ERN=`. An Ernest installed under a prefix of your own, by `make install PREFIX=<prefix>` in its unpacked archive, builds the program with `ERN=<prefix>/bin/ern make`. `make test` needs Chromium too, `chromium` on `PATH`, Debian's package of that name, since the client's test runs the client in it.
 
 ```
 make            # builds the program
+make lib        # lib/ filled by ern unpack
 make test       # in a checkout: the layout, every module's tests, the client's in Chromium,
-                # a dependent's build of the program, then the documents' check;
+                # a build of a program that depends on this one, then the documents' check;
                 # its tests serve the example's shell, which runs as you, for seconds at a time
 make run        # runs the example site through the launcher, bin/ernest_httpd, on
                 # examples/site/config.json; CONFIG=path make run serves another configuration,
@@ -81,15 +84,17 @@ make smoke      # the smoke test against a deployed site: HOST names its canonic
                 # redirect listener, a redirect host and a certificate the system's bundle
                 # verifies, as the Smoke module's page, build/doc/ernest_httpd/smoke.md
                 # after make doc, says
+make format     # lays every module out, as make test checks
 make release    # in a checkout: make test, then the archive, build/ernest_httpd-VERSION.tar.gz,
                 # and its checksum beside it; needs a released ern, and every file it carries
                 # committed
 make install    # builds, then installs under PREFIX, /usr/local by default, from a
                 # checkout or an unpacked archive: make install PREFIX=/home/httpd/opt/local
 make uninstall  # removes from PREFIX what make install put there, as the design's §13 says
+make clean      # removes what the build wrote, and leaves the archives under lib/
 ```
 
-Beyond Ernest's own libraries the program loads one package, `http`, ernest-http's, which `package.conf` names by its release, URL and digest. In a checkout `make` stops at its first step until the package's archive is under `lib/`, and says where to fetch it: `ern unpack: package.conf: http 0.3.0 is not under lib; download https://github.com/joagre/ernest-http/releases/download/v0.3.0/http-0.3.0.tar.gz to lib/http-0.3.0.tar.gz`. An unpacked release carries the package. The Makefile's head lists every target with what it does, `make xterm`, `make doc`, `make format` and `make clean` among them.
+Beyond Ernest's own libraries the program loads one package, `http`, ernest-http's, which `package.conf` names by its release, URL and digest. In a checkout `make` stops at its first step until the package's archive is under `lib/`, and says where to fetch it: `ern unpack: package.conf: http 0.3.0 is not under lib; download https://github.com/joagre/ernest-http/releases/download/v0.3.0/http-0.3.0.tar.gz to lib/http-0.3.0.tar.gz`. An unpacked release carries the package. The Makefile's head lists every target with what it does, `make xterm` and `make doc` among them.
 
 ## Running
 

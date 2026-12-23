@@ -50,9 +50,9 @@
 #                 packages and the program's Erlang in lib/NAME/, of its
 #                 priv/ what ERL_PRIV names, and the documents in
 #                 share/doc/NAME/
-#                 a library: builds, then enters the package and its manual
-#                 pages into the installation of the ern that runs, by ern
-#                 install, and takes no PREFIX
+#                 a library: builds, then enters the package, its manual
+#                 pages and its license notices into the installation of the
+#                 ern that runs, by ern install, and takes no PREFIX
 #   make uninstall  removes from PREFIX what make install put there, and then
 #                 share/doc, share, lib and bin under it, each where it is
 #                 empty
@@ -161,19 +161,25 @@ all: lib build
 # erl/ stands; an unpacked archive has neither, and holds their modules in its
 # own ebin/. Each is built with CC in its make's environment, make's compiler
 # with -ffile-prefix-map=CURDIR=., so that the C it builds names no path of
-# the checkout. An application whose own make sets CC keeps its own. Where
-# ERL_DEPS names an application and erl/ stands, the applications are then
-# laid out at the top by erlang, as a package holds them, so that a checkout
-# linked under another program's lib/ loads them (report §11.9). Before
-# anything there is written, privs and carried refuse another application's
-# priv/ and ERL_PRIV as make release does, and ebin/ and priv/ are emptied, so
-# that no module removed under erl/ stays. Elsewhere, as in an unpacked
-# archive, nothing at the top is removed or written.
+# the checkout. An application whose own make sets CC keeps its own. An
+# application with no Makefile is refused, naming git submodule update --init
+# in a checkout, and elsewhere, as in GitHub's download of a tag, which leaves
+# a submodule empty, git clone --recursive. Where ERL_DEPS names an
+# application and erl/ stands, the applications are then laid out at the top
+# by erlang, as a package holds them, so that a checkout linked under another
+# program's lib/ loads them (report §11.9). Before anything there is written,
+# privs and carried refuse another application's priv/ and ERL_PRIV as make
+# release does, and ebin/ and priv/ are emptied, so that no module removed
+# under erl/ stays. Elsewhere, as in an unpacked archive, nothing at the top
+# is removed or written.
 lib:
 	$(ERN) unpack
 	@test ! -e .git && test ! -d erl || for app in $(ERL_DEPS); do \
-	    test -f erl/$$app/Makefile || \
-	        { echo "erl/$$app is empty: git submodule update --init"; exit 1; }; \
+	    test -f erl/$$app/Makefile || { \
+	        if test -e .git; then echo "erl/$$app is empty: git submodule update --init"; \
+	        else echo "erl/$$app is empty, and this directory has no .git:" \
+	            "clone the repository with git clone --recursive"; fi; \
+	        exit 1; }; \
 	    CC="$(CC) -ffile-prefix-map=$(CURDIR)=." $(MAKE) -C erl/$$app || exit 1; \
 	done
 	@if test -n "$(ERL_DEPS)" && test -d erl; then \
@@ -232,23 +238,25 @@ checkout = test -d tools || \
 # It runs in a checkout alone, since the checker of the documents stands under
 # tools/, which an archive does not carry, and reads what git tracks; it
 # refuses where tools/ or .git does not stand, and by listed where git does
-# not answer. A module not in the layout is named by ern format --check, and
-# make format then named, which lays it out; one that does not parse is left
-# to ern's words. A dependent of the program is built too, in a directory of
-# mktemp's removed however the step ends: a package.conf that names the
-# program and the release the program's own names, lib/NAME linked to the
-# checkout, and one empty module, so that a module of the program that a
-# dependent's ern build refuses, one outside src/NAME.ern and src/NAME/, fails
-# make test in ern's words (report §11.9). Since a dependent names every
-# package the program does, its package.conf names too each directory under
-# lib/ that holds a package.conf, a link put there by hand among them, by its
-# name and its VERSION, after the program's entry, and its lib/ links each to
-# the checkout's; an archive and the lock are passed over. The build runs in
-# the dependent, which takes ERN by its absolute path. The documents come
-# last, since one may name what the examples wrote.
-test: all
+# not answer, before its build, which then runs as a make of its own, so that
+# the refusals come first under make -j too. A module not in the layout is
+# named by ern format --check, and make format then named, which lays it out;
+# one that does not parse is left to ern's words. A dependent of the program
+# is built too, in a directory of mktemp's removed however the step ends: a
+# package.conf that names the program and the release the program's own names,
+# lib/NAME linked to the checkout, and one empty module, so that a module of
+# the program that a dependent's ern build refuses, one outside src/NAME.ern
+# and src/NAME/, fails make test in ern's words (report §11.9). Since a
+# dependent names every package the program does, its package.conf names too
+# each directory under lib/ that holds a package.conf, a link put there by
+# hand among them, by its name and its VERSION, after the program's entry, and
+# its lib/ links each to the checkout's; an archive and the lock are passed
+# over. The build runs in the dependent, which takes ERN by its absolute path.
+# The documents come last, since one may name what the examples wrote.
+test:
 	@$(call checkout,test)
 	@$(call listed,test)
+	@$(MAKE) --no-print-directory all
 	@unlaid=$$($(strip $(ERN) format --check src tools $(wildcard test) $(if $(EXAMPLES),examples))); \
 	status=$$?; \
 	test -z "$$unlaid" || { printf '%s\n' "$$unlaid"; echo "make format lays out each module named above"; }; \
