@@ -2,16 +2,26 @@
 
 Each release's note, newest first, from the first release on. Between releases the next release's section stands first, headed `## x.y.z, unreleased`, and each change writes its lines there in its commit; the release step dates the heading before its tag and copies the section to the release on GitHub, so that the note is written once (`docs/release.md`). In the repository, `docs/release.md` says what a section holds.
 
-## 0.7.0, unreleased
+## 0.7.0, 2026-12-23
 
-- The server needs `ern 0.16.0` or later, where 0.6.0 needed 0.15.0. An older `ern` stops `make` with a line that names both releases, as the README's *Building* says.
-- The server loads the package `http` 0.4.0, where 0.6.0 loaded 0.3.0. In a checkout moved from 0.6.0, fetch it into `lib/` as the README's *Building* says, and remove `lib/http` before `make`. Until then `ern unpack` says `the entry for http says 0.4.0, and lib/http holds 0.3.0; remove it, and ern unpack puts 0.4.0 there`: §13.
+The eighth release, built and installed with `ern 0.16.0`, where 0.6.0 was with `ern 0.15.0`, and with the package `http` 0.4.0, where 0.6.0 had 0.3.0. The server answers as 0.6.0 does but for the words of some refusals and a byte-order mark it now reads past.
+
+**Moving from 0.6.0.** What an operator of 0.6.0 changes:
+
+- The server needs `ern 0.16.0` or a later release, and an operator attaches to it with an `ern` of the same minor release, 0.16.x, since a node of 0.16.0 and one of 0.15.0 do not connect, as Ernest's 0.16.0 note says. An older `ern` stops `make` with a line that names both releases, as the README's *Building* says.
+- Run `make install` from 0.7.0's archive under `ern 0.16.0`, and start the server again. Until then `ern 0.16.0` refuses the installed 0.6.0, `compiled by ern 0.15.0, and this is ern 0.16.0; ern build compiles it again`, as the README's *Running* says: §13.
+- In a checkout moved from 0.6.0, fetch `http` 0.4.0 into `lib/` as the README's *Building* says, and remove `lib/http` before `make`; `lib/http-0.3.0.tar.gz` may go too. Until `lib/http` is removed, `ern unpack` says `the entry for http says 0.4.0, and lib/http holds 0.3.0; remove it, and ern unpack puts 0.4.0 there`: §13.
+
+The other changes, each where the design holds it:
+
 - A configuration that names a member twice is refused with the place of the object that names it, `the member "root" named twice in the object at line 1, column 1`, where it was `the member "root" named twice`. One that is not JSON quotes a character as Ernest writes one, `is not JSON: unexpected 'o' at line 1, column 2`, where it was ``is not JSON: unexpected `o` at line 1, column 2``: §4.
 - A configuration, or a page's message to the shell, that opens with a byte-order mark is read past it, as Ernest's `Json` now reads one, where it was refused as `is not JSON: unexpected byte 0xEF at line 1, column 1` or closed with 1008: §4, §11.
-- A `tls` listener whose key is encrypted, or does not decode, is refused at the start with `cannot listen on` and `key.pem: not a key`, where it was the host's `key.pem: wrong_password`.
+- A `tls` listener whose key is encrypted, or does not decode, is refused at the start with `cannot listen on` and `key.pem: not a key`, where it was the host's `key.pem: wrong_password`: §2.
 - Where a file or a program is not there, the server says Ernest's `no such file or directory`, where it said `not found`: a configuration's `cannot read the file: no such file or directory`, an access log's append, and a session's program that cannot start: §4, §8, §12.
 - In a checkout where git does not answer, as with no `git` on `PATH`, `make release` refuses before its tests and `make test` before its build, each in its own name, `make test in a checkout asks git which files it tracks, and git did not answer`. `make release` stopped at the shell's `git: not found` with no words of its own, and `make test` ran every test before the documents' check failed: §13.
 - `make test` in a directory with `tools/` and no `.git` refuses before its build, where it refused after it, so that in GitHub's source download, whose `lib/` is empty, it no longer sends you to download `http` for a run it then refuses. Each of its refusals comes first under `make -j` too: §13.
+
+The design's diff is `git diff v0.6.0..v0.7.0 -- docs/design.md`.
 
 ## 0.6.0, 2026-12-20
 
