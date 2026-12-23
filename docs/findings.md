@@ -13,8 +13,8 @@ The release review of 0.7.0 at `57c42b4`, on Ernest 0.16.0: K, the cold reader, 
 - K7, the quoted refusal of an installation is 0.6.0's: the sentence says so.
 - K8, `errorText`'s example names a member the top object never holds: the example is `root`'s, in design §4, the page and the note.
 - K9, `make lib`'s comment not a verb: dropped, since `make test`, `make smoke` and `make release` comment so too, as the template's table does.
-- K E1, the prompt's help offers the `use` it just refused: a line of `language_feedback.md`.
-- K E2, a value printed whole under a `use`: one line with C E1.
+- K E1, the prompt's help offers the `use` it just refused: `language_feedback.md`'s line 115, Ernest's issue 124.
+- K E2, a value printed whole under a `use`: one line with C E1, 111.
 - K E3, the refusal of an installation says `ern build compiles it again`: dropped, since Ernest's verdict on its issue 95 keeps the refusal's words and the README says what to do.
 - C1, a configuration that opens with a byte-order mark is now taken, unsaid: design §4 and §11 say it, with a test each and a line of the note.
 - C2, design §12's *The helper's failure* leaves out a `Written` and the start's `Os.startTerminal`: both added.
@@ -23,10 +23,10 @@ The release review of 0.7.0 at `57c42b4`, on Ernest 0.16.0: K, the cold reader, 
 - C5, `cause` names an `Io.Error` or a `Json.Error`: renamed, as the style guide's glossary has `error`, the two sites the finding did not list among them.
 - C6, `cannot accept` written without binding its text first: bound, as every other such line is.
 - C's line outside its area, the note leaves out the byte-order mark, the `cannot listen on` words for a key that does not decode, and the attaching `ern`: the note says each.
-- C E1, `Io.show` writes a constructor whole under a `use`: a line of `language_feedback.md`, with K E2.
-- C E2, an exported declaration's example writes a `use` of its own module: a line of `language_feedback.md`.
-- C E3, `Io.show` writes a format character such as U+FEFF bare: a line of `language_feedback.md`.
-- C E4, a listener's owner learns of a re-read file that fails only as a stranger's failed handshake: a line of `language_feedback.md`.
+- C E1, `Io.show` writes a constructor whole under a `use`: `language_feedback.md`'s line 111, with K E2, Ernest's issue 121.
+- C E2, an exported declaration's example writes a `use` of its own module: `language_feedback.md`'s line 112, Ernest's issue 122.
+- C E3, `Io.show` writes a format character such as U+FEFF bare: `language_feedback.md`'s line 113, known to Ernest and not filed.
+- C E4, a listener's owner learns of a re-read file that fails only as a stranger's failed handshake: `language_feedback.md`'s line 114, Ernest's issue 123.
 
 ## K, the cold reader
 
