@@ -1,43 +1,42 @@
-/// The static site: a request for a file under the root answered with the
-/// file, its content type and its modification time, or with an error
-/// (design §5).
-///
-/// A connection makes the site once, with `site`, from the configuration's
-/// root and content types, and answers each request with `serve`, whatever
-/// its method and target; it adds `Date` and the configuration's headers to
-/// the response before it writes it. A body is in hand, `Whole`, or is a
-/// file larger than a piece, `piece` bytes, `Pieces`: its first piece in
-/// hand, and the file, open, with its path and its size, whose later pieces
-/// the connection reads and writes one at a time and which it then closes
-/// (design §6). `error` is the response of a status the connection answers
-/// itself, `methodNotAllowed` the one of a method it does not serve, and
-/// `withoutBody` makes either a `HEAD`'s, which `withoutBodyForHead` does
-/// where the request is a `HEAD`. `pathAndQuery` reads a target as `serve`
-/// reads it, for what a request's host decides before the site serves it
-/// (design §9).
-///
-/// `serve` reads the file system for each request, each call bounded by the
-/// milliseconds given, and keeps nothing between requests: a file is opened
-/// for each request that it answers, so that a file changed under the root is
-/// served as it is when the request comes, and one renamed over or removed
-/// while it is served is read on as it was opened.
-///
-/// ## Examples
-///
-/// A method other than `GET` and `HEAD` is answered 405, its body plain text:
-///
-/// ```ernest
-/// let request = Http.Request(method = "POST", target = "/", version = Http.http11, headers = []);
-/// match ErnestHttpd.Static.serve(ErnestHttpd.Static.site(Path("site"), Map.empty),
-///                                request,
-///                                1000) {
-///     #(response, ErnestHttpd.Static.Whole(bytes)) ->
-///         #(response.status, response.headers, String.fromUtf8(bytes))
-///   | #(response, ErnestHttpd.Static.Pieces()) ->
-///         #(response.status, response.headers, None)
-/// }
-/// // => #(405, [Http.Header(name = "Allow", value = "GET, HEAD"), Http.Header(name = "Content-Type", value = "text/plain; charset=utf-8")], Some("405 Method Not Allowed\n"))
-/// ```
+//! The static site: a request for a file under the root answered with the
+//! file, its content type and its modification time, or with an error
+//! (design §5).
+//!
+//! A connection makes the site once, with `site`, from the configuration's
+//! root and content types, and answers each request with `serve`, whatever
+//! its method and target; it adds `Date` and the configuration's headers to
+//! the response before it writes it. A body is in hand, `Whole`, or is a
+//! file larger than a piece, `piece` bytes, `Pieces`: its first piece in
+//! hand, and the file, open, with its path and its size, whose later pieces
+//! the connection reads and writes one at a time and which it then closes
+//! (design §6). `error` is the response of a status the connection answers
+//! itself, `methodNotAllowed` the one of a method it does not serve, and
+//! `withoutBody` makes either a `HEAD`'s, which `withoutBodyForHead` does
+//! where the request is a `HEAD`. `pathAndQuery` reads a target as `serve`
+//! reads it, for what a request's host decides before the site serves it
+//! (design §9).
+//!
+//! `serve` reads the file system for each request, each call bounded by the
+//! milliseconds given, and keeps nothing between requests: a file is opened
+//! for each request that it answers, so that a file changed under the root is
+//! served as it is when the request comes, and one renamed over or removed
+//! while it is served is read on as it was opened.
+//!
+//! ## Examples
+//!
+//! A method other than `GET` and `HEAD` is answered 405, its body plain text:
+//!
+//! ```ernest
+//! use ErnestHttpd.Static
+//! let request = Http.Request(method = "POST", target = "/", version = Http.http11, headers = []);
+//! match Static.serve(Static.site(Path("site"), Map.empty), request, 1000) {
+//!     #(response, Static.Whole(bytes)) ->
+//!         #(response.status, response.headers, String.fromUtf8(bytes))
+//!   | #(response, Static.Pieces()) ->
+//!         #(response.status, response.headers, None)
+//! }
+//! // => #(405, [Http.Header(name = "Allow", value = "GET, HEAD"), Http.Header(name = "Content-Type", value = "text/plain; charset=utf-8")], Some("405 Method Not Allowed\n"))
+//! ```
 
 //
 // Types
@@ -137,9 +136,9 @@ export fn site(root : Path, contentTypes : Map(String, String)) : Site =
 /// A target of no form a server reads is answered 400:
 ///
 /// ```ernest
+/// use ErnestHttpd.Static
 /// let request = Http.Request(method = "GET", target = "*", version = Http.http11, headers = []);
-/// let #(response, _) =
-///     ErnestHttpd.Static.serve(ErnestHttpd.Static.site(Path("site"), Map.empty), request, 1000);
+/// let #(response, _) = Static.serve(Static.site(Path("site"), Map.empty), request, 1000);
 /// response.status
 /// // => 400
 /// ```
@@ -177,8 +176,9 @@ export let methodNotAllowed : Response = {
 /// ### Examples
 ///
 /// ```ernest
+/// use ErnestHttpd.Static
 /// let ok = Http.Response(version = Http.http11, status = 200, headers = []);
-/// ErnestHttpd.Static.withoutBody(#(ok, ErnestHttpd.Static.Whole(<<104, 105>>)))
+/// Static.withoutBody(#(ok, Static.Whole(<<104, 105>>)))
 /// // => #(Http.Response(version = Http.Version(major = 1, minor = 1), status = 200, headers = [Http.Header(name = "Content-Length", value = "2")]), ErnestHttpd.Static.Whole(<<>>))
 /// ```
 export fn withoutBody(#(head, body) as response : Response) : Response = {
@@ -212,13 +212,13 @@ fn sizeOf(body : Body) : Int =
 /// ### Examples
 ///
 /// ```ernest
+/// use ErnestHttpd.Static
 /// let ok =
 ///     #(Http.Response(version = Http.http11, status = 200, headers = []),
-///       ErnestHttpd.Static.Whole(<<104, 105>>));
+///       Static.Whole(<<104, 105>>));
 /// let head = Http.Request(method = "HEAD", target = "/", version = Http.http11, headers = []);
-/// let #(_, headBody) = ErnestHttpd.Static.withoutBodyForHead(ok, head);
-/// let #(_, getBody) =
-///     ErnestHttpd.Static.withoutBodyForHead(ok, Http.Request(..head, method = "GET"));
+/// let #(_, headBody) = Static.withoutBodyForHead(ok, head);
+/// let #(_, getBody) = Static.withoutBodyForHead(ok, Http.Request(..head, method = "GET"));
 /// #(headBody, getBody)
 /// // => #(ErnestHttpd.Static.Whole(<<>>), ErnestHttpd.Static.Whole(<<104, 105>>))
 /// ```
@@ -456,12 +456,13 @@ fn beginsWithDot(segment : String) : Bool =
 /// ### Examples
 ///
 /// ```ernest
+/// use ErnestHttpd.Static
 /// let get =
 ///     fn(target) = Http.Request(method = "GET", =target, version = Http.http11, headers = []);
-/// #(ErnestHttpd.Static.pathAndQuery(get("/docs?page=2")),
-///   ErnestHttpd.Static.pathAndQuery(get("/?a[]=1")),
-///   ErnestHttpd.Static.pathAndQuery(get("http://ernest-lang.org?q=1")),
-///   ErnestHttpd.Static.pathAndQuery(get("*")))
+/// #(Static.pathAndQuery(get("/docs?page=2")),
+///   Static.pathAndQuery(get("/?a[]=1")),
+///   Static.pathAndQuery(get("http://ernest-lang.org?q=1")),
+///   Static.pathAndQuery(get("*")))
 /// // => #(Some("/docs?page=2"), Some("/?a%5B%5D=1"), Some("/?q=1"), None)
 /// ```
 export fn pathAndQuery(request : Http.Request) : Option(String) =
@@ -500,10 +501,11 @@ fn form(request : Http.Request) : Option(Uri.Reference) =
 /// ### Examples
 ///
 /// ```ernest
-/// match ErnestHttpd.Static.error(ErnestHttpd.Static.site(Path("site"), Map.empty), 400, 1000) {
-///     #(response, ErnestHttpd.Static.Whole(bytes)) ->
+/// use ErnestHttpd.Static
+/// match Static.error(Static.site(Path("site"), Map.empty), 400, 1000) {
+///     #(response, Static.Whole(bytes)) ->
 ///         #(response.status, response.headers, String.fromUtf8(bytes))
-///   | #(response, ErnestHttpd.Static.Pieces()) ->
+///   | #(response, Static.Pieces()) ->
 ///         #(response.status, response.headers, None)
 /// }
 /// // => #(400, [Http.Header(name = "Content-Type", value = "text/plain; charset=utf-8")], Some("400 Bad Request\n"))

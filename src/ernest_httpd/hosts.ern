@@ -1,45 +1,45 @@
-/// The hosts: what a request's host decides before the site serves it, the
-/// canonical host served, a redirect host and the redirect listener
-/// answered 301, a host that is neither 421, and the ACME challenge served
-/// on the redirect listener (design §9).
-///
-/// A connection asks `decide` for each request it does not refuse itself,
-/// with the server's site, which answers the 421 and the 400, and serves
-/// the request from the site where the answer is `Served`; otherwise it
-/// writes the answer's response, as it writes the site's. The connection is
-/// given the challenge site where it is the redirect listener's, and `None`
-/// on another.
-///
-/// A request's host is read from its target's authority where it has one,
-/// and from its `Host` header otherwise, `host`; it is compared with the
-/// hosts of the configuration's, read as its own is, `Config.host`, in ASCII
-/// case, and a request that names none is the canonical host's. A
-/// redirect's `Location` is always on the canonical host, written as the
-/// configuration writes it, its port among it, over HTTPS.
-///
-/// ## Examples
-///
-/// A redirect host's request answered 301 to the canonical host:
-///
-/// ```ernest
-/// let text =
-///     "{\"listeners\": [{\"kind\": \"plain\", \"address\": \"::\", \"port\": 80}], \"root\": "
-///         <> "\"site\", \"canonical-host\": \"ernest-lang.org\", \"redirect-hosts\": "
-///         <> "[\"www.ernest-lang.org\"], \"timeouts\": {\"head\": 1, \"idle\": 1, \"write\": 1, "
-///         <> "\"file\": 1}, \"limits\": {\"request-line\": 1, \"headers\": 1, \"connections\": "
-///         <> "1, \"connections-per-address\": 1}, \"content-types\": {}, \"headers\": {}, "
-///         <> "\"access-log\": \"access.log\"}";
-/// let request =
-///     Http.Request(method = "GET",
-///                  target = "/docs?page=2",
-///                  version = Http.http11,
-///                  headers = [Http.Header(name = "Host", value = "WWW.ernest-lang.org:80")]);
-/// Either.map(ErnestHttpd.Config.parse(text), fn(config) = {
-///     let site = ErnestHttpd.Static.site(config.root, config.contentTypes);
-///     ErnestHttpd.Hosts.decide(config, site, None, request, 1000)
-/// })
-/// // => Right(ErnestHttpd.Hosts.Answered(#(Http.Response(version = Http.Version(major = 1, minor = 1), status = 301, headers = [Http.Header(name = "Location", value = "https://ernest-lang.org/docs?page=2")]), ErnestHttpd.Static.Whole(<<>>))))
-/// ```
+//! The hosts: what a request's host decides before the site serves it, the
+//! canonical host served, a redirect host and the redirect listener
+//! answered 301, a host that is neither 421, and the ACME challenge served
+//! on the redirect listener (design §9).
+//!
+//! A connection asks `decide` for each request it does not refuse itself,
+//! with the server's site, which answers the 421 and the 400, and serves
+//! the request from the site where the answer is `Served`; otherwise it
+//! writes the answer's response, as it writes the site's. The connection is
+//! given the challenge site where it is the redirect listener's, and `None`
+//! on another.
+//!
+//! A request's host is read from its target's authority where it has one,
+//! and from its `Host` header otherwise, `host`; it is compared with the
+//! hosts of the configuration's, read as its own is, `Config.host`, in ASCII
+//! case, and a request that names none is the canonical host's. A
+//! redirect's `Location` is always on the canonical host, written as the
+//! configuration writes it, its port among it, over HTTPS.
+//!
+//! ## Examples
+//!
+//! A redirect host's request answered 301 to the canonical host:
+//!
+//! ```ernest
+//! let text =
+//!     "{\"listeners\": [{\"kind\": \"plain\", \"address\": \"::\", \"port\": 80}], \"root\": "
+//!         <> "\"site\", \"canonical-host\": \"ernest-lang.org\", \"redirect-hosts\": "
+//!         <> "[\"www.ernest-lang.org\"], \"timeouts\": {\"head\": 1, \"idle\": 1, \"write\": 1, "
+//!         <> "\"file\": 1}, \"limits\": {\"request-line\": 1, \"headers\": 1, \"connections\": "
+//!         <> "1, \"connections-per-address\": 1}, \"content-types\": {}, \"headers\": {}, "
+//!         <> "\"access-log\": \"access.log\"}";
+//! let request =
+//!     Http.Request(method = "GET",
+//!                  target = "/docs?page=2",
+//!                  version = Http.http11,
+//!                  headers = [Http.Header(name = "Host", value = "WWW.ernest-lang.org:80")]);
+//! Either.map(ErnestHttpd.Config.parse(text), fn(config) = {
+//!     let site = ErnestHttpd.Static.site(config.root, config.contentTypes);
+//!     ErnestHttpd.Hosts.decide(config, site, None, request, 1000)
+//! })
+//! // => Right(ErnestHttpd.Hosts.Answered(#(Http.Response(version = Http.Version(major = 1, minor = 1), status = 301, headers = [Http.Header(name = "Location", value = "https://ernest-lang.org/docs?page=2")]), ErnestHttpd.Static.Whole(<<>>))))
+//! ```
 
 //
 // Types

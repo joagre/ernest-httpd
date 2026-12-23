@@ -1,37 +1,37 @@
-/// A shell: a connection upgraded to a WebSocket on the shell's path, which
-/// carries a visitor's terminal between the page and the visitor's session
-/// (design §11).
-///
-/// `handshake` decides whether a request on the shell's path is an upgrade
-/// the server takes: a refusal, with its status and its headers, or the 101
-/// and the connection's cookie, the request's own or one drawn for it,
-/// which the 101 then sets.
-///
-/// `serve` is the shell's life after the 101, in the process that owns the
-/// socket. A reader of its own alone reads the socket and decodes the
-/// client's messages, answering each time the shell asks, from the bytes
-/// after the request's head first and then from one read at a time; the
-/// shell asks again once it has handled the last answer, so that what a
-/// client sends faster than the shell handles waits unread. The shell
-/// writes the socket itself.
-///
-/// The page's first resize attaches the shell to the session its cookie
-/// names, or to one the sessions start for it, and from then on the
-/// visitor's keys go to the session and the program's output comes back,
-/// each as a binary message, the session told each piece is written so that
-/// it reads its program on, with the page's resizes, extensions and stop
-/// beside them as small JSON texts, and the attach's completion, whether it
-/// started the session or joined it, and the session's warning as two more.
-/// What the shell tells its session carries the shell's address. The shell
-/// keeps one resize outstanding, the attach until it is answered and a
-/// resize until the session says it is done, and holds the latest size that
-/// comes meanwhile, so that a page that resizes without end costs the
-/// session one resize at a time. An attach that no answer reaches within
-/// the idle deadline closes the shell with 1011.
-///
-/// A shell closes with a close code that says why: 4001 its session
-/// expired, 4002 another shell took it over, 4003 no session was to be had
-/// and 4004 it was stopped, or a code of RFC 6455's.
+//! A shell: a connection upgraded to a WebSocket on the shell's path, which
+//! carries a visitor's terminal between the page and the visitor's session
+//! (design §11).
+//!
+//! `handshake` decides whether a request on the shell's path is an upgrade
+//! the server takes: a refusal, with its status and its headers, or the 101
+//! and the connection's cookie, the request's own or one drawn for it,
+//! which the 101 then sets.
+//!
+//! `serve` is the shell's life after the 101, in the process that owns the
+//! socket. A reader of its own alone reads the socket and decodes the
+//! client's messages, answering each time the shell asks, from the bytes
+//! after the request's head first and then from one read at a time; the
+//! shell asks again once it has handled the last answer, so that what a
+//! client sends faster than the shell handles waits unread. The shell
+//! writes the socket itself.
+//!
+//! The page's first resize attaches the shell to the session its cookie
+//! names, or to one the sessions start for it, and from then on the
+//! visitor's keys go to the session and the program's output comes back,
+//! each as a binary message, the session told each piece is written so that
+//! it reads its program on, with the page's resizes, extensions and stop
+//! beside them as small JSON texts, and the attach's completion, whether it
+//! started the session or joined it, and the session's warning as two more.
+//! What the shell tells its session carries the shell's address. The shell
+//! keeps one resize outstanding, the attach until it is answered and a
+//! resize until the session says it is done, and holds the latest size that
+//! comes meanwhile, so that a page that resizes without end costs the
+//! session one resize at a time. An attach that no answer reaches within
+//! the idle deadline closes the shell with 1011.
+//!
+//! A shell closes with a close code that says why: 4001 its session
+//! expired, 4002 another shell took it over, 4003 no session was to be had
+//! and 4004 it was stopped, or a code of RFC 6455's.
 
 //
 // Types
@@ -114,18 +114,19 @@ type Asked = Resize(Terminal.Size) | Extend | Stop
 /// ### Examples
 ///
 /// ```ernest
+/// use ErnestHttpd.Config
 /// let shell =
-///     ErnestHttpd.Config.Shell(path = "/shell",
-///                              client = "/shell/client.js",
-///                              origins = ["https://ernest-lang.org"],
-///                              command = ["cat"],
-///                              mostAtOnce = 1,
-///                              perAddress = 1,
-///                              starts = ErnestHttpd.Config.Starts(count = 1, within = 1000),
-///                              lifetime = 2000,
-///                              warning = 1000,
-///                              messageLimit = 1024,
-///                              hangup = 1000);
+///     Config.Shell(path = "/shell",
+///                  client = "/shell/client.js",
+///                  origins = ["https://ernest-lang.org"],
+///                  command = ["cat"],
+///                  mostAtOnce = 1,
+///                  perAddress = 1,
+///                  starts = Config.Starts(count = 1, within = 1000),
+///                  lifetime = 2000,
+///                  warning = 1000,
+///                  messageLimit = 1024,
+///                  hangup = 1000);
 /// let request =
 ///     Http.Request(method = "POST", target = "/shell", version = Http.http11, headers = []);
 /// ErnestHttpd.Shell.handshake(shell, request)
@@ -935,34 +936,28 @@ fn opened(sessions : Sessions.Sessions,
           headers : List(Http.Header),
           beyond : Bytes) : Either(String, Client) receiving Seen =
     Either.mapLeft({
-                       let listening <- Tcp.listen("127.0.0.1", 0);
-                       let port <- Tcp.port(listening);
-                       let socket <- Tcp.connect("127.0.0.1", port, 5000);
-                       let accepted <- Tcp.accept(listening, 5000);
-                       Tcp.closeListener(listening);
-                       let server =
-                           spawnMonitored(fn() = upgrading(accepted, sessions, timeouts), Ended);
-                       Tcp.give(accepted, Process.fromAddress(server));
-                       let request =
-                           Http.renderRequest(upgrade(Base64.encode(Crypto.randomBytes(16)),
-                                                      headers),
-                                              <<>>);
-                       let _ <- Tcp.write(socket, request <> beyond, 5000);
-                       let #(response, rest) <-
-                           Either.mapLeft(Http.readResponse(socket, <<>>, Http.defaultLimits, 5000),
-                                          fn(_) = Io.Invalid);
-                       let decoded <-
-                           Either.mapLeft(WebSocket.decode(WebSocket.decoder(WebSocket.FromServer,
-                                                                             1048576),
-                                                           rest),
-                                          fn(_) = Io.Invalid);
-                       let #(messages, decoder) = decoded;
-                       if response.status == 101 then
-                           Right(Client(=socket, =decoder, pending = messages))
-                       else
-                           Left(Io.Other("answered \{response.status}"))
-                   },
-                   Io.errorText)
+        let listening <- Tcp.listen("127.0.0.1", 0);
+        let port <- Tcp.port(listening);
+        let socket <- Tcp.connect("127.0.0.1", port, 5000);
+        let accepted <- Tcp.accept(listening, 5000);
+        Tcp.closeListener(listening);
+        let server = spawnMonitored(fn() = upgrading(accepted, sessions, timeouts), Ended);
+        Tcp.give(accepted, Process.fromAddress(server));
+        let request =
+            Http.renderRequest(upgrade(Base64.encode(Crypto.randomBytes(16)), headers), <<>>);
+        let _ <- Tcp.write(socket, request <> beyond, 5000);
+        let #(response, rest) <-
+            Either.mapLeft(Http.readResponse(socket, <<>>, Http.defaultLimits, 5000),
+                           fn(_) = Io.Invalid);
+        let decoded <-
+            Either.mapLeft(WebSocket.decode(WebSocket.decoder(WebSocket.FromServer, 1048576), rest),
+                           fn(_) = Io.Invalid);
+        let #(messages, decoder) = decoded;
+        if response.status == 101 then
+            Right(Client(=socket, =decoder, pending = messages))
+        else
+            Left(Io.Other("answered \{response.status}"))
+    }, Io.errorText)
 
 fn sent(client : Client, message : WebSocket.Message) : Client = {
     let _ = Tcp.write(client.socket, Smoke.masked(message), 5000);

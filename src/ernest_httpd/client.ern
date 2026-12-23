@@ -1,44 +1,45 @@
-/// The shell's client: the module the server serves at the configuration's
-/// `shell.client`, which a page imports to run a session over the shell's
-/// WebSocket on the module's own origin (design §14).
-///
-/// `serve` answers a request at the client's path: the module for a `GET`,
-/// with `Cache-Control: no-store`, so that a page loaded whole runs the
-/// client of the server it talks to; the same without its body for a
-/// `HEAD`; and `Static.methodNotAllowed` for any other method. The module
-/// is two lines the server writes from the configuration, the shell's path
-/// and the limits it enforces, `limits`, and then `text`, the client as
-/// written.
-///
-/// The client holds no element of a page and no terminal. Its `start`
-/// opens the socket, speaks the shell's messages (design §11), and tells
-/// the page what the session says: the output, the attach and whether it
-/// joined a live session, each warning, and the end by its name.
-///
-/// ## Examples
-///
-/// ```ernest
-/// let shell =
-///     ErnestHttpd.Config.Shell(path = "/shell/session",
-///                              client = "/shell/client.js",
-///                              origins = ["https://ernest-lang.org"],
-///                              command = ["sh"],
-///                              mostAtOnce = 6,
-///                              perAddress = 2,
-///                              starts = ErnestHttpd.Config.Starts(count = 10, within = 3600000),
-///                              lifetime = 300000,
-///                              warning = 60000,
-///                              messageLimit = 65536,
-///                              hangup = 5000);
-/// let request =
-///     Http.Request(method = "GET",
-///                  target = "/shell/client.js",
-///                  version = Http.http11,
-///                  headers = []);
-/// let #(response, _) = ErnestHttpd.Client.serve(shell, request);
-/// #(response.status, response.headers)
-/// // => #(200, [Http.Header(name = "Content-Type", value = "text/javascript; charset=utf-8"), Http.Header(name = "Cache-Control", value = "no-store")])
-/// ```
+//! The shell's client: the module the server serves at the configuration's
+//! `shell.client`, which a page imports to run a session over the shell's
+//! WebSocket on the module's own origin (design §14).
+//!
+//! `serve` answers a request at the client's path: the module for a `GET`,
+//! with `Cache-Control: no-store`, so that a page loaded whole runs the
+//! client of the server it talks to; the same without its body for a
+//! `HEAD`; and `Static.methodNotAllowed` for any other method. The module
+//! is two lines the server writes from the configuration, the shell's path
+//! and the limits it enforces, `limits`, and then `text`, the client as
+//! written.
+//!
+//! The client holds no element of a page and no terminal. Its `start`
+//! opens the socket, speaks the shell's messages (design §11), and tells
+//! the page what the session says: the output, the attach and whether it
+//! joined a live session, each warning, and the end by its name.
+//!
+//! ## Examples
+//!
+//! ```ernest
+//! use ErnestHttpd.Config
+//! let shell =
+//!     Config.Shell(path = "/shell/session",
+//!                  client = "/shell/client.js",
+//!                  origins = ["https://ernest-lang.org"],
+//!                  command = ["sh"],
+//!                  mostAtOnce = 6,
+//!                  perAddress = 2,
+//!                  starts = Config.Starts(count = 10, within = 3600000),
+//!                  lifetime = 300000,
+//!                  warning = 60000,
+//!                  messageLimit = 65536,
+//!                  hangup = 5000);
+//! let request =
+//!     Http.Request(method = "GET",
+//!                  target = "/shell/client.js",
+//!                  version = Http.http11,
+//!                  headers = []);
+//! let #(response, _) = ErnestHttpd.Client.serve(shell, request);
+//! #(response.status, response.headers)
+//! // => #(200, [Http.Header(name = "Content-Type", value = "text/javascript; charset=utf-8"), Http.Header(name = "Cache-Control", value = "no-store")])
+//! ```
 
 //
 // Serving

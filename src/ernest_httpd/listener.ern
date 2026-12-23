@@ -1,22 +1,22 @@
-/// A listener: the connections of one listening socket, each accepted
-/// within the caps and served in a process of its own, and ended in order
-/// at the program's end (design §7).
-///
-/// `serve` is the listener's whole life, in a process of its own. It
-/// spawns an acceptor, which alone calls `Tcp.accept`, one connection each
-/// time the listener asks, and gives it each socket; the listener itself
-/// waits on its mailbox alone, so that a `Stop` is taken at once. It
-/// counts its connections from their start to their end: in all, where at
-/// the cap it asks for no accept until one ends, and by counted address,
-/// `Remote.counted`, where a socket past the cap is closed at once. Each
-/// connection is given its socket and the listener's address, adapted to
-/// `Told`, by which it tells the listener that it has become a shell.
-///
-/// Told to `Stop`, the listener ends the acceptor, closes the listening
-/// socket, ends every connection but a shell at once, cutting each
-/// response under way where it stands, tells each that has become a shell
-/// to close with 1001, as a session tells its shell, and returns once
-/// every connection has ended.
+//! A listener: the connections of one listening socket, each accepted
+//! within the caps and served in a process of its own, and ended in order
+//! at the program's end (design §7).
+//!
+//! `serve` is the listener's whole life, in a process of its own. It
+//! spawns an acceptor, which alone calls `Tcp.accept`, one connection each
+//! time the listener asks, and gives it each socket; the listener itself
+//! waits on its mailbox alone, so that a `Stop` is taken at once. It
+//! counts its connections from their start to their end: in all, where at
+//! the cap it asks for no accept until one ends, and by counted address,
+//! `Remote.counted`, where a socket past the cap is closed at once. Each
+//! connection is given its socket and the listener's address, adapted to
+//! `Told`, by which it tells the listener that it has become a shell.
+//!
+//! Told to `Stop`, the listener ends the acceptor, closes the listening
+//! socket, ends every connection but a shell at once, cutting each
+//! response under way where it stands, tells each that has become a shell
+//! to close with 1001, as a session tells its shell, and returns once
+//! every connection has ended.
 
 //
 // Types
@@ -315,11 +315,10 @@ fn listeningUnder(config : Config.Config)
                           log = adapted(self(), Logged),
                           sessions = None);
     Either.mapLeft({
-                       let socket <- Tcp.listen("127.0.0.1", 0);
-                       let port <- Tcp.port(socket);
-                       Right(#(spawnMonitored(fn() = serve(socket, server), Ended), port))
-                   },
-                   Io.errorText)
+        let socket <- Tcp.listen("127.0.0.1", 0);
+        let port <- Tcp.port(socket);
+        Right(#(spawnMonitored(fn() = serve(socket, server), Ended), port))
+    }, Io.errorText)
 }
 
 fn client(port : Int) : Either(String, Address(Tcp.SocketMsg)) =

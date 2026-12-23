@@ -1,33 +1,34 @@
-/// The access log: one process that writes each response a connection tells
-/// it as a line of Common Log Format, appended to the file by its path in
-/// batches (design §8).
-///
-/// The program starts it once, with `start`, and each connection sends it an
-/// `Entry` for each response written whole, once Ernest's runtime has taken
-/// its last bytes, which may be before the operating system or the client has
-/// them. The process holds no file open: each batch is one `Fs.append`, which
-/// opens the file by its path, so that a file renamed by a rotation is begun
-/// anew at the next batch. A batch is every message waiting when the process
-/// takes one, so that a busy server opens the file once for many lines;
-/// nothing but what has arrived decides it.
-///
-/// `Flush` is answered once every entry sent before it is written, which the
-/// program asks at its end. `line` is the line an entry is written as.
-///
-/// ## Examples
-///
-/// The line of an entry, its time in UTC:
-///
-/// ```ernest
-/// let entry =
-///     ErnestHttpd.AccessLog.Entry(remote = "192.0.2.7",
-///                                 time = 784111777000,
-///                                 request = Some("GET /index.html HTTP/1.1"),
-///                                 status = 200,
-///                                 size = 2326);
-/// ErnestHttpd.AccessLog.line(entry)
-/// // => Some("192.0.2.7 - - [06/Nov/1994:08:49:37 +0000] \"GET /index.html HTTP/1.1\" 200 2326")
-/// ```
+//! The access log: one process that writes each response a connection tells
+//! it as a line of Common Log Format, appended to the file by its path in
+//! batches (design §8).
+//!
+//! The program starts it once, with `start`, and each connection sends it an
+//! `Entry` for each response written whole, once Ernest's runtime has taken
+//! its last bytes, which may be before the operating system or the client has
+//! them. The process holds no file open: each batch is one `Fs.append`, which
+//! opens the file by its path, so that a file renamed by a rotation is begun
+//! anew at the next batch. A batch is every message waiting when the process
+//! takes one, so that a busy server opens the file once for many lines;
+//! nothing but what has arrived decides it.
+//!
+//! `Flush` is answered once every entry sent before it is written, which the
+//! program asks at its end. `line` is the line an entry is written as.
+//!
+//! ## Examples
+//!
+//! The line of an entry, its time in UTC:
+//!
+//! ```ernest
+//! use ErnestHttpd.AccessLog
+//! let entry =
+//!     AccessLog.Entry(remote = "192.0.2.7",
+//!                     time = 784111777000,
+//!                     request = Some("GET /index.html HTTP/1.1"),
+//!                     status = 200,
+//!                     size = 2326);
+//! AccessLog.line(entry)
+//! // => Some("192.0.2.7 - - [06/Nov/1994:08:49:37 +0000] \"GET /index.html HTTP/1.1\" 200 2326")
+//! ```
 
 //
 // Types
@@ -53,14 +54,15 @@ export type LogMsg =
 /// ### Examples
 ///
 /// ```ernest
-/// let log = ErnestHttpd.AccessLog.start(Path("access.log"), 5000);
+/// use ErnestHttpd.AccessLog
+/// let log = AccessLog.start(Path("access.log"), 5000);
 /// send(log,
-///      ErnestHttpd.AccessLog.Entry(remote = "192.0.2.7",
-///                                  time = Clock.now(),
-///                                  request = Some("GET / HTTP/1.1"),
-///                                  status = 200,
-///                                  size = 4));
-/// Address.callForever(log, ErnestHttpd.AccessLog.Flush)
+///      AccessLog.Entry(remote = "192.0.2.7",
+///                      time = Clock.now(),
+///                      request = Some("GET / HTTP/1.1"),
+///                      status = 200,
+///                      size = 4));
+/// Address.callForever(log, AccessLog.Flush)
 /// // => Unit
 /// ```
 export fn start(path : Path, ms : Int) : Address(LogMsg) =
@@ -118,22 +120,24 @@ fn appended(path : Path, lines : List(String), ms : Int) : Unit =
 /// ### Examples
 ///
 /// ```ernest
-/// ErnestHttpd.AccessLog.line(ErnestHttpd.AccessLog.Entry(remote = "::1",
-///                                                        time = 0,
-///                                                        request = None,
-///                                                        status = 408,
-///                                                        size = 15))
+/// use ErnestHttpd.AccessLog
+/// AccessLog.line(AccessLog.Entry(remote = "::1",
+///                                time = 0,
+///                                request = None,
+///                                status = 408,
+///                                size = 15))
 /// // => Some("::1 - - [01/Jan/1970:00:00:00 +0000] \"-\" 408 15")
 /// ```
 ///
 /// A redirect, whose body is empty:
 ///
 /// ```ernest
-/// ErnestHttpd.AccessLog.line(ErnestHttpd.AccessLog.Entry(remote = "::1",
-///                                                        time = 0,
-///                                                        request = Some("GET /guide HTTP/1.1"),
-///                                                        status = 301,
-///                                                        size = 0))
+/// use ErnestHttpd.AccessLog
+/// AccessLog.line(AccessLog.Entry(remote = "::1",
+///                                time = 0,
+///                                request = Some("GET /guide HTTP/1.1"),
+///                                status = 301,
+///                                size = 0))
 /// // => Some("::1 - - [01/Jan/1970:00:00:00 +0000] \"GET /guide HTTP/1.1\" 301 -")
 /// ```
 export fn line(message : LogMsg) : Option(String) =
@@ -332,7 +336,7 @@ let appendsWhatWaitsInOne =
             Address.call(log, Flush, 5000)
         });
         Test.equal(#(flushed, String.fromUtf8(captured.stderr)),
-                   #(Some(Unit), Some("\{path}: not found\n")))
+                   #(Some(Unit), Some("\{path}: no such file or directory\n")))
     })
 
 // design §8: an append that fails is said on standard error with the path
@@ -347,5 +351,5 @@ let losesFailedAppends = Test.Case(name = "answers a flush after a failed append
         Address.call(log, Flush, 5000)
     });
     Test.equal(#(flushed, String.fromUtf8(captured.stderr)),
-               #(Some(Unit), Some("\{scratch}/none/access.log: not found\n")))
+               #(Some(Unit), Some("\{scratch}/none/access.log: no such file or directory\n")))
 })

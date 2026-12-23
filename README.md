@@ -9,7 +9,7 @@ ernest_httpd is a small web server written in [Ernest](https://github.com/ernest
 
 With a `shell`, it serves the client as well, the JavaScript module a page imports to speak to its shell.
 
-The module pages stand at [ernest-lang.org/projects/ernest-httpd/](https://ernest-lang.org/projects/ernest-httpd/), for the release the page names.
+The module pages stand at [ernest-lang.org/packages/ernest-httpd/](https://ernest-lang.org/packages/ernest-httpd/), for the release the page names.
 
 Every part of the server is a process that owns one thing. A listener owns the connections of its socket, a connection owns its socket, and a session owns one visitor's program and its deadline. Each has a mailbox whose type names every message it takes, so the compiler has checked each send between them.
 
@@ -50,7 +50,7 @@ To see the server at work, open [ernest-lang.org](https://ernest-lang.org) and p
 git clone https://github.com/joagre/ernest-httpd.git
 cd ernest-httpd
 mkdir -p lib
-curl -fLo lib/http-0.3.0.tar.gz https://github.com/joagre/ernest-http/releases/download/v0.3.0/http-0.3.0.tar.gz
+curl -fLo lib/http-0.4.0.tar.gz https://github.com/joagre/ernest-http/releases/download/v0.4.0/http-0.4.0.tar.gz
 make run
 ```
 
@@ -60,20 +60,19 @@ The `curl` line fetches the one package the program loads, `http`, whose digest 
 
 ## Building
 
-It needs [Ernest](https://ernest-lang.org) on your `PATH`: the release this repository's `package.conf` names, or a later one. In a checkout, `make test`, `make install` and `make release` need git too, and `make release` needs `sha256sum`.
+It needs [Ernest](https://ernest-lang.org) on your `PATH`: the release this repository's `package.conf` names, or a later one. Before Ernest's 1.0 a later release may refuse the program, and the program is then brought to that release. In a checkout, `make test`, `make install` and `make release` need git too, and `make release` needs `sha256sum`.
 
-Before Ernest's 1.0 a later release may refuse the program, and the program is then brought to that release. An older `ern` stops each target below that builds the program with a line that names both releases, and `make format` lays the modules out with it.
+An `ern` older than the release `package.conf` names stops each target below that builds the program. An older `ern` from 0.14.0 on stops at `ern unpack`, so `make lib` stops too, as 0.15.0 does with `ern unpack: package.conf: written for ern from 0.16.0, and this is ern 0.15.0`. Release 0.13.0 passes `make lib` and stops at `ern build` with `ern build: package.conf: written for ern from 0.16.0, and this is ern 0.13.0`. A second line follows, `ern build: package.conf: http 0.4.0 is written for ern from 0.16.0, and this is ern 0.13.0`. Releases 0.11 and 0.12 stop at `ern unpack`, since their own library holds `Http`: `ern unpack: package.conf: the entry for http names Http, which a library of the toolchain's own provides`. An `ern` before 0.11.0 stops with `ern: no job unpack`.
 
-An `ern` from 0.14.0 on stops at `ern unpack`, make's first step, as 0.14.2 does with `ern unpack: package.conf: written for ern from 0.15.0, and this is ern 0.14.2`. Release 0.13.0 stops at `ern build` with `ern build: package.conf: written for ern from 0.15.0, and this is ern 0.13.0`. A second line follows, `ern build: package.conf: http 0.3.0 is written for ern from 0.15.0, and this is ern 0.13.0`. Releases 0.11 and 0.12 stop at `ern unpack` too, since their own library holds `Http`: `ern unpack: package.conf: the entry for http names Http, which a library of the toolchain's own provides`. One before 0.11.0 stops it with `ern: no job unpack`.
-
-`ERN=path/to/ern make` names another `ern`, and its directory stands first on `PATH` for everything the build starts. The tests and the example's shell run `ern` by its name, so they find the file `ERN` names only where that file is called `ern`. For a file of another name, make a link called `ern` to it, and name the link with `ERN=`. An Ernest installed under a prefix of your own, by `make install PREFIX=<prefix>` in its unpacked archive, builds the program with `ERN=<prefix>/bin/ern make`. `make test` needs Chromium too, `chromium` on `PATH`, Debian's package of that name, since the client's test runs the client in it.
+With an `ern` before 0.16.0, `make format` lays out each module it reads in that `ern`'s layout. It leaves one it does not read as it stands, writes the error, and fails. `ERN=path/to/ern make` names another `ern`, and its directory stands first on `PATH` for everything the build starts. The tests and the example's shell run `ern` by its name, so they find the file `ERN` names only where that file is called `ern`. For a file of another name, make a link called `ern` to it, and name the link with `ERN=`. An Ernest installed under a prefix of your own, by `make install PREFIX=<prefix>` in its unpacked archive, builds the program with `ERN=<prefix>/bin/ern make`. `make test` needs Chromium too, `chromium` on `PATH`, Debian's package of that name, since the client's test runs the client in it.
 
 ```
 make            # builds the program
 make lib        # lib/ filled by ern unpack
-make test       # in a checkout: the layout, every module's tests, the client's in Chromium,
-                # a build of a program that depends on this one, then the documents' check;
-                # its tests serve the example's shell, which runs as you, for seconds at a time
+make test       # in a checkout: the check of the layout, every module's tests, the client's
+                # in Chromium, a build of a program that depends on this one, then the
+                # documents' check; its tests serve the example's shell, which runs as you,
+                # for seconds at a time
 make run        # runs the example site through the launcher, bin/ernest_httpd, on
                 # examples/site/config.json; CONFIG=path make run serves another configuration,
                 # its relative paths read from the checkout, fetching no xterm.js and making
@@ -94,7 +93,7 @@ make uninstall  # removes from PREFIX what make install put there, as the design
 make clean      # removes what the build wrote, and leaves the archives under lib/
 ```
 
-Beyond Ernest's own libraries the program loads one package, `http`, ernest-http's, which `package.conf` names by its release, URL and digest. In a checkout `make` stops at its first step until the package's archive is under `lib/`, and says where to fetch it: `ern unpack: package.conf: http 0.3.0 is not under lib; download https://github.com/joagre/ernest-http/releases/download/v0.3.0/http-0.3.0.tar.gz to lib/http-0.3.0.tar.gz`. An unpacked release carries the package. The Makefile's head lists every target with what it does, `make xterm` and `make doc` among them.
+Beyond Ernest's own libraries the program loads one package, `http`, ernest-http's, which `package.conf` names by its release, URL and digest. In a checkout `make` stops at its first step until the package's archive is under `lib/`, and says where to fetch it: `ern unpack: package.conf: http 0.4.0 is not under lib; download https://github.com/joagre/ernest-http/releases/download/v0.4.0/http-0.4.0.tar.gz to lib/http-0.4.0.tar.gz`. An unpacked release carries the package. The Makefile's head lists every target with what it does, `make xterm` and `make doc` among them.
 
 ## Running
 
@@ -104,7 +103,7 @@ The launcher runs the server on a configuration, from the checkout once `make` h
 bin/ernest_httpd [--config-dir dir] config.json
 ```
 
-Once `make install` has put it under a prefix, the installed `ernest_httpd` runs the same way, by its path or by a link to it. It runs the `ern` on `PATH`, or the one `ERN=path/to/ern` names, and ends with the status 127 where that one cannot be run, as *What it writes* says. An installed program must run under the `ern` that built it. Once that `ern` is replaced, the new one refuses the program, `compiled by ern 0.14.2, and this is ern 0.15.0; ern build compiles it again`. An installation does not hold the program's sources, so `ern build` compiles nothing there: run `make install` from the program's archive instead. In a checkout or an unpacked archive, run `make`.
+Once `make install` has put it under a prefix, the installed `ernest_httpd` runs the same way, by its path or by a link to it. It runs the `ern` on `PATH`, or the one `ERN=path/to/ern` names, and ends with the status 127 where that one cannot be run, as *What it writes* says. An installed program must run under the `ern` that built it. Once that `ern` is replaced, the new one refuses the program, `compiled by ern 0.15.0, and this is ern 0.16.0; ern build compiles it again`. An installation does not hold the program's sources, so `ern build` compiles nothing there: run `make install` from the program's archive instead. In a checkout or an unpacked archive, run `make`.
 
 An installation runs the smoke test too, with no archive and from any directory. It takes the host and the configuration's path that `make smoke` takes, and reads a relative path from the directory you run it in:
 

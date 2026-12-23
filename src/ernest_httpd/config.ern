@@ -1,41 +1,40 @@
-/// The configuration: one JSON file read into one record, and every rule
-/// it checks, so that a bad file is refused at the start with its field,
-/// the rule and the value named (design §4).
-///
-/// A program reads the file once, at its start, with `read`, and keeps the
-/// record; a change of the file is a restart. `parse` reads a text alone
-/// and checks no rule of the file system's, for a test or a tool.
-///
-/// An error is a value: what kept the file from being read, a text that is
-/// not JSON, or the first field that breaks a rule, named from the file's
-/// top, `listeners[0].port`, with the value it refused. `errorText` writes it
-/// for the operator, who reads it after the file's path.
-///
-/// A host is read from an authority, `host`, and compared in ASCII case: a
-/// redirect host so compared with the canonical host is refused, and a
-/// request's host is so compared with both (design §9).
-///
-/// ## Examples
-///
-/// A field that breaks a rule, the rule it breaks, and no value, since the
-/// field is absent:
-///
-/// ```ernest
-/// ErnestHttpd.Config.parse("{}")
-/// // => Left(ErnestHttpd.Config.Invalid(field = "listeners", rule = "is required", value = None))
-/// ```
-///
-/// What the operator reads, the value as JSON writes it:
-///
-/// ```ernest
-/// #(ErnestHttpd.Config.errorText(ErnestHttpd.Config.Invalid(field = "listeners[0].port",
-///                                                           rule = "be 0 to 65535",
-///                                                           value = Some("70000"))),
-///   ErnestHttpd.Config.errorText(ErnestHttpd.Config.Invalid(field = "root",
-///                                                           rule = "is required",
-///                                                           value = None)))
-/// // => #("listeners[0].port must be 0 to 65535: 70000", "root is required")
-/// ```
+//! The configuration: one JSON file read into one record, and every rule
+//! it checks, so that a bad file is refused at the start with its field,
+//! the rule and the value named (design §4).
+//!
+//! A program reads the file once, at its start, with `read`, and keeps the
+//! record; a change of the file is a restart. `parse` reads a text alone
+//! and checks no rule of the file system's, for a test or a tool.
+//!
+//! An error is a value: what kept the file from being read, a text that is
+//! not JSON, or the first field that breaks a rule, named from the file's
+//! top, `listeners[0].port`, with the value it refused. `errorText` writes it
+//! for the operator, who reads it after the file's path.
+//!
+//! A host is read from an authority, `host`, and compared in ASCII case: a
+//! redirect host so compared with the canonical host is refused, and a
+//! request's host is so compared with both (design §9).
+//!
+//! ## Examples
+//!
+//! A field that breaks a rule, the rule it breaks, and no value, since the
+//! field is absent:
+//!
+//! ```ernest
+//! ErnestHttpd.Config.parse("{}")
+//! // => Left(ErnestHttpd.Config.Invalid(field = "listeners", rule = "is required", value = None))
+//! ```
+//!
+//! What the operator reads, the value as JSON writes it:
+//!
+//! ```ernest
+//! use ErnestHttpd.Config
+//! #(Config.errorText(Config.Invalid(field = "listeners[0].port",
+//!                                   rule = "be 0 to 65535",
+//!                                   value = Some("70000"))),
+//!   Config.errorText(Config.Invalid(field = "root", rule = "is required", value = None)))
+//! // => #("listeners[0].port must be 0 to 65535: 70000", "root is required")
+//! ```
 
 //
 // Types
@@ -161,10 +160,10 @@ export fn parse(text : String) : Either(Error, Config) = {
 /// `not UTF-8` among them, the file's bytes not shown; `is not JSON: ` and
 /// the error as `Json.errorText` writes it; for a member named twice,
 /// `Json.errorText`'s words alone, with no `is not JSON: ` before them,
-/// `the member "port" named twice`; or the field, a space, `must`, a space,
-/// the rule, `: ` and the value refused, `limits.headers must be above 0: 0`,
-/// or, where there is no value, the field, a space and the rule,
-/// `root is required`.
+/// `the member "port" named twice in the object at line 1, column 1`; or
+/// the field, a space, `must`, a space, the rule, `: ` and the value
+/// refused, `limits.headers must be above 0: 0`, or, where there is no
+/// value, the field, a space and the rule, `root is required`.
 export fn errorText(error : Error) : String =
     match error {
         Unreadable(cause) -> {
@@ -191,9 +190,10 @@ export fn errorText(error : Error) : String =
 /// ### Examples
 ///
 /// ```ernest
-/// #(ErnestHttpd.Config.host("ernest-lang.org:443"),
-///   ErnestHttpd.Config.host("[::1]:8080"),
-///   ErnestHttpd.Config.host("ernest-lang.org:abc"))
+/// use ErnestHttpd.Config
+/// #(Config.host("ernest-lang.org:443"),
+///   Config.host("[::1]:8080"),
+///   Config.host("ernest-lang.org:abc"))
 /// // => #(Some("ernest-lang.org"), Some("::1"), None)
 /// ```
 export fn host(authority : String) : Option(String) =
@@ -1179,7 +1179,8 @@ let refusesControlNames =
 
 // design §4: a text that names a member twice in one object is refused,
 // `NotJson`, a listener's and the configuration's, and errorText writes it
-// as Json.errorText does alone, the name as Io.show writes a String.
+// as Json.errorText does alone, the name as Io.show writes a String and
+// the place the object's `{`.
 let refusesRepeatedMembers =
     Test.Case(name = "refuses a member named twice",
               run = fn() =
@@ -1192,12 +1193,21 @@ let refusesRepeatedMembers =
                                           Left(error) -> Some(#(error, errorText(error)))
                                         | Right(_) -> None
                                       }),
-                             [Some(#(NotJson(Json.RepeatedMember(name = "port")),
-                                     "the member \"port\" named twice")),
-                              Some(#(NotJson(Json.RepeatedMember(name = "x\"y")),
-                                     "the member \"x\\\"y\" named twice")),
-                              Some(#(NotJson(Json.RepeatedMember(name = "d\u{7f}")),
-                                     "the member \"d\\u{7F}\" named twice"))]))
+                             [Some(#(NotJson(Json.RepeatedMember(name = "port",
+                                                                 at = Json.Position(line = 8,
+                                                                                    column = 5))),
+                                     "the member \"port\" named twice in the object at line 8, "
+                                         <> "column 5")),
+                              Some(#(NotJson(Json.RepeatedMember(name = "x\"y",
+                                                                 at = Json.Position(line = 1,
+                                                                                    column = 1))),
+                                     "the member \"x\\\"y\" named twice in the object at line 1, "
+                                         <> "column 1")),
+                              Some(#(NotJson(Json.RepeatedMember(name = "d\u{7f}",
+                                                                 at = Json.Position(line = 1,
+                                                                                    column = 1))),
+                                     "the member \"d\\u{7F}\" named twice in the object at line 1, "
+                                         <> "column 1"))]))
 
 // design §4: `shell.warning` is a multiple of 1000, after each `be above 0`
 // of its row and before `be at most half the lifetime`, which takes half
@@ -1464,7 +1474,7 @@ let writesErrorTexts =
                                   Left(error) -> errorText(error)
                                 | Right(_) -> "read"
                               }],
-                             ["cannot read the file: not found",
+                             ["cannot read the file: no such file or directory",
                               "limits.headers must be above 0: 0",
                               "root is required",
                               "roots is no field of the configuration",
@@ -1472,7 +1482,7 @@ let writesErrorTexts =
 
 // design §4: errorText writes NotJson as `is not JSON: ` and the error as
 // Json.errorText writes it, for each Json.Error but RepeatedMember, which it
-// writes alone: UnexpectedEnd, UnexpectedByte and UnexpectedSequence.
+// writes alone: UnexpectedEnd, UnexpectedCharacter and UnexpectedSequence.
 let writesJsonErrors =
     Test.Case(name = "writes a text that is not JSON in words",
               run = fn() =
@@ -1481,8 +1491,8 @@ let writesJsonErrors =
                                | Right(_) -> "read"
                              }),
                              ["is not JSON: unexpected end of the text",
-                              "is not JSON: unexpected `o` at line 1, column 2",
-                              "is not JSON: unexpected `1.0e400` at line 1, column 2"]))
+                              "is not JSON: unexpected 'o' at line 1, column 2",
+                              "is not JSON: unexpected `1E400` at line 1, column 2"]))
 
 // The scratch directory the tests of `read` write under.
 let scratch : String = "build/scratch/config"

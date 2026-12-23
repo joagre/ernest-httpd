@@ -4,6 +4,10 @@ Each release's note, newest first, from the first release on. Between releases t
 
 ## 0.6.1, unreleased
 
+- The server needs `ern 0.16.0` or later, where 0.6.0 needed 0.15.0. An older `ern` stops `make` with a line that names both releases, as the README's *Building* says.
+- The server loads the package `http` 0.4.0, where 0.6.0 loaded 0.3.0. In a checkout moved from 0.6.0, fetch it into `lib/` as the README's *Building* says, and remove `lib/http` before `make`. Until then `ern unpack` says `the entry for http says 0.4.0, and lib/http holds 0.3.0; remove it, and ern unpack puts 0.4.0 there`: §13.
+- A configuration that names a member twice is refused with the place of the object that names it, `the member "port" named twice in the object at line 1, column 1`, where it was `the member "port" named twice`. One that is not JSON quotes a character as Ernest writes one, `is not JSON: unexpected 'o' at line 1, column 2`, where it was ``is not JSON: unexpected `o` at line 1, column 2``: §4.
+- Where a file or a program is not there, the server says Ernest's `no such file or directory`, where it said `not found`: a configuration's `cannot read the file: no such file or directory`, an access log's append, and a session's program that cannot start: §4, §8, §12.
 - In a checkout where git does not answer, as with no `git` on `PATH`, `make release` refuses before its tests and `make test` before its build, each in its own name, `make test in a checkout asks git which files it tracks, and git did not answer`. `make release` stopped at the shell's `git: not found` with no words of its own, and `make test` ran every test before the documents' check failed: §13.
 - `make test` in a directory with `tools/` and no `.git` refuses before its build, where it refused after it, so that in GitHub's source download, whose `lib/` is empty, it no longer sends you to download `http` for a run it then refuses. Each of its refusals comes first under `make -j` too: §13.
 

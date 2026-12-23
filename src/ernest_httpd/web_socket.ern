@@ -1,42 +1,44 @@
-/// RFC 6455's frames and its handshake's accept value: a WebSocket's messages
-/// decoded from bytes and encoded as frames, knowing no socket (design §10).
-///
-/// A server uses it on a connection it has upgraded: `accept` answers the
-/// handshake's `Sec-WebSocket-Accept` for the client's `Sec-WebSocket-Key`,
-/// a decoder of `FromClient` frames takes what the socket reads, the bytes
-/// after the handshake's head first, and `encode` writes each message the
-/// server sends. A client, a test's among them, decodes `FromServer` frames
-/// and writes each message with `encodeMasked` and a key of its own for the
-/// frame, `Crypto.randomBytes(4)`.
-///
-/// A decoder is a value: `decode` takes it with the bytes read and answers
-/// the messages they complete and the decoder that holds the rest, a frame
-/// whose bytes have not all come and a message whose final frame has not.
-/// A decoder that answered an error is not used again: the connection closes
-/// with the error's `closeCode`.
-///
-/// A message is whole: a text or a binary message's fragments are joined,
-/// and a ping, a pong and a close are answered where they come, between two
-/// fragments among them. No extension is read and no subprotocol: a frame
-/// with a reserved bit set is refused.
-///
-/// ## Examples
-///
-/// A client's text message decoded, RFC 6455's masked frame of §5.7:
-///
-/// ```ernest
-/// let decoder = ErnestHttpd.WebSocket.decoder(ErnestHttpd.WebSocket.FromClient, 65536);
-/// let frame = <<0x81, 0x85, 0x37, 0xfa, 0x21, 0x3d, 0x7f, 0x9f, 0x4d, 0x51, 0x58>>;
-/// Either.map(ErnestHttpd.WebSocket.decode(decoder, frame), fn(#(messages, _)) = messages)
-/// // => Right([ErnestHttpd.WebSocket.Text("Hello")])
-/// ```
-///
-/// The server's text message encoded, the RFC's unmasked frame of §5.7:
-///
-/// ```ernest
-/// Bytes.toHex(ErnestHttpd.WebSocket.encode(ErnestHttpd.WebSocket.Text("Hello")))
-/// // => "810548656c6c6f"
-/// ```
+//! RFC 6455's frames and its handshake's accept value: a WebSocket's messages
+//! decoded from bytes and encoded as frames, knowing no socket (design §10).
+//!
+//! A server uses it on a connection it has upgraded: `accept` answers the
+//! handshake's `Sec-WebSocket-Accept` for the client's `Sec-WebSocket-Key`,
+//! a decoder of `FromClient` frames takes what the socket reads, the bytes
+//! after the handshake's head first, and `encode` writes each message the
+//! server sends. A client, a test's among them, decodes `FromServer` frames
+//! and writes each message with `encodeMasked` and a key of its own for the
+//! frame, `Crypto.randomBytes(4)`.
+//!
+//! A decoder is a value: `decode` takes it with the bytes read and answers
+//! the messages they complete and the decoder that holds the rest, a frame
+//! whose bytes have not all come and a message whose final frame has not.
+//! A decoder that answered an error is not used again: the connection closes
+//! with the error's `closeCode`.
+//!
+//! A message is whole: a text or a binary message's fragments are joined,
+//! and a ping, a pong and a close are answered where they come, between two
+//! fragments among them. No extension is read and no subprotocol: a frame
+//! with a reserved bit set is refused.
+//!
+//! ## Examples
+//!
+//! A client's text message decoded, RFC 6455's masked frame of §5.7:
+//!
+//! ```ernest
+//! use ErnestHttpd.WebSocket
+//! let decoder = WebSocket.decoder(WebSocket.FromClient, 65536);
+//! let frame = <<0x81, 0x85, 0x37, 0xfa, 0x21, 0x3d, 0x7f, 0x9f, 0x4d, 0x51, 0x58>>;
+//! Either.map(WebSocket.decode(decoder, frame), fn(#(messages, _)) = messages)
+//! // => Right([ErnestHttpd.WebSocket.Text("Hello")])
+//! ```
+//!
+//! The server's text message encoded, the RFC's unmasked frame of §5.7:
+//!
+//! ```ernest
+//! use ErnestHttpd.WebSocket
+//! Bytes.toHex(WebSocket.encode(WebSocket.Text("Hello")))
+//! // => "810548656c6c6f"
+//! ```
 
 //
 // Types
@@ -55,8 +57,8 @@
 /// ### Examples
 ///
 /// ```ernest
-/// Bytes.toHex(ErnestHttpd.WebSocket.encode(ErnestHttpd.WebSocket.Close(code = Some(1000),
-///                                                                      reason = "done")))
+/// use ErnestHttpd.WebSocket
+/// Bytes.toHex(WebSocket.encode(WebSocket.Close(code = Some(1000), reason = "done")))
 /// // => "880603e8646f6e65"
 /// ```
 export type Message =
@@ -74,9 +76,10 @@ export type Message =
 /// A decoder of a server's frames given a client's masked frame:
 ///
 /// ```ernest
-/// let decoder = ErnestHttpd.WebSocket.decoder(ErnestHttpd.WebSocket.FromServer, 65536);
+/// use ErnestHttpd.WebSocket
+/// let decoder = WebSocket.decoder(WebSocket.FromServer, 65536);
 /// let frame = <<0x81, 0x85, 0x37, 0xfa, 0x21, 0x3d, 0x7f, 0x9f, 0x4d, 0x51, 0x58>>;
-/// Either.map(ErnestHttpd.WebSocket.decode(decoder, frame), fn(#(messages, _)) = messages)
+/// Either.map(WebSocket.decode(decoder, frame), fn(#(messages, _)) = messages)
 /// // => Left(ErnestHttpd.WebSocket.ProtocolError)
 /// ```
 export type Role = FromClient | FromServer
@@ -88,9 +91,10 @@ export type Role = FromClient | FromServer
 /// ### Examples
 ///
 /// ```ernest
-/// let decoder = ErnestHttpd.WebSocket.decoder(ErnestHttpd.WebSocket.FromServer, 4);
+/// use ErnestHttpd.WebSocket
+/// let decoder = WebSocket.decoder(WebSocket.FromServer, 4);
 /// let frame = <<0x81, 0x05, 0x48, 0x65, 0x6c, 0x6c, 0x6f>>;
-/// Either.map(ErnestHttpd.WebSocket.decode(decoder, frame), fn(#(messages, _)) = messages)
+/// Either.map(WebSocket.decode(decoder, frame), fn(#(messages, _)) = messages)
 /// // => Left(ErnestHttpd.WebSocket.TooBig)
 /// ```
 export type Error = ProtocolError | TooBig | NotUtf8
@@ -105,11 +109,11 @@ export type Error = ProtocolError | TooBig | NotUtf8
 /// two reads:
 ///
 /// ```ernest
-/// let decoder = ErnestHttpd.WebSocket.decoder(ErnestHttpd.WebSocket.FromServer, 65536);
+/// use ErnestHttpd.WebSocket
+/// let decoder = WebSocket.decoder(WebSocket.FromServer, 65536);
 /// {
-///     let #(first, decoder) <-
-///         ErnestHttpd.WebSocket.decode(decoder, <<0x01, 0x03, 0x48, 0x65, 0x6c>>);
-///     let #(second, _) <- ErnestHttpd.WebSocket.decode(decoder, <<0x80, 0x02, 0x6c, 0x6f>>);
+///     let #(first, decoder) <- WebSocket.decode(decoder, <<0x01, 0x03, 0x48, 0x65, 0x6c>>);
+///     let #(second, _) <- WebSocket.decode(decoder, <<0x80, 0x02, 0x6c, 0x6f>>);
 ///     Right(#(first, second))
 /// }
 /// // => Right(#([], [ErnestHttpd.WebSocket.Text("Hello")]))
@@ -206,9 +210,10 @@ export fn decoder(role : Role, limit : Int) : Decoder =
 /// A ping between a text message's two fragments, answered in its place:
 ///
 /// ```ernest
-/// let decoder = ErnestHttpd.WebSocket.decoder(ErnestHttpd.WebSocket.FromServer, 65536);
+/// use ErnestHttpd.WebSocket
+/// let decoder = WebSocket.decoder(WebSocket.FromServer, 65536);
 /// let frames = <<0x01, 0x03, 0x48, 0x65, 0x6c, 0x89, 0x00, 0x80, 0x02, 0x6c, 0x6f>>;
-/// Either.map(ErnestHttpd.WebSocket.decode(decoder, frames), fn(#(messages, _)) = messages)
+/// Either.map(WebSocket.decode(decoder, frames), fn(#(messages, _)) = messages)
 /// // => Right([ErnestHttpd.WebSocket.Ping(<<>>), ErnestHttpd.WebSocket.Text("Hello")])
 /// ```
 ///
@@ -216,9 +221,10 @@ export fn decoder(role : Role, limit : Int) : Decoder =
 /// payload has come:
 ///
 /// ```ernest
-/// let decoder = ErnestHttpd.WebSocket.decoder(ErnestHttpd.WebSocket.FromServer, 65536);
+/// use ErnestHttpd.WebSocket
+/// let decoder = WebSocket.decoder(WebSocket.FromServer, 65536);
 /// let header = <<0x82, 0x7F, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01>>;
-/// Either.map(ErnestHttpd.WebSocket.decode(decoder, header), fn(#(messages, _)) = messages)
+/// Either.map(WebSocket.decode(decoder, header), fn(#(messages, _)) = messages)
 /// // => Left(ErnestHttpd.WebSocket.TooBig)
 /// ```
 export fn decode(decoder : Decoder, bytes : Bytes) : Either(Error, #(List(Message), Decoder)) =
@@ -415,7 +421,8 @@ fn completed(fragments : Fragments) : Either(Error, Message) =
 /// ### Examples
 ///
 /// ```ernest
-/// ErnestHttpd.WebSocket.closeCode(ErnestHttpd.WebSocket.TooBig)
+/// use ErnestHttpd.WebSocket
+/// WebSocket.closeCode(WebSocket.TooBig)
 /// // => 1009
 /// ```
 export fn closeCode(error : Error) : Int =
@@ -449,7 +456,8 @@ export fn closeCode(error : Error) : Int =
 /// RFC 6455's unmasked ping of §5.7:
 ///
 /// ```ernest
-/// Bytes.toHex(ErnestHttpd.WebSocket.encode(ErnestHttpd.WebSocket.Ping(String.toUtf8("Hello"))))
+/// use ErnestHttpd.WebSocket
+/// Bytes.toHex(WebSocket.encode(WebSocket.Ping(String.toUtf8("Hello"))))
 /// // => "890548656c6c6f"
 /// ```
 ///
@@ -457,9 +465,9 @@ export fn closeCode(error : Error) : Int =
 /// bits, and of 64 KiB, in 64:
 ///
 /// ```ernest
+/// use ErnestHttpd.WebSocket
 /// let header = fn(count) = {
-///     let frame =
-///         ErnestHttpd.WebSocket.encode(ErnestHttpd.WebSocket.Binary(Bytes.repeat(<<0>>, count)));
+///     let frame = WebSocket.encode(WebSocket.Binary(Bytes.repeat(<<0>>, count)));
 ///     Bytes.toHex(Bytes.slice(frame, 0, Bytes.size(frame) - count))
 /// };
 /// [header(256), header(65536)]
@@ -486,12 +494,10 @@ export fn encode(message : Message) : Bytes = {
 /// RFC 6455's masked text message of §5.7, and a key of three bytes:
 ///
 /// ```ernest
+/// use ErnestHttpd.WebSocket
 /// let key = <<0x37, 0xfa, 0x21, 0x3d>>;
-/// [Option.map(ErnestHttpd.WebSocket.encodeMasked(ErnestHttpd.WebSocket.Text("Hello"), key),
-///             Bytes.toHex),
-///  Option.map(ErnestHttpd.WebSocket.encodeMasked(ErnestHttpd.WebSocket.Text("Hello"),
-///                                                <<1, 2, 3>>),
-///             Bytes.toHex)]
+/// [Option.map(WebSocket.encodeMasked(WebSocket.Text("Hello"), key), Bytes.toHex),
+///  Option.map(WebSocket.encodeMasked(WebSocket.Text("Hello"), <<1, 2, 3>>), Bytes.toHex)]
 /// // => [Some("818537fa213d7f9f4d5158"), None]
 /// ```
 export fn encodeMasked(message : Message, key : Bytes) : Option(Bytes) =

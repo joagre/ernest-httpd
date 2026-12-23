@@ -1,23 +1,22 @@
-/// The address a remote address is counted under, by which the listener
-/// counts its connections and the sessions their visitors (design §7,
-/// §12).
-///
-/// An IPv4 address is counted as written. An IPv6 address is counted by
-/// its first 64 bits, a prefix one host may hold whole, so that a host
-/// counts once whichever of its addresses it uses. The host is read by
-/// `Tcp.ipAddress`, an IPv6 address in any form RFC 4291 writes one: in full
-/// or compressed by `::`, in either case, with leading zeros or without,
-/// and with a dotted IPv4 tail. Any other text faults, an address with a
-/// zone among them, since `Tcp.remote` writes none.
-///
-/// ## Examples
-///
-/// ```ernest
-/// [ErnestHttpd.Remote.counted("192.0.2.7"),
-///  ErnestHttpd.Remote.counted("2001:DB8:0:1:0:0:0:5"),
-///  ErnestHttpd.Remote.counted("fe80::1")]
-/// // => ["192.0.2.7", "2001:db8:0:1::/64", "fe80:0:0:0::/64"]
-/// ```
+//! The address a remote address is counted under, by which the listener
+//! counts its connections and the sessions their visitors (design §7,
+//! §12).
+//!
+//! An IPv4 address is counted as written. An IPv6 address is counted by
+//! its first 64 bits, a prefix one host may hold whole, so that a host
+//! counts once whichever of its addresses it uses. The host is read by
+//! `Tcp.ipAddress`, an IPv6 address in any form RFC 4291 writes one: in full
+//! or compressed by `::`, in either case, with leading zeros or without,
+//! and with a dotted IPv4 tail. Any other text faults, an address with a
+//! zone among them, since `Tcp.remote` writes none.
+//!
+//! ## Examples
+//!
+//! ```ernest
+//! use ErnestHttpd.Remote
+//! [Remote.counted("192.0.2.7"), Remote.counted("2001:DB8:0:1:0:0:0:5"), Remote.counted("fe80::1")]
+//! // => ["192.0.2.7", "2001:db8:0:1::/64", "fe80:0:0:0::/64"]
+//! ```
 
 //
 // Counting

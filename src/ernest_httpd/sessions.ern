@@ -1,38 +1,38 @@
-/// The sessions: one process that holds every visitor's session by its
-/// cookie, starts one within the caps, and ends them all at the program's
-/// end (design §12).
-///
-/// A shell attaches with its cookie, `Attach`: a cookie that names a live
-/// session is passed to it, and another starts a session of the page's
-/// size where fewer than `most-at-once` live, fewer than `per-address` of
-/// them were started from the shell's counted address, and that address
-/// has made fewer than `starts.count` starts within the last
-/// `starts.within` milliseconds; otherwise the shell is told `Unavailable`.
-/// A visitor is so counted by its counted address, `Remote.counted` of its
-/// remote address, which a cleared cookie does not change, nor another
-/// address of the same IPv6 /64.
-///
-/// Each attach the caps decide is said in a line on standard error, which
-/// names no address and no cookie: a start with the sessions then running,
-/// `a shell started, 2 running`, and a shell turned away with the first cap
-/// it met and that cap's count, `a shell was turned away by
-/// shell.per-address, 2 running from its address`. An attach passed to a
-/// live session, or told `Unavailable` during or after the stop, says
-/// nothing.
-///
-/// A session calls the sessions as its end begins, `SessionEnding`: its
-/// cookie names it no more, and the call is then answered, so that every
-/// attach passed to the session before stands in its mailbox, told its
-/// end's code. The session is counted among the live until it has ended.
-/// Meanwhile an attach under its cookie waits, in order with any other
-/// under that cookie. Once the session has ended, the attach is taken as
-/// any attach is. So a visitor's restart starts its session in the place
-/// of the one ending: it never meets `most-at-once` or `per-address`, and
-/// never runs two programs at once. It counts a start, as any start does.
-///
-/// `Stop` tells each attach waiting `Unavailable` and ends every session
-/// with 1001, which closes every shell attached, and answers once each has
-/// ended; after it every attach is told `Unavailable`.
+//! The sessions: one process that holds every visitor's session by its
+//! cookie, starts one within the caps, and ends them all at the program's
+//! end (design §12).
+//!
+//! A shell attaches with its cookie, `Attach`: a cookie that names a live
+//! session is passed to it, and another starts a session of the page's
+//! size where fewer than `most-at-once` live, fewer than `per-address` of
+//! them were started from the shell's counted address, and that address
+//! has made fewer than `starts.count` starts within the last
+//! `starts.within` milliseconds; otherwise the shell is told `Unavailable`.
+//! A visitor is so counted by its counted address, `Remote.counted` of its
+//! remote address, which a cleared cookie does not change, nor another
+//! address of the same IPv6 /64.
+//!
+//! Each attach the caps decide is said in a line on standard error, which
+//! names no address and no cookie: a start with the sessions then running,
+//! `a shell started, 2 running`, and a shell turned away with the first cap
+//! it met and that cap's count, `a shell was turned away by
+//! shell.per-address, 2 running from its address`. An attach passed to a
+//! live session, or told `Unavailable` during or after the stop, says
+//! nothing.
+//!
+//! A session calls the sessions as its end begins, `SessionEnding`: its
+//! cookie names it no more, and the call is then answered, so that every
+//! attach passed to the session before stands in its mailbox, told its
+//! end's code. The session is counted among the live until it has ended.
+//! Meanwhile an attach under its cookie waits, in order with any other
+//! under that cookie. Once the session has ended, the attach is taken as
+//! any attach is. So a visitor's restart starts its session in the place
+//! of the one ending: it never meets `most-at-once` or `per-address`, and
+//! never runs two programs at once. It counts a start, as any start does.
+//!
+//! `Stop` tells each attach waiting `Unavailable` and ends every session
+//! with 1001, which closes every shell attached, and answers once each has
+//! ended; after it every attach is told `Unavailable`.
 
 //
 // Types

@@ -111,7 +111,7 @@ A field that breaks a rule is answered as `Invalid`, its `field` the field's nam
 
 **The errors.** `read` answers `Unreadable(error)` where the file cannot be read, `Io.NotUtf8` among them, and `NotJson(error)` where its text is not one JSON value or names a member twice in one object.
 
-`errorText(error)` writes `Unreadable` as `cannot read the file: ` and the error as `Io.errorText` writes it, `cannot read the file: not UTF-8` for `Io.NotUtf8`, and `NotJson` as `is not JSON: ` and the error as `Json.errorText` writes it, ``is not JSON: unexpected `o` at line 1, column 2``, but `RepeatedMember` as `Json.errorText` writes it alone, `the member "port" named twice`.
+`errorText(error)` writes `Unreadable` as `cannot read the file: ` and the error as `Io.errorText` writes it, `cannot read the file: not UTF-8` for `Io.NotUtf8`, and `NotJson` as `is not JSON: ` and the error as `Json.errorText` writes it, `is not JSON: unexpected 'o' at line 1, column 2`, but `RepeatedMember` as `Json.errorText` writes it alone, `the member "port" named twice in the object at line 1, column 1`.
 
 An `Invalid`'s `value` is the value refused, a member's name where the rule is the name's, as `Json.encode` writes it, and U+007F, which it writes bare, as `\u007f`; it is `None` where the rule is `is required` or `is no field of`, which no value breaks. `errorText` writes `Invalid` as the field, a space, `must`, a space, the rule, `: ` and the value, `listeners[0].port must be 0 to 65535: 70000`, `root must name a directory: "/srv/site"`, and one with no value as the field, a space and the rule, `root is required`, `roots is no field of the configuration`.
 
