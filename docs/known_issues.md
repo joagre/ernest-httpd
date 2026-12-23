@@ -17,7 +17,7 @@ The lines stand under headings by what meets them, and a new line goes in its fa
 
 - **Enough addresses fill a listener.** A listener holds `limits.connections`, at most `limits.connections-per-address` of them from one counted address, so five counted addresses at the deployed 80 and 16 hold every place, each connection kept by a request within the idle deadline, and the next client waits in the backlog until one ends (design §7). Ending an idle connection for a newcomer was weighed and refused, since its kill frees the place while the host still sends its last response, for up to 3 minutes (the log's *Milestone 2, item 12: the caps by address*); and Ernest has decided on no function that ends a socket at once, its issue 47, so it stands.
 
-- **A key file whose `ENCRYPTED PRIVATE KEY` block holds no encrypted key is refused in the host's words.** `cannot listen on` is followed by the host's raise, about 1.3 KB, naming no file, where every other key file the host refuses is named with `not a key`. Ernest's 0.16.0 note says such a block answers `not a key`. It goes to Ernest by its session, and its line of `language_feedback.md` follows its verdict.
+- **A key file whose `ENCRYPTED PRIVATE KEY` block holds no encrypted key is refused in the host's words.** `cannot listen on` is followed by the host's raise, about 1.3 KB, naming no file, where every other key file the host refuses is named with `not a key`. Ernest's 0.16.0 note says such a block answers `not a key`. `language_feedback.md`'s line 117, Ernest's issue 136.
 
 ## The shell and its sessions
 
