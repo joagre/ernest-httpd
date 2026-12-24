@@ -6,7 +6,7 @@ What remains to be built, in order, and the milestones done. Why anything is the
 
 - **Live:** release 0.7.0 serves Ernest's site at https://ernest-lang.org, with the shell, on `ern 0.16.0`, deployed by Ernest's session from the release archive on 2026-12-23 (the log's *Release 0.7.0 live*).
 - **Next:** nothing is under way. What comes stands under *Outside the milestones*, with what it waits on.
-- **Ernest:** floor 0.16, built against Ernest's 0.16.0 from its release archive since 2026-12-23, and `http` 0.4.0. Lines 111 to 117 of the language feedback wait on Ernest's issues 121 to 124, 130, 136 and 142; 136 is planned for Ernest's 0.16.1, and the known issue on an `ENCRYPTED PRIVATE KEY` block goes with it.
+- **Ernest:** floor 0.16, built against Ernest's 0.16.0 from its release archive since 2026-12-23, and `http` 0.4.0. Lines 111 to 117 of the language feedback wait on Ernest's issues 121 to 124, 130, 136 and 142; 136 and 142 are planned for Ernest's 0.16.1, and the known issue on an `ENCRYPTED PRIVATE KEY` block goes with it.
 - **The site's deployment** is Ernest's since 2026-11-30, its `site/deploy/`, and the shell's cap read is its plan's item 185 (the log's *The split*).
 
 ## Outside the milestones
