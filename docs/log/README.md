@@ -4,7 +4,7 @@ The dated rationale for the design and the plan, newest last, and what was rejec
 
 ## Index
 
-**2026-12-25.** [The template's v0.16.3 and v0.16.4](2026-12-25.md#the-templates-v0163-and-v0164)
+**2026-12-25.** [The template's v0.16.3 and v0.16.4](2026-12-25.md#the-templates-v0163-and-v0164); [The rise to 0.16.1](2026-12-25.md#the-rise-to-0161)
 
 **2026-12-24.** [What reached the trackers](2026-12-24.md#what-reached-the-trackers)
 

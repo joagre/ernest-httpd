@@ -243,6 +243,10 @@ fn get(site : Site, request : Http.Request, ms : Int) : Response =
                     fileServed(site, request, path, ms)
               | Right(_) or Left(Io.NotFound) or Left(Io.Invalid) ->
                     error(site, 404, ms)
+              // A name longer than the host holds, in the host's words
+              // (report Appendix E.17).
+              | Left(Io.Other("file name too long")) ->
+                    error(site, 404, ms)
               | Left(ioError) ->
                     refused(path, ioError)
             }
@@ -266,6 +270,7 @@ fn index(site : Site, request : Http.Request, path : Path, ms : Int) : Response 
     match Fs.stat(path, ms) {
         Right(Fs.Entry(kind = Fs.File)) -> fileServed(site, request, path, ms)
       | Right(_) or Left(Io.NotFound) or Left(Io.Invalid) -> error(site, 404, ms)
+      | Left(Io.Other("file name too long")) -> error(site, 404, ms)
       | Left(ioError) -> refused(path, ioError)
     }
 

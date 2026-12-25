@@ -160,7 +160,7 @@ export fn parse(text : String) : Either(Error, Config) = {
 /// `not UTF-8` among them, the file's bytes not shown; `is not JSON: ` and
 /// the error as `Json.errorText` writes it; for a member named twice,
 /// `Json.errorText`'s words alone, with no `is not JSON: ` before them,
-/// `the member "root" named twice in the object at line 1, column 1`; or
+/// `the member "root" named again at line 1, column 18`; or
 /// the field, a space, `must`, a space, the rule, `: ` and the value
 /// refused, `limits.headers must be above 0: 0`, or, where there is no
 /// value, the field, a space and the rule, `root is required`.
@@ -1186,7 +1186,7 @@ let refusesControlNames =
 // design §4: a text that names a member twice in one object is refused,
 // `NotJson`, a listener's and the configuration's, and errorText writes it
 // as Json.errorText does alone, the name as Io.show writes a String and
-// the place the object's `{`.
+// the place the `"` that opens the name's second appearance.
 let refusesRepeatedMembers =
     Test.Case(name = "refuses a member named twice",
               run = fn() =
@@ -1201,19 +1201,16 @@ let refusesRepeatedMembers =
                                       }),
                              [Some(#(NotJson(Json.RepeatedMember(name = "port",
                                                                  at = Json.Position(line = 8,
-                                                                                    column = 5))),
-                                     "the member \"port\" named twice in the object at line 8, "
-                                         <> "column 5")),
+                                                                                    column = 60))),
+                                     "the member \"port\" named again at line 8, column 60")),
                               Some(#(NotJson(Json.RepeatedMember(name = "x\"y",
-                                                                 at = Json.Position(line = 1,
-                                                                                    column = 1))),
-                                     "the member \"x\\\"y\" named twice in the object at line 1, "
-                                         <> "column 1")),
+                                                                 at = Json.Position(line = 10,
+                                                                                    column = 14))),
+                                     "the member \"x\\\"y\" named again at line 10, column 14")),
                               Some(#(NotJson(Json.RepeatedMember(name = "d\u{7f}",
-                                                                 at = Json.Position(line = 1,
-                                                                                    column = 1))),
-                                     "the member \"d\\u{7F}\" named twice in the object at line 1, "
-                                         <> "column 1"))]))
+                                                                 at = Json.Position(line = 10,
+                                                                                    column = 12))),
+                                     "the member \"d\\u{7F}\" named again at line 10, column 12"))]))
 
 // design §4: `shell.warning` is a multiple of 1000, after each `be above 0`
 // of its row and before `be at most half the lifetime`, which takes half

@@ -2,6 +2,20 @@
 
 Each release's note, newest first, from the first release on. Between releases the next release's section stands first, headed `## x.y.z, unreleased`, and each change writes its lines there in its commit; the release step dates the heading before its tag and copies the section to the release on GitHub, so that the note is written once (`docs/release.md`). In the repository, `docs/release.md` says what a section holds.
 
+## 0.7.1, unreleased
+
+**Moving from 0.7.0.** What an operator of 0.7.0 changes:
+
+- The server needs `ern 0.16.1` or a later release. An operator's `ern` 0.16.0 still attaches to it, since two patches of one minor release connect, as Ernest's 0.16.1 note says. `ern 0.16.0` stops `make` with a line that names both releases, as the README's *Building* says.
+- Run `make install` from 0.7.1's archive under `ern 0.16.1`, and start the server again. Until then `ern 0.16.1` refuses the installed 0.7.0, `compiled by ern 0.16.0, and this is ern 0.16.1; ern build compiles it again`, as the README's *Running* says: design §13.
+
+The other changes, each where the design holds it:
+
+- A request whose path holds a name longer than the host holds answers 404, as a path that names no file does. Under `ern 0.16.1`, 0.7.0 answers it 500 and writes a line on standard error: §5.
+- A configuration that names a member twice is refused at the name's second place, `the member "root" named again at line 1, column 18`, where it named the object's, `the member "root" named twice in the object at line 1, column 1`: §4.
+- A `tls` listener whose key file holds an `ENCRYPTED PRIVATE KEY` block with no encrypted key in it is refused at the start with `cannot listen on` and `key.pem: not a key`, where it was the host's raise, naming no file: §2.
+- A configuration that is not JSON for a character the eye does not see, such as a second byte-order mark, is refused with the character's escape, `is not JSON: unexpected '\u{FEFF}' at line 1, column 1`, where it stood as itself between the quotes: §4.
+
 ## 0.7.0, 2026-12-23
 
 The eighth release, built and installed with `ern 0.16.0`, where 0.6.0 was with `ern 0.15.0`, and with the package `http` 0.4.0, where 0.6.0 had 0.3.0. The server answers as 0.6.0 does but for the words of some refusals and a byte-order mark it now reads past.
