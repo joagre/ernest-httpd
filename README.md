@@ -60,13 +60,9 @@ The `curl` line fetches the one package the program loads, `http`, whose digest 
 
 ## Building
 
-It needs [Ernest](https://ernest-lang.org) on your `PATH`: the release this repository's `package.conf` names, or a later one. Before Ernest's 1.0 a later release may refuse the program: use the release `package.conf` names until a release of the program rises to the later one. In a checkout, `make test`, `make install` and `make release` need git too, and `make release` needs `sha256sum`.
+It needs [Ernest](https://ernest-lang.org) on your `PATH`: the release this repository's `package.conf` names, or a later one. Before Ernest's 1.0 a later release may refuse the program: use the release `package.conf` names until a release of the program names the later one. `ERN=path/to/ern make` names another `ern`, and its directory stands first on `PATH` for everything the build starts. In a checkout, `make test`, `make install` and `make release` need git too, and `make release` needs `sha256sum`.
 
-Of the targets listed below, each that builds the program stops under an `ern` older than the release `package.conf` names. An `ern` from 0.14.0 on stops at `ern unpack`, so `make lib` stops too, as 0.15.0 does with `ern unpack: package.conf: written for ern from 0.16.0, and this is ern 0.15.0`. An `ern` 0.13.0 passes `make lib` and stops at `ern build` with `ern build: package.conf: written for ern from 0.16.0, and this is ern 0.13.0`. A second line follows, `ern build: package.conf: http 0.4.0 is written for ern from 0.16.0, and this is ern 0.13.0`. An `ern` 0.11.0 to 0.12.0 stops at `ern unpack`, since its own library holds `Http`: `ern unpack: package.conf: the entry for http names Http, which a library of the toolchain's own provides`. An `ern` before 0.11.0 stops with `ern: no job unpack`.
-
-An `ern` before 0.16.0 runs `make format` rather than refusing it. It lays out each module it can parse in its own layout, which `make test` then refuses, and for each it cannot parse it writes the error and fails. `make format` under 0.16.0 lays them out again.
-
-`ERN=path/to/ern make` names another `ern`, and its directory stands first on `PATH` for everything the build starts. The tests and the example's shell run `ern` by its name, so they find the file `ERN` names only where that file is called `ern`. For a file of another name, make a link called `ern` to it, and name the link with `ERN=`. An Ernest installed under a prefix of your own, by `make install PREFIX=<prefix>` in its unpacked archive, builds the program with `ERN=<prefix>/bin/ern make`. `make test` needs Chromium too, `chromium` on `PATH`, Debian's package of that name, since the client's test runs the client in it.
+The tests and the example's shell run `ern` by its name, so they find the file `ERN` names only where that file is called `ern`. For a file of another name, make a link called `ern` to it, and name the link with `ERN=`. An Ernest installed under a prefix of your own, by `make install PREFIX=<prefix>` in its unpacked archive, builds the program with `ERN=<prefix>/bin/ern make`. `make test` needs Chromium too, `chromium` on `PATH`, Debian's package of that name, since the client's test runs the client in it.
 
 ```
 make            # builds the program
@@ -87,13 +83,19 @@ make smoke      # the smoke test against a deployed site: HOST names its canonic
                 # after make doc, says
 make format     # lays every module out, as make test checks
 make release    # in a checkout: make test, then the archive, build/ernest_httpd-VERSION.tar.gz,
-                # and its checksum beside it; needs a released ern, and every file it carries
-                # committed
+                # and its checksum beside it; needs an ern from a release, not a development build,
+                # and every file it carries committed
 make install    # builds, then installs under PREFIX, /usr/local by default, from a
                 # checkout or an unpacked archive: make install PREFIX=/home/httpd/opt/local
 make uninstall  # removes from PREFIX what make install put there, as the design's §13 says
 make clean      # removes what the build wrote, and leaves the archives under lib/
 ```
+
+Each target that builds the program stops under an `ern` older than the release `package.conf` names, with a line that names both releases. An `ern` 0.11.0 to 0.12.0 stops at `ern unpack` instead, since its own library holds `Http`: `ern unpack: package.conf: the entry for http names Http, which a library of the toolchain's own provides`. An `ern` before 0.11.0 stops with `ern: no job unpack`.
+
+`make format` does not stop under an `ern` before 0.16.0. It lays out each module it can parse in that `ern`'s layout, and `make test` then fails its check of the layout. `make format` under the release `package.conf` names lays the modules out again in that release's layout, and `make test` then passes. An `ern` before 0.16.0 leaves a module it cannot parse, such as one that writes a `use`, as it stands, writes the error, and `make format` fails.
+
+In a checkout between releases, `VERSION` still names the last release. `make release` there writes an archive under that release's name with other code, and `make install` enters the build under that release's number.
 
 Beyond Ernest's own libraries the program loads one package, `http`, ernest-http's, which `package.conf` names by its release, URL and digest. In a checkout `make` stops at its first step until the package's archive is under `lib/`, and says where to fetch it: `ern unpack: package.conf: http 0.4.0 is not under lib; download https://github.com/joagre/ernest-http/releases/download/v0.4.0/http-0.4.0.tar.gz to lib/http-0.4.0.tar.gz`. An unpacked release carries the package. The Makefile's head lists every target with what it does, `make xterm` and `make doc` among them.
 
@@ -169,7 +171,7 @@ The server runs in the foreground and is left to the operating system's service 
 
 ## The documents
 
-In the repository, `docs/README.md` says what each document is.
+In the repository, `docs/README.md` says what each document is. [`CHANGES.md`](CHANGES.md) says what each release changes, and what a program or an operator of the release before changes.
 
 The tests live in the modules they test, and `tools/` holds the documents' check; `make test` runs both.
 
