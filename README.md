@@ -171,7 +171,7 @@ The server runs in the foreground and is left to the operating system's service 
 
 ## The documents
 
-In the repository, `docs/README.md` says what each document is. [`CHANGES.md`](CHANGES.md) says what each release changes, and what a program or an operator of the release before changes.
+In the repository, `docs/README.md` says what each document is. [`CHANGES.md`](CHANGES.md) says what each release changes, and what a user of the release before must change.
 
 The tests live in the modules they test, and `tools/` holds the documents' check; `make test` runs both.
 
