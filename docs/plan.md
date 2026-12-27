@@ -13,7 +13,7 @@ What remains to be built, in order, and the milestones done. Why anything is the
 
 What comes when its condition does.
 
-**The next release.** Its S, the security reader, reads its whole area, whatever base `release.md`'s step 3 then gives (the log's *The next release's security reader*).
+**The next release.** Its S, the security reader, reads its whole area, where `release.md`'s step 3 would have it read from `f6bf173`, and its C reads from `57c42b4` (the log's *The next release's security reader* and *The template's v0.16.9*).
 
 **Ernest's answers.** When a release answers a line, the program takes the answer in place of its own (the log's *The lines and the known issues read* and *Ernest's verdicts on issues 2 to 12*).
 
