@@ -13,6 +13,8 @@ What remains to be built, in order, and the milestones done. Why anything is the
 
 What comes when its condition does.
 
+**The next release.** Its S, the security reader, reads its whole area, whatever base `release.md`'s step 3 then gives (the log's *The next release's security reader*).
+
 **Ernest's answers.** When a release answers a line, the program takes the answer in place of its own (the log's *The lines and the known issues read* and *Ernest's verdicts on issues 2 to 12*).
 
 **Ernest's site.** Design §11's messages stay as Ernest's site speaks them, and a change to them is told to Ernest's session before it is built.
