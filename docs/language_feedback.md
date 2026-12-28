@@ -18,8 +18,6 @@ Lines 120 to 128 were found on 2026-12-28 against `ern 0.17.1` by the full revie
 
 124. **After a write that timed out, a program learns that it is done only by writing nothing in a loop.** Filed as Ernest's issue 176.
 
-125. **A `Test.Result` does not enter a `<-` block of an `Either`.** Filed as Ernest's issue 177.
-
 126. **A `<-` block whose steps fail with different types converts each by hand.** Filed as Ernest's issue 178.
 
 127. **E.18 does not say when a listener's file that could not be read is read again.** Filed as Ernest's issue 179.

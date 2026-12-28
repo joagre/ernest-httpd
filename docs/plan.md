@@ -6,14 +6,14 @@ What remains to be built, in order, and the milestones done. Why anything is the
 
 - **Live:** release 0.8.0 serves Ernest's site at https://ernest-lang.org, with the shell, on `ern 0.17.1`, deployed by Ernest's session from the release archive on 2026-12-28 (the log's *Release 0.8.0 live*).
 - **Next:** nothing is planned. What comes when its condition does stands under *Outside the milestones*.
-- **Ernest:** floor 0.17.0, built against Ernest's 0.17.1 from its release archive since 2026-12-28, and `http` 0.5.0. Lines 119 to 133 of the language feedback wait on Ernest's issues 171 to 185.
+- **Ernest:** floor 0.17.0, built against Ernest's 0.17.1 from its release archive since 2026-12-28, and `http` 0.5.0. The lines of the language feedback wait on Ernest's issues 171 to 185: 172, 173, 175 and 180 for its 0.18.0, where they are still to be decided, and the others for its 0.17.2.
 - **The site's deployment** is Ernest's since 2026-11-30, its `site/deploy/`, and the shell's cap read is its plan's item 185 (the log's *The split*).
 
 ## Outside the milestones
 
 What comes when its condition does.
 
-**Ernest's answers.** When a release answers a line, the program takes the answer in place of its own (the log's *The lines and the known issues read* and *Ernest's verdicts on issues 2 to 12*).
+**Ernest's answers.** When a release answers a line, the program takes the answer in place of its own (the log's *The lines and the known issues read* and *Ernest's verdicts on issues 2 to 12*). With the rise to 0.17.2 the entry process waits for a part's answer or its end by a monitor, and its call with a time of 30000 years goes (the log's *Ernest's verdicts on issues 171 to 185*).
 
 **Ernest's site.** Design §11's messages stay as Ernest's site speaks them, and a change to them is told to Ernest's session before it is built.
 
