@@ -4,7 +4,7 @@ The dated rationale for the design and the plan, newest last, and what was rejec
 
 ## Index
 
-**2026-12-28.** [The template's v0.17.0 and v0.17.1](2026-12-28.md#the-templates-v0170-and-v0171); [The rise to 0.17.0 and http 0.5.0](2026-12-28.md#the-rise-to-0170-and-http-050); [The header count and the listener's own file](2026-12-28.md#the-header-count-and-the-listeners-own-file); [The full review at 9c129af](2026-12-28.md#the-full-review-at-9c129af); [The shell's build](2026-12-28.md#the-shells-build); [The connection's build](2026-12-28.md#the-connections-build); [The configuration's build](2026-12-28.md#the-configurations-build)
+**2026-12-28.** [The template's v0.17.0 and v0.17.1](2026-12-28.md#the-templates-v0170-and-v0171); [The rise to 0.17.0 and http 0.5.0](2026-12-28.md#the-rise-to-0170-and-http-050); [The header count and the listener's own file](2026-12-28.md#the-header-count-and-the-listeners-own-file); [The full review at 9c129af](2026-12-28.md#the-full-review-at-9c129af); [The shell's build](2026-12-28.md#the-shells-build); [The connection's build](2026-12-28.md#the-connections-build); [The configuration's build](2026-12-28.md#the-configurations-build); [Release 0.8.0](2026-12-28.md#release-080)
 
 **2026-12-27.** [The template's v0.16.8](2026-12-27.md#the-templates-v0168); [The next release's security reader](2026-12-27.md#the-next-releases-security-reader); [The template's v0.16.9](2026-12-27.md#the-templates-v0169)
 
