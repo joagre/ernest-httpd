@@ -15,7 +15,7 @@
   "content-types": {},
   "headers": {
     "X-Content-Type-Options": "nosniff",
-    "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'"
+    "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
   },
   "access-log": "build/examples/site/access.log",
   "shell": {

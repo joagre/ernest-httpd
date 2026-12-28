@@ -66,7 +66,8 @@ export type Kind = Plain | Tls(certificate : Path, key : Path) | Redirect(acmeCh
 export type Timeouts = Timeouts(head : Int, idle : Int, write : Int, file : Int)
 
 /// The limits: the most bytes of a request line and of the headers
-/// together, and the most connections open in all and from one address.
+/// together, and the most connections open on one listener, in all and from
+/// one counted address.
 export type Limits =
     Limits(requestLine : Int, headers : Int, connections : Int, connectionsPerAddress : Int)
 

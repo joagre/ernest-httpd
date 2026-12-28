@@ -2,7 +2,7 @@
 
 The full review at `9c129af`, before release 0.8.0, on Ernest 0.17.1: K, the cold reader; C, the code reader, in three parts, C-a the configuration, the site and the entry, C-b the connection, the listener and the smoke test, C-c the shell, the sessions and the client; D, the documents reader; S, the security reader; and L, the live shell reader. Each read its whole area.
 
-A line says what is decided for its finding: *build*, an agent's, *edit*, the session's, *user*, a decision that waits for the user, or why nothing is done. The number of a line gone from here is said by the commit that took it.
+A line says what is decided for its finding: *build*, an agent's, *edit*, the session's, or why nothing is done. The number of a line gone from here is said by the commit that took it.
 
 ## The lines
 
@@ -10,23 +10,20 @@ The configuration, the site and the entry:
 
 - C-a1, a request with `If-None-Match` is answered 304 by its date: build, with a sentence of design §5.
 - C-a2, C-a3, C-a4, C-a5, rules of §2, §4 and §5 that no test holds: build.
-- C-a6, `limits.connections` is each listener's, and the comment says in all: edit, the comment and §4.
 - C-a7, an access log that no append can write is taken: build, a rule of §4.
 - C-a8, a `content-types` name that can match no file is taken: build, a rule of §4.
 - C-a9, a `canonical-host` whose port or host no browser reaches is taken: build, a rule of §4.
-- C-a10, an extension is compared as written, and the design does not say so: user.
+- C-a10, an extension is compared as written, and the design does not say so: build, compared in ASCII case, §4 and §5.
 - C-a11, `Io.Invalid` is matched where it cannot come: build, and §5's clause goes, since E.1 and E.17 give it for U+0000 alone.
 - C-a12, the design is silent where the access log's or the sessions' process ends early: build, the server ends as it does for a listener, §2.
 - C-a13, K2, an IPv6 address stands without brackets before its port: build, §2.
-- C-a15, a timed-out append may still be written: edit, §8.
 - C-a18 to C-a22, C-a25 to C-a27, shorter code: build.
 - C-a23, C-b21, C-c23, names: build, each word searched first.
 - C-a24, a type named for its module: dropped, since the glossary and every page name `Config.Config`.
-- C-a28, the example's `connect-src` repeats its `default-src`: edit.
 - K8, a refusal of an origin does not say what one is: build.
 - K13, refusals whose field reads oddly: build.
 - D8, the known issue on the configuration's characters says less than is so: edit.
-- S4, a configuration whose root holds its own key, log or itself is accepted: user.
+- S4, a configuration whose root holds its own key, log or itself is accepted: build, a rule of §4 for the key and the access log.
 
 The connection, the listener and the smoke test:
 
@@ -48,43 +45,17 @@ The connection, the listener and the smoke test:
 The shell, the sessions and the client:
 
 - C-c1, a page that joins at another size leaves the terminal at the old one: build, §12, first.
-- C-c2, a page that joins after the warning is not told it: build, §12.
-- C-c3, a client that writes as its session ends can lose the last output and the code: a known issue, since it needs a slow reader, output past the kernel's buffers and a key at the end.
-- C-c4, a paste larger than `shell.message-limit` disconnects the page: user.
-- C-c5, the example's Restart joins the session after a take-over: edit, the script and its texts.
+- C-c2, a page that joins after the warning is not told it: build, a join moves the end, §12.
+- C-c4, a paste larger than `shell.message-limit` disconnects the page: build, refused by the client, §14.
 - C-c6, a session's end may overtake its code: build.
 - C-c7 to C-c12, what no test holds: build.
 - C-c13 to C-c20, C-c24, shorter code: build, §12 for C-c13 and C-c14.
 - C-c21, the texts to the page are laid out for a reader: dropped, since the page reads either and other clients speak §11.
 - C-c22, three values threaded together: dropped, since a record moves the threading and shortens nothing that a reader meets.
-- C-c25, the example's picture leaves processes out: edit, its title.
-- S6, L7, what a visitor's program starts may outlive its session: edit, §12, the README and the example's.
-- L6, S10, a few addresses can hold every shell by `extend`: edit, a known issue beside the listener's.
-- L9, a session ends once nothing holds its terminal, and not at its program's exit: edit, §12 and the example's README.
-
-The Makefile and the forms:
-
-- C-a14, K3, S8, `make xterm` checks no digest: edit, a sha256 beside each URL.
-- C-a16, `make run CONFIG=./examples/site/config.json` is refused: edit.
-- C-a17, D14, the defect form asks for what its command does not print: edit.
 
 The documents:
 
-- D1, K1, `VERSION` holds the released version: edit, `0.8.0-dev`.
-- D2, the design says a restart never meets the cap: edit, §12.
-- D3, D4, D5, sentences of §2, §12 and §13: edit.
-- D6, K6, the README's reason for `--package-dir`: edit.
-- D7, K9, K10, lines of the note: edit.
-- D9, the plan's table has no row for 0.7.0: edit.
-- D10, the line that names both releases holds from 0.13.0 on: edit.
-- D11, a paragraph stands in the README and the design: edit, the design's goes.
-- D12, lists that live in two places: dropped but for D5, since §13 is this program's design and `docs/build.md` the template's.
-- D13, numbers of the deployment stand outside their owner, and one is stale: edit.
-- D14, small ones: edit.
-- S7, S9, the log's mode and a renewed key's: edit, the README.
-- K4, K5, K11, K12, K15, sentences of the README: edit.
-- K7, the configuration's reference is the design's §4: edit, a sentence that says §4 is written to be read alone, and what K guessed said there.
-- K14, what K wanted and could not find: edit, a sentence each on caching, `WorkingDirectory`, the installed release and the versions of TLS; the rest dropped, since nothing asks for them yet.
+- D12, lists that live in two places: dropped, since §13 is this program's design and `docs/build.md` the template's.
 
 Ernest's, each searched for on its tracker first:
 
@@ -751,6 +722,18 @@ I did not build v0.7.0 (the repository's lib/ has no http 0.4.0, and I did not f
 
 ### Defects
 
+#### Exposures
+
+**S1. Any web page can frame the example's shell page and take the visitor's keystrokes into `ern shell`.** (run)
+- Place: `examples/site/config.json`:18; `examples/site/root/shell.js`:53; README and `examples/README.md` *Your own site*, design §14, silent.
+- Quote: `"Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'"`
+- Wrong: `default-src` does not cover `frame-ancestors`, and nothing else forbids framing. `shell.js` starts a session at load and calls `terminal.focus()`. The upgrade's `Origin` is the frame's own, `http://localhost:8080`, so `shell.origins` passes it, and `SameSite=Strict` only means a new session is made.
+- Shown: `S/frame/evil.html`, served as `http://evil.test:21560`, holds the shell page in an iframe of `opacity:0`. Chromium 156, no click: `document.activeElement` of the top page is `IFRAME`; `Fs.write(Path(".../typed.txt"), ...)` and Enter typed at the top page wrote the file: `file written by the framed shell: typed on evil.test`. With `; frame-ancestors 'none'` added and a fresh browser profile: `active element BODY`, `file written by the framed shell: False`.
+- Gain: a page that has its reader type or paste runs code as the user who ran `make run`. On a public site with a shell: sessions started from its readers' own addresses, so past `per-address` and `starts`, filling `most-at-once`.
+- Limits of the run: `evil.test` resolved to 127.0.0.1, and the keys came by the browser's debugging port. A page from a public address framing `localhost` may first meet the browser's local-network permission; a public site has no such gate.
+- Example meets it: yes. 0.7.0: yes, the same line.
+- Fix: add `frame-ancestors 'none'` to the example's policy, and say in *Your own site* (or §14) that a site with a `shell` needs it. Pages already cached keep the old policy until they are fetched again.
+
 #### Hardening
 
 **S4. A configuration whose root holds its own key, log or itself is accepted, and they are served.** (run) `config.ern`:527. With `"root": "."` and the key and log beneath it the server started without a word; `GET /key.pem` answered `-----BEGIN PRIVATE KEY-----...`, `/log/g.log` the log, `/g.json` the configuration. Example: no. 0.7.0: yes, by reading. Fix: refuse a `key` or an `access-log` that `Path.from` places under `root`.
@@ -768,6 +751,8 @@ I did not build v0.7.0 (the repository's lib/ has no http 0.4.0, and I did not f
 ### Clarity
 
 **S10. `known_issues.md`, *Enough addresses fill a listener*, says less than what holds.** (read) (a) It speaks of the listener; the sessions fill the same way, and a session is held without end by `{"extend": true}`, so `most-at-once` over `per-address` counted addresses hold every shell for as long as they like. (b) `five counted addresses` reads as five visitors; an IPv6 host given a /56 has 256. Fix: one sentence for each.
+
+### Ernest's
 
 ### Tried and found sound
 
@@ -789,9 +774,60 @@ What was tried: servers of the clone under `ern 0.17.1` on ports 21600 to 21671,
 
 `shell.ern`, `session.ern`, `sessions.ern`, `web_socket.ern`, `client.ern`, the example and the README's podman and capability bullets are the same text in `v0.7.0` (`git diff v0.7.0` is empty for the modules and `examples/`). So each finding below is in 0.7.0 too, by that comparison; I did not run 0.7.0.
 
+**First to look at: L1. It is two keys in a browser, and whether ernest-lang.org's own wrapper has it I could not see. That wrapper should be checked before anything else.**
+
 ### Defects
 
+#### Exposures
+
+**L1. A visitor types Ctrl-P, Ctrl-Q, and the container runs on, past the deadline and every cap.** `README.md`, *A shell under podman*. Shown by a run.
+- Quote: "runs it under a wrapper that removes the container at the hangup and at the termination signal".
+- Wrong: those are podman's default detach keys. `podman run -it` returns, the wrapper returns with it, and neither a hangup nor a termination signal comes. The session ends with 4004, its place is free, and the container stays with whatever the visitor left running in it.
+- Shown: `t/p6.py` on wrapper C, which removes the container at both signals and holds at every other ordinary end; `most-at-once` 2, lifetime 16 s, hangup 2 s. 20 s after the keys: `ehreview-c-1702763 Up 20 seconds`, its background loop alive, nothing left under the server. Three more visits gave four containers up at once, each start said as `a shell started, 1 running`. `t/p8.py` shows the same with `ern shell` in the container. The two keys must come as two messages, as a browser sends them; in one message podman does not detach.
+- Gain: programs with no deadline, uncounted by `shell.most-at-once` and `shell.per-address`. Only `shell.starts` still bounds them, by the hour.
+- Met by: a configuration that follows the README. Not the example, which has no container.
+- Fix: the README says to run podman with `--detach-keys=""` and to remove the container after `podman run` returns, whatever ended it. Either alone held in my runs (`t/p7.py`, wrappers D and E).
+
+**L2. A wrapper written from the README's sentence leaves the container at an ordinary Stop.** `README.md`, the same bullet; design §12, *The end*. Shown by runs.
+- Wrong: the README leaves out three things, and without the first two the container stays after an ordinary Stop.
+  1. `sh` runs a trap only once its foreground command has ended. With `podman run` in the foreground the trap never ran: `ehreview-a-1680267 Up 30 seconds` after a Stop (wrapper A).
+  2. At `shell.hangup` the server kills the wrapper with its process group. `podman rm -f` first waits 10 s for the container's program, and a `sh` that is process 1 ignores the termination signal. With a hangup of 2000 the removal was killed half way (wrapper B): 20 s later `ehreview-b-1688061 Stopping`, the visitor's loop still running in it (`t/p3.py`). It never went away by itself.
+  3. In the background `podman run` loses the terminal, since `sh` gives it `/dev/null`; the input must be kept on another descriptor first, `exec 3<&0` and `<&3`.
+- Gain: as L1, and no key is needed. Three containers stood under `most-at-once` 2.
+- Met by: as L1. `docs/known_issues.md`'s *A session whose reader or writer ends first* says that only a fault, or a kill of `ern_exec`, leaves a container. The kill at the hangup's end leaves one too, so that line says less than is so.
+- Fix: put a whole wrapper in the README, and say that it has `shell.hangup` to finish in. This is wrapper D, with a name and a time for use:
+
+```sh
+#!/bin/sh
+name=shell-$$
+remove() { podman rm -f -t 0 "$name" >/dev/null 2>&1; }
+exec 3<&0
+trap 'remove; exit 0' HUP TERM
+podman run --rm -it --detach-keys="" --timeout 3600 --name "$name" ... <&3 3<&- &
+wait $!
+remove
+```
+
+What I ran of it: D itself held at the detach keys and Stop, and its `--timeout` ended the container after a kill of the server. `exit`, the deadline, a program that ignores the hangup, a closed tab, a reload, a restart and `SIGTERM` to the server held on C, which is D without `--detach-keys`, `--timeout` and the last `remove`.
+
+**L3. Another site's page can frame the shell page, and what its reader types goes to the shell.** `examples/site/config.json:18`, and `examples/README.md`, *Your own site*. Shown by a run.
+- Quote: `"default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'"`, with no `frame-ancestors`, which `default-src` does not cover.
+- Wrong: the check of `Origin` keeps another site from opening the socket, but not from framing the page that opens it, whose origin is right. `SameSite=Strict` only gives the frame a new session. `shell.js`'s `terminal.focus()` also takes the outer page's focus.
+- Shown: `t/t12.py` and `t/t13.py`, a page at `http://evil.example:21651` framing the example's shell. A session started at the load, the outer page's focused element was the `IFRAME`, and with no click the typed `6 * 7` ran. `Os.run(Os.command("id", []), 5000)` ran after a click. Pictures: `t/evil.png`, `t/evil2.png`. Firefox started a session too.
+- Gain: on the example, a foreign page gets its reader to type or paste a command into an `ern shell` that runs as that user. By reading, four frames take the four places.
+- Limit: with that page's address counted as public, Chromium did not load the frame from `http`, and neither did Firefox. So on localhost it is met by a page from the same machine, another development server for one, and by older browsers. An `https` page I did not try. By reading alone: a public site has no such guard from the browser, and a page elsewhere that frames its shell starts sessions from each reader's own address, so the caps by address do not bind and `most-at-once` fills.
+- Fix: add `frame-ancestors 'none'` to the example's policy and a sentence to *Your own site*. Tried: the framed page then starts nothing, and the page opened itself connects (`t/t15.py`).
+
 #### Hardening
+
+**L4. The server's `CAP_NET_BIND_SERVICE` reaches every visitor's program.** `README.md:169`. Shown by a run.
+- Quote: "Under systemd it is `AmbientCapabilities=CAP_NET_BIND_SERVICE`".
+- Wrong: an ambient capability passes to each program started. Design §12 says what environment the program has, and nothing of this.
+- Shown: `t/incap.sh`, the server with that one ambient capability in a user and network namespace. The session's `sh` had `CapEff: 0000000000000400` and bound UDP port 891.
+- Gain: a program without a container binds ports below 1024 on the server's machine. By reading alone, a rootless container keeps it from the visitor. The example does not meet it.
+- Fix: say it in the README, with `setpriv --ambient-caps=-all --inh-caps=-all` before the command.
+
+**L5. `SIGKILL` to the server or to the wrapper leaves the container with no end.** Shown by a run (`t/p5.py`): 18 s after the server's kill, past the lifetime of 16 s, `Up 18 seconds`; and the server started again counts none of them. A visitor cannot cause it directly. Fix: the README names `podman run --timeout`, which removed the container after 25 s in `t/p7.py`, and a removal of leftovers by name before the server starts. A `--timeout` also cuts a session kept alive by its keys.
 
 **L6. Two scripts hold every place for as long as they like.** Design §12, *The deadline*. Shown by a run (`t/t18.py`): `most-at-once` 2, lifetime 3 s, two clients that send `{"extend": true}` each second. Another visitor was refused 15 times of 15 in 15 s, for two starts in all. The example's `per-address` 4 equals its `most-at-once` 4, so one address is enough there. `docs/known_issues.md` says this of a listener's connections and not of the sessions. Fix: a longest life that no key moves, or a line in the known issues.
 
@@ -801,6 +837,8 @@ What was tried: servers of the clone under `ern 0.17.1` on ports 21600 to 21671,
 - Met by: the example, where the visitor is the user. A container that is removed takes its jobs with it.
 - Fix: a sentence in design §12, and the example's sentence widened to jobs.
 
+**L8. A Stop while the container starts can leave a half-made one.** Shown once in 60 stops made 0 to 150 ms after the attach (`t/p4.py`, wrapper C): `ehreview-c-1695355 Storage`, which only `podman ps -a --external` lists, and which kept the image from being removed. It holds disk and no process. The likely cause, by reading: the wrapper's exit has its process group killed while `podman run` still creates. Fix: the README's cleanup before a start looks with `--external`. Not tried.
+
 ### Clarity
 
 **L9. "At its program's exit" is not when a session ends.** Design §12 ("of `Exited` ... end the session with 4004"), `examples/README.md` ("at its program's exit"). Shown by a run (`t/t4.py`): `bash` with `sleep 98714 &`, then `exit`. No close came in 4 s, the shell stood as `[bash] <defunct>`, and the session kept its place until I stopped it; by reading, its deadline would end it. A visitor gains nothing, but the page looks hung. E.23 says why: `Exited` waits for the terminal's last holder. Fix: "once its program has exited and nothing holds its terminal".
@@ -808,6 +846,8 @@ What was tried: servers of the clone under `ern 0.17.1` on ports 21600 to 21671,
 ### Ernest's
 
 **L10. `Os` cannot end all that a program started.** E.23 kills the program's process group, and a job or a `setsid` leaves it. L7 is this. Ask: a kill of the program's whole session, or of every descendant.
+
+**L11. E.23 is silent on capabilities.** It says which signals, environment and directory a program starts with, and not that it keeps the runtime's ambient capabilities; `Os` has no way to drop them. L4 is this.
 
 **L12. Under a terminal, no answer says that the program has exited while a job holds the terminal.** E.23 states it, so this is an ask and not a silence. L9 is this.
 

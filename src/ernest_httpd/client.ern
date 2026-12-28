@@ -232,7 +232,7 @@ function checkSize(rows, columns) {
 // Tests
 //
 
-// The shell the tests serve the client of, the deployed one's numbers.
+// The shell the tests serve the client of.
 let shell : Config.Shell =
     Config.Shell(path = "/shell/session",
                  client = "/shell/client.js",

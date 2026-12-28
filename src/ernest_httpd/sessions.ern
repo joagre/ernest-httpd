@@ -27,8 +27,9 @@
 //! Meanwhile an attach under its cookie waits, in order with any other
 //! under that cookie. Once the session has ended, the attach is taken as
 //! any attach is. So a visitor's restart starts its session in the place
-//! of the one ending: it never meets `most-at-once` or `per-address`, and
-//! never runs two programs at once. It counts a start, as any start does.
+//! the one ending held under `most-at-once`, and never runs two programs at
+//! once. It counts a start, as any start does, and `starts` may turn it
+//! away.
 //!
 //! `Stop` tells each attach waiting `Unavailable` and ends every session
 //! with 1001, which closes every shell attached, and answers once each has

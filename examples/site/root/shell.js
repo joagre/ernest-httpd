@@ -26,15 +26,19 @@ let session = null; // the session under way, null once it has ended
 let restarting = false;
 
 // A session started at the terminal's size, its output written to the
-// terminal; at its end a restart asked for starts the next.
-function connect(client) {
+// terminal; at its end a restart asked for starts the next. Where anew asks
+// for a new session, one it joins instead is stopped, as a restart stops it.
+function connect(client, anew) {
     statusLine.textContent = "connecting";
     terminal.reset();
     const started = client.start(terminal.rows, terminal.cols, {
         output: (bytes) => terminal.write(bytes),
         attached: (joined) => {
             statusLine.textContent = "connected";
-            if (joined) {
+            if (joined && anew) {
+                restarting = true;
+                started.stop();
+            } else if (joined) {
                 started.keys(Uint8Array.of(0x0c));
             }
         },
@@ -45,7 +49,7 @@ function connect(client) {
             session = null;
             if (restarting) {
                 restarting = false;
-                connect(client);
+                connect(client, true);
             }
         },
     });
@@ -66,12 +70,13 @@ function warn(ms) {
     warning.hidden = false;
 }
 
-// A restart stops the session and starts anew at its end, or at once where
-// it has ended already; a stop asked before the session is attached is the
-// client's to order.
+// A restart stops the session and starts anew at its end. A page whose
+// session was taken over or disconnected has none, though the session may
+// live on, so it joins that one first. A stop asked before the session is
+// attached is the client's to order.
 function restart(client) {
     if (session === null) {
-        connect(client);
+        connect(client, true);
     } else {
         restarting = true;
         session.stop();
@@ -105,7 +110,7 @@ function loaded(client) {
     });
     document.getElementById("stop").addEventListener("click", () => session?.stop());
     document.getElementById("restart").addEventListener("click", () => restart(client));
-    connect(client);
+    connect(client, false);
 }
 
 // The terminal opened and the client imported, where xterm.js and its fit

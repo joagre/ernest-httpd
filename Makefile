@@ -73,11 +73,11 @@ ERL_DEPS    =
 # else of it: files or directories under it, each at its own path there, or
 # . for the whole.
 ERL_PRIV    =
-# The example site's terminal, xterm.js and its fit addon, each by the URL
-# of its npm archive, pinned; make xterm copies what the shell page loads
-# into examples/site/root/xterm/, which git ignores.
-XTERM       = https://registry.npmjs.org/@xterm/xterm/-/xterm-5.5.0.tgz \
-              https://registry.npmjs.org/@xterm/addon-fit/-/addon-fit-0.10.0.tgz
+# The example site's terminal, xterm.js and its fit addon, each the sha256
+# of its npm archive, = and its URL; make xterm copies what the shell page
+# loads into examples/site/root/xterm/, which git ignores.
+XTERM       = bd954fa721872170188cc5d7e83e88db3c83c9a18a4e8d24c2783d26491f59d2=https://registry.npmjs.org/@xterm/xterm/-/xterm-5.5.0.tgz \
+              917ac44972453d5eed52edc1e50260c76398ce48cf2290c2e60671102bba0b33=https://registry.npmjs.org/@xterm/addon-fit/-/addon-fit-0.10.0.tgz
 # What each program of examples/ writes, named by make examples: the suffix of
 # the one path it is given.
 EXAMPLE_SUFFIX =
@@ -91,7 +91,7 @@ CONFIG     ?= examples/site/config.json
 # targets it builds first: for the example's configuration alone, the site's
 # terminal and its access log's directory.
 RUN_ARGS    = $(CONFIG)
-RUN_NEEDS   = $(if $(filter examples/site/config.json,$(CONFIG)),xterm build/examples/site)
+RUN_NEEDS   = $(if $(filter $(abspath examples/site/config.json),$(abspath $(CONFIG))),xterm build/examples/site)
 
 # The ern on PATH, or ERN=path/to/ern, whose directory then stands first on
 # PATH for every target, so that whatever names ern by its name, a test or an
@@ -209,15 +209,19 @@ lib:
 
 # Each archive of XTERM, where its package's script is not in the site's
 # xterm/, fetched by curl into a file under build/, NAME-VERSION.tgz, and
-# only then unpacked under build/, a fetch that fails said with its URL
-# before anything is unpacked (design §13); and its license, as
-# NAME.js.LICENSE.txt, its stylesheets, css/*.css, and last its script,
-# lib/NAME.js, copied there; NAME is the archive's name without its version.
-# The archive and what it unpacked to are then removed, since nothing reads
-# them after.
+# only then unpacked under build/, a fetch that fails, a digest that is not
+# the one pinned and an archive without its script said with the URL (design
+# §13); and its license, as NAME.js.LICENSE.txt, its stylesheets, css/*.css,
+# and last its script, lib/NAME.js, copied there; NAME is the archive's name
+# without its version. The archive and what it unpacked to are then removed,
+# since nothing reads them after.
 xterm:
+	@command -v sha256sum >/dev/null || \
+	    { echo "make xterm checks each archive with sha256sum, which is not on PATH"; exit 1; }
 	@mkdir -p examples/site/root/xterm build
-	@for url in $(XTERM); do \
+	@for pinned in $(XTERM); do \
+	    digest=$${pinned%%=*}; \
+	    url=$${pinned#*=}; \
 	    archive=$$(basename $$url .tgz); \
 	    name=$${archive%-*}; \
 	    test -f examples/site/root/xterm/$$name.js && continue; \
@@ -225,7 +229,11 @@ xterm:
 	    echo "fetching $$url"; \
 	    curl -fsSL -o $$dir.tgz "$$url" || \
 	        { rm -f $$dir.tgz; echo "make xterm: cannot fetch $$url"; exit 1; }; \
+	    echo "$$digest  $$dir.tgz" | sha256sum -c --status || \
+	        { rm -f $$dir.tgz; echo "make xterm: not the archive the Makefile names: $$url"; exit 1; }; \
 	    rm -rf $$dir && mkdir -p $$dir && tar -xzf $$dir.tgz -C $$dir || exit 1; \
+	    test -f $$dir/package/lib/$$name.js || \
+	        { rm -rf $$dir $$dir.tgz; echo "make xterm: no script in $$url"; exit 1; }; \
 	    cp $$dir/package/LICENSE examples/site/root/xterm/$$name.js.LICENSE.txt || exit 1; \
 	    for file in $$dir/package/css/*.css $$dir/package/lib/$$name.js; do \
 	        test -f $$file || continue; \

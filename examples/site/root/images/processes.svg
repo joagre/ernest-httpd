@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 230" width="480" height="230"
      role="img" aria-labelledby="title">
-  <title id="title">The server's processes</title>
+  <title id="title">The server's main processes</title>
   <rect width="480" height="230" rx="8" fill="#f3efe6"/>
   <g stroke="#5b6168" stroke-width="1.5" fill="none">
     <path d="M240 64 L66 98 M240 64 L182 98 M240 64 L298 98 M240 64 L414 98"/>

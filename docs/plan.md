@@ -13,7 +13,7 @@ What remains to be built, in order, and the milestones done. Why anything is the
 
 A minor of 0.7.0, for the floor's rise to Ernest 0.17.0 and `http` 0.5.0 (the log's *The rise to 0.17.0 and http 0.5.0*). Its steps, in order:
 
-1. **The full review**, `docs/full_review.md`, in the place of `docs/release.md`'s step 3. K, C, D, S and L read one commit, each its whole area.
+1. **The fixes of the full review**, whose readers read `9c129af` in the place of `docs/release.md`'s step 3: the lines of [`findings.md`](findings.md), in three builds, the shell with its sessions and its client, the connection with the listener and the smoke test, and the configuration with the site and the entry.
 2. **The release**, as `docs/release.md` has it from its step 4. The release's commit, tag and archive go to Ernest's session, which checks them, before the push.
 
 ## Outside the milestones
@@ -37,3 +37,4 @@ What comes when its condition does.
 | 5 | Ernest's 0.14.0: the rise to it and to Http 0.2.0 with the template's v0.14.1, the release review at `6e91761` and its two rounds, and release 0.5.0 | 2026-12-13 | the log's entries *The template's v0.13.14 to v0.14.1* to *Release 0.5.0* |
 | 6 | Ernest's 0.14.2: the template's v0.14.2 to v0.14.4, the alias, the answers of Ernest's 0.14.1, the release review at `a3327e0` and its two rounds, and release 0.5.1 | 2026-12-15 | the log's entries *The alias* to *The second round of 0.5.1's review* |
 | 7 | Ernest's 0.15.0: the template's v0.14.5 to v0.15.1, the rise to it with `Json.errorText`, `http` 0.3.0, the release review at `cef0069` and its two rounds, and release 0.6.0 | 2026-12-20 | the log's entries *The template's v0.14.5* to *Release 0.6.0* |
+| 8 | Ernest's 0.16.0: the rise to it with `http` 0.4.0, the template's v0.15.3, the release review at `57c42b4` and its two rounds, and release 0.7.0 | 2026-12-23 | the log's entries *The template's v0.15.3* to *Release 0.7.0 live* |

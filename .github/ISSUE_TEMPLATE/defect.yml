@@ -6,15 +6,15 @@ body:
     attributes:
       label: Version
       description: The program's release, or its commit.
-      placeholder: 0.6.0
+      placeholder: 0.8.0
     validations:
       required: true
   - type: input
     id: ern
     attributes:
       label: ern --version
-      description: What `ern --version` prints, and the OTP release Ernest runs on.
-      placeholder: ern 0.17.0, OTP 29
+      description: What `ern --version` prints.
+      placeholder: ern 0.17.1
     validations:
       required: true
   - type: input
