@@ -10,7 +10,7 @@ The configuration, the site and the entry:
 
 - C-a1, a request with `If-None-Match` is answered 304 by its date: build, with a sentence of design §5.
 - C-a2, C-a3, C-a4, C-a5, rules of §2, §4 and §5 that no test holds: build.
-- C-a7, an access log that no append can write is taken: build, a rule of §4.
+- C-a7, an access log that no append can write is taken: build for a path that ends in `/`, by §4's rule. A named pipe or a socket cannot be told from a device, Ernest's issue 180, and is a known issue.
 - C-a8, a `content-types` name that can match no file is taken: build, a rule of §4.
 - C-a9, a `canonical-host` whose port or host no browser reaches is taken: build, a rule of §4.
 - C-a10, an extension is compared as written, and the design does not say so: build, compared in ASCII case, §4 and §5.
@@ -18,11 +18,10 @@ The configuration, the site and the entry:
 - C-a12, the design is silent where the access log's or the sessions' process ends early: build, the server ends as it does for a listener, §2.
 - C-a13, K2, an IPv6 address stands without brackets before its port: build, §2.
 - C-a18 to C-a22, C-a25 to C-a27, shorter code: build.
-- C-a23, C-b21, C-c23, names: build, each word searched first.
+- C-a23, C-b21, names: build, each word searched first.
 - C-a24, a type named for its module: dropped, since the glossary and every page name `Config.Config`.
 - K8, a refusal of an origin does not say what one is: build.
 - K13, refusals whose field reads oddly: build.
-- D8, the known issue on the configuration's characters says less than is so: edit.
 - S4, a configuration whose root holds its own key, log or itself is accepted: build, a rule of §4 for the key and the access log.
 
 The connection, the listener and the smoke test:
@@ -44,14 +43,9 @@ The connection, the listener and the smoke test:
 
 The shell, the sessions and the client:
 
-- C-c1, a page that joins at another size leaves the terminal at the old one: build, §12, first.
-- C-c2, a page that joins after the warning is not told it: build, a join moves the end, §12.
-- C-c4, a paste larger than `shell.message-limit` disconnects the page: build, refused by the client, §14.
-- C-c6, a session's end may overtake its code: build.
-- C-c7 to C-c12, what no test holds: build.
-- C-c13 to C-c20, C-c24, shorter code: build, §12 for C-c13 and C-c14.
 - C-c21, the texts to the page are laid out for a reader: dropped, since the page reads either and other clients speak §11.
 - C-c22, three values threaded together: dropped, since a record moves the threading and shortens nothing that a reader meets.
+- C-c24, the helpers of the tests that three modules write alike: dropped, since sharing them takes an exported helper or a module that §3 lacks. Its other half is done.
 
 The documents:
 
@@ -59,15 +53,7 @@ The documents:
 
 Ernest's, each searched for on its tracker first:
 
-- C-a30, C-a31, C-b25, C-b28 with K16, C-c28 with L13, K18: dropped, answered by its issues 6, 59, 12, 55, 10 and 129.
-- C-a29: dropped, since E.1 and E.17 say it.
-- C-a33, C-a34, C-c30, C-c31: dropped, counts with no ask of Ernest's own.
-- C-a32, C-a35, C-a36, C-b24, C-b26, C-c26 with L12, C-c27 with L13, C-c29, D's line on E.18, K17, L10: lines of the language feedback.
-- C-b27: a comment on issue 171.
-
-The template's:
-
-- K19, `make install` takes no `DESTDIR`; K20, a `make` that fails for the missing package leaves `lib/` made: carried to its tracker.
+- L11, E.23 is silent on the capabilities a program starts with: a line of the language feedback, filed once 0.8.0 is out.
 
 ## K, the cold reader
 

@@ -2,15 +2,15 @@
 //! cookie, starts one within the caps, and ends them all at the program's
 //! end (design §12).
 //!
-//! A shell attaches with its cookie, `Attach`: a cookie that names a live
-//! session is passed to it, and another starts a session of the page's
-//! size where fewer than `most-at-once` live, fewer than `per-address` of
-//! them were started from the shell's counted address, and that address
-//! has made fewer than `starts.count` starts within the last
-//! `starts.within` milliseconds; otherwise the shell is told `Unavailable`.
-//! A visitor is so counted by its counted address, `Remote.counted` of its
-//! remote address, which a cleared cookie does not change, nor another
-//! address of the same IPv6 /64.
+//! A shell attaches with its cookie and its page's size, `Attach`: a cookie
+//! that names a live session has the attach passed to it, the size with it,
+//! and another starts a session of the size where fewer than `most-at-once`
+//! live, fewer than `per-address` of them were started from the shell's
+//! counted address, and that address has made fewer than `starts.count`
+//! starts within the last `starts.within` milliseconds; otherwise the shell
+//! is told `Unavailable`. A visitor is so counted by its counted address,
+//! `Remote.counted` of its remote address, which a cleared cookie does not
+//! change, nor another address of the same IPv6 /64.
 //!
 //! Each attach the caps decide is said in a line on standard error, which
 //! names no address and no cookie: a start with the sessions then running,
@@ -96,8 +96,8 @@ fn serving(held : Held) : Unit receiving SessionsMsg =
     receive {
         Attach(=cookie, =remote, =size, =shell) ->
             serving(attached(held, cookie, remote, size, shell))
-      | SessionEnding(Session.Ending(=process, =reply)) -> {
-            let counted = ending(held, process);
+      | SessionEnding(Session.Ending(reply)) -> {
+            let counted = ending(held, Process.fromReply(reply));
             answer(reply, Unit);
             serving(counted)
         }
@@ -115,9 +115,9 @@ fn serving(held : Held) : Unit receiving SessionsMsg =
         }
     }
 
-// An attach passed to the live session its cookie names; held, after any
-// other held under the cookie, where the session under it has begun its
-// end; or otherwise admitted within the caps.
+// An attach passed, with its size, to the live session its cookie names;
+// held, after any other held under the cookie, where the session under it
+// has begun its end; or otherwise admitted within the caps.
 fn attached(held : Held,
             cookie : String,
             remote : String,
@@ -125,7 +125,7 @@ fn attached(held : Held,
             shell : Address(Session.Told)) : Held receiving SessionsMsg =
     match Map.get(held.live, cookie) {
         Some(session) -> {
-            send(session, Session.Attach(shell));
+            send(session, Session.Attach(=shell, =size));
             held
         }
       | None ->
@@ -166,14 +166,14 @@ fn admitted(held : Held,
             held
         }
       | None -> {
-            let config = held.shell;
+            let shellConfig = held.shell;
             let timeouts = held.timeouts;
             let sessions = adapted(self(), SessionEnding);
             Io.log("a shell started, " <> Int.toString(running + 1) <> " running");
             let session =
-                spawnMonitored(fn() = Session.serve(config, timeouts, size, sessions),
+                spawnMonitored(fn() = Session.serve(shellConfig, timeouts, size, sessions),
                                SessionEnded);
-            send(session, Session.Attach(shell));
+            send(session, Session.Attach(=shell, =size));
             Held(..held,
                  live = Map.put(held.live, cookie, session),
                  startedFrom = Map.put(held.startedFrom, Process.fromAddress(session), address),
@@ -213,7 +213,7 @@ fn ending(held : Held, process : Process) : Held =
     match Map.find(held.live, fn(_, session) = Process.fromAddress(session) == process) {
         Some(#(cookie, _)) ->
             Held(..held,
-                 live = without(held.live, process),
+                 live = Map.remove(held.live, cookie),
                  ending = Map.put(held.ending, process, cookie))
       | None ->
             held
@@ -238,13 +238,9 @@ fn ended(held : Held, process : Process) : Held receiving SessionsMsg =
 // A session that has ended dropped, live or ending, and counted no more.
 fn dropped(held : Held, process : Process) : Held =
     Held(..held,
-         live = without(held.live, process),
+         live = Map.filter(held.live, fn(_, session) = Process.fromAddress(session) != process),
          ending = Map.remove(held.ending, process),
          startedFrom = Map.remove(held.startedFrom, process))
-
-fn without(live : Map(String, Address(Session.SessionMsg)),
-           process : Process) : Map(String, Address(Session.SessionMsg)) =
-    Map.filter(live, fn(_, session) = Process.fromAddress(session) != process)
 
 // The wait for each session's end, live or ending, every attach meanwhile
 // told Unavailable, none waiting.
@@ -252,8 +248,8 @@ fn stopping(held : Held) : Unit receiving SessionsMsg =
     if Map.isEmpty(held.live) && Map.isEmpty(held.ending) then
         Unit
     else receive {
-        SessionEnding(Session.Ending(=process, =reply)) -> {
-            let counted = ending(held, process);
+        SessionEnding(Session.Ending(reply)) -> {
+            let counted = ending(held, Process.fromReply(reply));
             answer(reply, Unit);
             stopping(counted)
         }
@@ -475,6 +471,29 @@ let startsWithinTheCap = Test.Case(name = "starts a session within the cap", run
                      <> "a shell started, 2 running\n"
                      <> "a shell was turned away by shell.most-at-once, 2 running\n"
                      <> "a shell started, 2 running\n"))
+})
+
+// design §12: a session that ends without its call, killed here, is dropped
+// at its end, its cookie and its places under `most-at-once` and
+// `per-address`, each 1: once its end has reached the sessions' mailbox
+// (report Appendix E.24), an attach under its cookie starts a session.
+let dropsAKilledSession = Test.Case(name = "drops a session that is killed", run = fn() = {
+    let #(outcome, captured) = Test.capture(fn() = {
+        let sessions = started(1, 1, 10, 60000);
+        let ended = match attachedTo(sessions, shell("one"), "one", "a", "192.0.2.1") {
+            Some(session) -> {
+                kill(Process.fromAddress(session));
+                Test.ends(Process.fromAddress(session), 5000)
+            }
+          | None ->
+                Test.Failed("not attached")
+        };
+        let again = attach(sessions, "again", "a", "192.0.2.1");
+        #(ended, again, stop(sessions))
+    });
+    Test.equal(#(outcome, written(captured)),
+               #(#(Test.Passed, "Attached(New)", true),
+                 "a shell started, 1 running\na shell started, 1 running\n"))
 })
 
 // design §12: a remote address makes `starts.count` starts within
@@ -713,13 +732,13 @@ let outlivesItsHangup : List(String) = ["sh", "-c", "trap '' HUP; echo $$; exec 
 fn terminated(pid : String) : Bool =
     Either.isRight(Os.run(Os.command("sh", ["-c", "kill \"$1\"", "sh", pid]), 5000))
 
-// The count of the sessions' processes that live, those the sessions
-// spawned for a cookie.
-fn sessionsLive() : Int =
-    List.size(List.filter(Process.live(), fn(process) = match Process.status(process) {
+// The sessions' processes that live, those the sessions spawned for a
+// cookie.
+fn liveSessions() : List(Process) =
+    List.filter(Process.live(), fn(process) = match Process.status(process) {
         Some(status) -> String.startsWith(status.site, "ErnestHttpd.Sessions.admitted:")
       | None -> false
-    }))
+    })
 
 // The wait until the sessions have taken what came: waiting with nothing
 // in their mailbox.
@@ -730,6 +749,13 @@ fn taken(sessions : Sessions) : Test.Result =
                    | _ -> false
                  }),
                  5000)
+
+// Whether each process of the statuses waits in a call.
+fn areCalling(statuses : List(Process.Status)) : Bool =
+    List.all(statuses, fn(status) = match status.activity {
+        Process.Calling() -> true
+      | _ -> false
+    })
 
 // What the named shell is told first, within 5000 milliseconds, and for an
 // Attached whether the process had ended by then.
@@ -773,7 +799,7 @@ let startsAnew =
                                 size = Terminal.Size(rows = 24, columns = 80),
                                 shell = shell("new")));
                     let capped = attach(sessions, "other", "c", "192.0.2.3");
-                    let running = sessionsLive();
+                    let running = List.size(liveSessions());
                     let endedOld = terminated(oldPid);
                     let renewed = attachedOnceEnded("new", Process.fromAddress(old));
                     let cappedAfter = attach(sessions, "after", "d", "192.0.2.4");
@@ -809,12 +835,75 @@ let startsAnew =
                          <> "a shell was turned away by shell.most-at-once, 1 running\n"))
     })
 
+// What the named shell is told but output, the count of it, each within 5000
+// milliseconds.
+fn toldBut(name : String, count : Int) : List(String) receiving Seen =
+    if count == 0 then
+        []
+    else receive {
+        Heard(shell = from, told = Session.Output(_)) when from == name -> toldBut(name, count)
+      | Heard(shell = from, =told) when from == name -> shown(told) :: toldBut(name, count - 1)
+      | after 5000 -> ["nothing"]
+    }
+
+// design §12: a session whose end has begun counts against its address
+// until it has ended, and the attaches under its cookie are held in order:
+// with `per-address` 1, a session stopped, its program outliving the hangup
+// of its terminal, two attaches under its cookie wait, and another cookie
+// from its address is told Unavailable, `per-address` the cap its line
+// names; once the test ends the program, and with it the session, the first
+// that waited starts a session, and the second joins it, the first told it
+// is taken over. The session started is killed at the end, since its
+// program would outlive the stop's hangup.
+let keepsAnEndingSessionsPlace =
+    Test.Case(name = "keeps the place of a session ending and its attaches in order", run = fn() = {
+        let #(result, captured) = Test.capture(fn() = {
+            let sessions = startedWith(outlivesItsHangup, 30000, 2, 1, 10, 60000);
+            let oldShell = shell("old");
+            match attachedTo(sessions, oldShell, "old", "a", "192.0.2.1") {
+                Some(old) -> {
+                    let pid = String.trim(heard("old", "\r\n", ""));
+                    send(old, Session.Stop(oldShell));
+                    let stopped = next("old");
+                    List.forEach(["first", "second"],
+                                 fn(name) =
+                                     send(sessions.address,
+                                          Attach(cookie = "a",
+                                                 remote = "192.0.2.1",
+                                                 size = Terminal.Size(rows = 24, columns = 80),
+                                                 shell = shell(name))));
+                    let other = attach(sessions, "other", "b", "192.0.2.1");
+                    let ended = terminated(pid);
+                    let first = toldBut("first", 2);
+                    let second = toldBut("second", 1);
+                    List.forEach(liveSessions(), kill);
+                    Right(#(stopped, other, ended, first, second, stop(sessions)))
+                }
+              | None ->
+                    Left("not attached")
+            }
+        });
+        Test.equal(#(result, written(captured)),
+                   #(Right(#("Ended(4004)",
+                             "Unavailable",
+                             true,
+                             ["Attached(New)", "Ended(4002)"],
+                             ["Attached(Joined)"],
+                             true)),
+                     "a shell started, 1 running\n"
+                         <> "a shell was turned away by shell.per-address, 1 running from its "
+                         <> "address\n"
+                         <> "a shell started, 1 running\n"))
+    })
+
 // design §12: the stop tells each attach waiting Unavailable: an attach
 // under the cookie of a session stopped, whose program outlives the hangup
 // of its terminal, waits, and a stop tells it Unavailable at once, while
 // the stop waits for the session's end, which comes once the test ends the
 // program, an attach meanwhile told Unavailable too; the stop is then
-// answered. Neither attach told Unavailable says a line.
+// answered, and not before, the process that asked it still waiting in its
+// call once that attach is told, which a stop answered sooner would have
+// ended. Neither attach told Unavailable says a line.
 let stopsAWaitingAttach =
     Test.Case(name = "tells an attach that waits Unavailable at the stop", run = fn() = {
         let #(result, captured) = Test.capture(fn() = {
@@ -832,15 +921,17 @@ let stopsAWaitingAttach =
                                 shell = shell("waiting")));
                     let held = taken(sessions);
                     let me = self();
-                    let _ = spawn(fn() = send(me, Stopped(stop(sessions))));
+                    let stopping = spawn(fn() = send(me, Stopped(stop(sessions))));
                     let told = next("waiting");
                     let during = attach(sessions, "during", "b", "192.0.2.2");
+                    let unanswered =
+                        Test.reaches([Process.fromAddress(stopping)], areCalling, 5000);
                     let ended = terminated(pid);
                     let answered = receive {
                         Stopped(answered) -> answered
                       | after 5000 -> false
                     };
-                    Right(#(stoppedOne, held, told, during, ended, answered))
+                    Right(#(stoppedOne, held, told, during, unanswered, ended, answered))
                 }
               | None ->
                     Left("not attached")
@@ -848,6 +939,12 @@ let stopsAWaitingAttach =
             result
         });
         Test.equal(#(result, written(captured)),
-                   #(Right(#("Ended(4004)", Test.Passed, "Unavailable", "Unavailable", true, true)),
+                   #(Right(#("Ended(4004)",
+                             Test.Passed,
+                             "Unavailable",
+                             "Unavailable",
+                             Test.Passed,
+                             true,
+                             true)),
                      "a shell started, 1 running\n"))
     })

@@ -28,6 +28,10 @@ The other changes, each where the design holds it:
 - A configuration that is not JSON for a character the eye does not see, such as a second byte-order mark, is refused with the character's escape, `is not JSON: unexpected '\u{FEFF}' at line 1, column 1`, where it stood as itself between the quotes: §4.
 - `make test`, `make install`, `make release` and `make format` refuse a checkout where git tracks a symbolic link or a submodule, or a file under `src/`, `examples/` or `assets/` whose name holds anything but ASCII letters, digits and `. _ - + @ = ,`: §13.
 - `make xterm`, which the first `make run` runs, checks each archive it fetches against a digest the Makefile pins, by `sha256sum`: §13.
+- A page that joins a live session, as a reloaded one does, has the session's terminal set to its own size. The terminal kept the size it had until the page's next resize: §12.
+- A join moves a session's end, as a key and an extend do. A page that joined after the warning was told no warning and cut off at the end's time: §12.
+- The client's `limits` holds `messageLimit`, `shell.message-limit` in bytes, and `keys` of more bytes throws a `RangeError` and sends nothing. The connection closed with 1009, which the page was told as `lost`. A page that lets a visitor paste checks the limit, or catches the error: §14.
+- The example's page says when a paste is larger than `shell.message-limit` and was not sent.
 - The example's Restart starts a new session though another tab has taken the old one over, where it joined that one.
 - `make release` refuses a `VERSION` that ends in `-dev`, which a checkout between releases now holds: §13.
 - `make install` refuses a `share/doc/ernest_httpd` under the prefix where no `lib/ernest_httpd` stands, `PREFIX/share/doc/ernest_httpd is there already and is not this program's`, where it replaced it: §13.

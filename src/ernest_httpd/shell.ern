@@ -212,9 +212,10 @@ fn carried(headers : List(Http.Header)) : Option(String) =
                fn(#(_, value)) = value)
 
 fn isCookie(value : String) : Bool =
-    String.size(value) == 32
-        && List.all(String.toList(value),
-                    fn(char) = List.contains(String.toList("0123456789abcdef"), char))
+    match Bytes.fromHex(value) {
+        Some(bytes) -> Bytes.size(bytes) == 16 && Bytes.toHex(bytes) == value
+      | None -> false
+    }
 
 //
 // Serving
@@ -328,9 +329,9 @@ fn serving(connected : Connected,
                     Unit
             }
       | Failed(error) ->
-            closedWith(connected, attachState, reader, WebSocket.closeCode(error))
+            closeWith(connected, attachState, reader, WebSocket.closeCode(error))
       | Closed ->
-            closed(connected, attachState, reader)
+            close(connected, attachState, reader)
       | Idle ->
             match attachState {
                 AttachedTo() -> {
@@ -338,7 +339,7 @@ fn serving(connected : Connected,
                     serving(connected, attachState, reader)
                 }
               | Unattached ->
-                    closed(connected, attachState, reader)
+                    close(connected, attachState, reader)
               | Attaching() ->
                     fault("no Read is outstanding while an attach is under way, so no Idle comes")
             }
@@ -347,15 +348,31 @@ fn serving(connected : Connected,
             // come after its end (report §6.9)
             match down.reason {
                 Returned -> serving(connected, attachState, None)
-              | _ -> closed(connected, attachState, None)
+              | _ -> close(connected, attachState, None)
             }
       | Told(told) ->
             match toldBy(connected, attachState, reader, told) {
                 Some(next) -> serving(connected, next, reader)
               | None -> Unit
             }
-      | SessionEnded(_) ->
-            closedWith(connected, attachState, reader, 1011)
+      | SessionEnded(down) ->
+            // a session that returned has told its attached shell Ended, which
+            // may come after its end (report §6.9)
+            match down.reason {
+                Returned -> serving(connected, attachState, reader)
+              | _ -> closeWith(connected, attachState, reader, codeTold())
+            }
+    }
+
+// The code of the Ended a session told before an end that does not say it
+// returned, or 1011 where it told none. A session that had ended before the
+// shell monitored it, `Unknown`, may have returned (report §6.9). What it
+// sent stands in the mailbox by its end (report §6.2), so none is waited
+// for.
+fn codeTold() : Int receiving ShellMsg =
+    receive {
+        Told(Session.Ended(code)) -> code
+      | after 0 -> 1011
     }
 
 // The wait for the attach's answer, which began at `since`: what the
@@ -380,7 +397,7 @@ fn attaching(connected : Connected,
                     fault("no Read is outstanding while an attach is under way, so the reader "
                               <> "waits")
               | _ ->
-                    closed(connected, attachState, None)
+                    close(connected, attachState, None)
             }
       | Received(_) or Failed(_) or Idle or Closed ->
             fault("no Read is outstanding while an attach is under way, so the reader tells "
@@ -388,7 +405,7 @@ fn attaching(connected : Connected,
       | SessionEnded(_) ->
             fault("the session is monitored once Attached comes, which ends the attach's wait")
       | after Int.max(0, since + connected.timeouts.idle - Clock.monotonic()) ->
-            closedWith(connected, attachState, reader, 1011)
+            closeWith(connected, attachState, reader, 1011)
     }
 
 // The reader asked to read again, where it lives.
@@ -430,19 +447,19 @@ fn handled(connected : Connected,
               | Some(Stop) ->
                     Some(toSession(attachState, Session.Stop(connected.told)))
               | None -> {
-                    closedWith(connected, attachState, reader, 1008);
+                    closeWith(connected, attachState, reader, 1008);
                     None
                 }
             }
       | WebSocket.Binary(bytes) ->
             Some(toSession(attachState, Session.Keys(shell = connected.told, =bytes)))
       | WebSocket.Ping(payload) ->
-            written(connected, attachState, reader, WebSocket.Pong(payload))
+            writeOrClose(connected, attachState, reader, WebSocket.Pong(payload))
       | WebSocket.Pong(_) ->
             Some(attachState)
       | WebSocket.Close(=code) -> {
             let _ = write(connected, WebSocket.Close(=code, reason = ""));
-            closed(connected, attachState, reader);
+            close(connected, attachState, reader);
             None
         }
     }
@@ -546,11 +563,12 @@ fn toldBy(connected : Connected,
                     fault("Attached answers the one Attach, sent as the attach began")
             }
       | Session.Unavailable -> {
-            closedWith(connected, attachState, reader, 4003);
+            closeWith(connected, attachState, reader, 4003);
             None
         }
       | Session.Output(bytes) ->
-            outputWritten(connected, attachState, reader, bytes)
+            Option.map(writeOrClose(connected, attachState, reader, WebSocket.Binary(bytes)),
+                       fn(state) = toSession(state, Session.Written(connected.told)))
       | Session.Resized ->
             match attachState {
                 AttachedTo(=session, resizing = Outstanding(size)) ->
@@ -562,10 +580,10 @@ fn toldBy(connected : Connected,
       | Session.Warning(seconds) -> {
             let text =
                 Json.format(Json.Object(Map.fromList([#("warning", Json.Integer(seconds))])));
-            written(connected, attachState, reader, WebSocket.Text(text))
+            writeOrClose(connected, attachState, reader, WebSocket.Text(text))
         }
       | Session.Ended(code) -> {
-            closedWith(connected, attachState, reader, code);
+            closeWith(connected, attachState, reader, code);
             None
         }
     }
@@ -588,7 +606,8 @@ fn attached(connected : Connected,
       | Session.Joined -> "joined"
     };
     let text = Json.format(Json.Object(Map.fromList([#("attached", Json.Text(word))])));
-    let state = written(connected, AttachedTo(=session, =resizing), reader, WebSocket.Text(text));
+    let state =
+        writeOrClose(connected, AttachedTo(=session, =resizing), reader, WebSocket.Text(text));
     if Option.isSome(state) then readNext(reader) else Unit;
     state
 }
@@ -596,39 +615,15 @@ fn attached(connected : Connected,
 // The message written as a frame within the write deadline: the attach
 // state, or None where the write failed or did not end in time, which
 // closes the connection.
-fn written(connected : Connected,
-           attachState : AttachState,
-           reader : Option(Address(ReaderMsg)),
-           message : WebSocket.Message) : Option(AttachState) receiving ShellMsg =
+fn writeOrClose(connected : Connected,
+                attachState : AttachState,
+                reader : Option(Address(ReaderMsg)),
+                message : WebSocket.Message) : Option(AttachState) receiving ShellMsg =
     match write(connected, message) {
         Right(Unit) ->
             Some(attachState)
       | Left(_) -> {
-            closed(connected, attachState, reader);
-            None
-        }
-    }
-
-// The program's output written as a binary message within the write
-// deadline, and the session told it is written once it is on the socket,
-// so that it reads its program on: the attach state, or None where the
-// write failed or did not end in time, which closes the connection.
-fn outputWritten(connected : Connected,
-                 attachState : AttachState,
-                 reader : Option(Address(ReaderMsg)),
-                 bytes : Bytes) : Option(AttachState) receiving ShellMsg =
-    match write(connected, WebSocket.Binary(bytes)) {
-        Right(Unit) -> {
-            match attachState {
-                AttachedTo(=session) ->
-                    send(session, Session.Written(connected.told))
-              | Unattached or Attaching() ->
-                    fault("Output follows Attached from the one session, which attaches the shell")
-            };
-            Some(attachState)
-        }
-      | Left(_) -> {
-            closed(connected, attachState, reader);
+            close(connected, attachState, reader);
             None
         }
     }
@@ -642,20 +637,20 @@ fn write(connected : Connected, message : WebSocket.Message) : Either(Io.Error, 
 
 // The close with the code: a close of the code and no reason written, and
 // the connection closed.
-fn closedWith(connected : Connected,
-              attachState : AttachState,
-              reader : Option(Address(ReaderMsg)),
-              code : Int) : Unit receiving ShellMsg = {
+fn closeWith(connected : Connected,
+             attachState : AttachState,
+             reader : Option(Address(ReaderMsg)),
+             code : Int) : Unit receiving ShellMsg = {
     let _ = write(connected, WebSocket.Close(code = Some(code), reason = ""));
-    closed(connected, attachState, reader)
+    close(connected, attachState, reader)
 }
 
 // The connection closed: the reader ended and waited for where it lives,
 // the socket closed, which sends what it holds, and the attached session
 // told the shell is detached.
-fn closed(connected : Connected,
-          attachState : AttachState,
-          reader : Option(Address(ReaderMsg))) : Unit receiving ShellMsg = {
+fn close(connected : Connected,
+         attachState : AttachState,
+         reader : Option(Address(ReaderMsg))) : Unit receiving ShellMsg = {
     Option.forEach(reader, fn(address) = {
         kill(Process.fromAddress(address));
         readerEnded()
@@ -747,13 +742,19 @@ fn refused(request : Http.Request) : String =
 // lists no Upgrade and a version that is not one 13 with 426, Upgrade and
 // Sec-WebSocket-Version, though the Origin is missing too; no Origin, two,
 // or one not listed as written with 403, though the key is missing too; and
-// no key, two, and one of 15 bytes with 400.
+// no key, two, and one of 15 bytes and one of 17 with 400.
 let refusesUpgrades = Test.Case(name = "refuses an upgrade it does not take", run = fn() = {
     let good = upgrade(sampleKey, []);
     let upgradeHeaders =
         Io.show([Http.Header(name = "Upgrade", value = "websocket"),
                  Http.Header(name = "Sec-WebSocket-Version", value = "13")]);
     let noOrigin = without(without(good, "Origin", []), "Sec-WebSocket-Key", []);
+    let keyOf =
+        fn(size) =
+            without(good,
+                    "Sec-WebSocket-Key",
+                    [Http.Header(name = "Sec-WebSocket-Key",
+                                 value = Base64.encode(Crypto.randomBytes(size)))]);
     Test.equal([refused(Http.Request(..without(good, "Upgrade", []), method = "POST")),
                 refused(Http.Request(..without(good, "Origin", []),
                                      version = Http.Version(major = 1, minor = 0))),
@@ -782,10 +783,8 @@ let refusesUpgrades = Test.Case(name = "refuses an upgrade it does not take", ru
                                 "Sec-WebSocket-Key",
                                 [Http.Header(name = "Sec-WebSocket-Key", value = sampleKey),
                                  Http.Header(name = "Sec-WebSocket-Key", value = sampleKey)])),
-                refused(without(good,
-                                "Sec-WebSocket-Key",
-                                [Http.Header(name = "Sec-WebSocket-Key",
-                                             value = Base64.encode(Crypto.randomBytes(15)))]))],
+                refused(keyOf(15)),
+                refused(keyOf(17))],
                ["405 [Http.Header(name = \"Allow\", value = \"GET\")]",
                 "426 \{upgradeHeaders}",
                 "426 \{upgradeHeaders}",
@@ -796,6 +795,7 @@ let refusesUpgrades = Test.Case(name = "refuses an upgrade it does not take", ru
                 "403 []",
                 "403 []",
                 "403 []",
+                "400 []",
                 "400 []",
                 "400 []",
                 "400 []"])
@@ -852,8 +852,9 @@ let readsUpgradeElements =
 // digits drawn and set as __Host-shell with Path=/, and where it carried
 // one, that cookie and no Set-Cookie: the first __Host-shell of the
 // shell's form among the cookies of its Cookie headers, as Http.cookies
-// parts them, a cookie named shell of that form and a __Host-shell of
-// another before it passed over. That case is a regression test's, written
+// parts them, a cookie named shell of that form and each __Host-shell of
+// another before it passed over, one of 6 digits, one of 34, one in upper
+// case and one of 32 letters past f. That case is a regression test's, written
 // after the code: it does not cover a quoted value, which Http.cookies
 // keeps with its quotes and the shell's form refuses.
 let acceptsUpgrades = Test.Case(name = "accepts an upgrade and sets its cookie", run = fn() = {
@@ -865,11 +866,12 @@ let acceptsUpgrades = Test.Case(name = "accepts an upgrade and sets its cookie",
     let withoutCookie =
         Http.Header(name = "Cookie", value = "theme=dark; __Host-shell=ABCDEF; shell=\{cookie}");
     let laterCookie = String.repeat("f", 32);
+    let others = ["abcdef", "\{cookie}ab", String.toAsciiUpper(cookie), String.repeat("g", 32)];
     let withCookie =
-        [Http.Header(name = "Cookie",
-                     value = "theme=dark;shell="
-                         <> String.repeat("e", 32)
-                         <> ";__Host-shell=ABCDEF"),
+        [Http.Header(name = "Cookie", value = "theme=dark;shell=" <> String.repeat("e", 32)),
+         Http.Header(name = "Cookie",
+                     value = String.join(List.map(others, fn(other) = "__Host-shell=\{other}"),
+                                         "; ")),
          Http.Header(name = "Cookie",
                      value = " __Host-shell = \{cookie}; __Host-shell=\{laterCookie}")];
     let drawn =
@@ -927,6 +929,17 @@ fn upgrading(socket : Address(Tcp.SocketMsg),
             Tcp.close(socket)
     }
 
+// A connection's two ends, the client's and the server's, the test's process
+// owning both.
+fn connection() : Either(Io.Error, #(Address(Tcp.SocketMsg), Address(Tcp.SocketMsg))) = {
+    let listening <- Tcp.listen("127.0.0.1", 0);
+    let port <- Tcp.port(listening);
+    let client <- Tcp.connect("127.0.0.1", port, 5000);
+    let server <- Tcp.accept(listening, 5000);
+    Tcp.closeListener(listening);
+    Right(#(client, server))
+}
+
 // A client's socket to a shell served in a process of its own, which the
 // test's process monitors, its upgrade written with the request's headers
 // beyond the needed ones and the bytes after its head given, and the 101
@@ -936,11 +949,7 @@ fn opened(sessions : Sessions.Sessions,
           headers : List(Http.Header),
           beyond : Bytes) : Either(String, Client) receiving Seen =
     Either.mapLeft({
-        let listening <- Tcp.listen("127.0.0.1", 0);
-        let port <- Tcp.port(listening);
-        let socket <- Tcp.connect("127.0.0.1", port, 5000);
-        let accepted <- Tcp.accept(listening, 5000);
-        Tcp.closeListener(listening);
+        let #(socket, accepted) <- connection();
         let server = spawnMonitored(fn() = upgrading(accepted, sessions, timeouts), Ended);
         Tcp.give(accepted, Process.fromAddress(server));
         let request =
@@ -949,15 +958,17 @@ fn opened(sessions : Sessions.Sessions,
         let #(response, rest) <-
             Either.mapLeft(Http.readResponse(socket, <<>>, Http.defaultLimits, 5000),
                            fn(_) = Io.Invalid);
-        let decoded <-
-            Either.mapLeft(WebSocket.decode(WebSocket.decoder(WebSocket.FromServer, 1048576), rest),
-                           fn(_) = Io.Invalid);
+        let decoded <- Either.mapLeft(WebSocket.decode(serverDecoder(), rest), fn(_) = Io.Invalid);
         let #(messages, decoder) = decoded;
         if response.status == 101 then
             Right(Client(=socket, =decoder, pending = messages))
         else
             Left(Io.Other("answered \{response.status}"))
     }, Io.errorText)
+
+// The decoder a client begins with, of messages of 1 MiB at most.
+fn serverDecoder() : WebSocket.Decoder =
+    WebSocket.decoder(WebSocket.FromServer, 1048576)
 
 fn sent(client : Client, message : WebSocket.Message) : Client = {
     let _ = Tcp.write(client.socket, Smoke.masked(message), 5000);
@@ -1010,13 +1021,13 @@ fn shown(message : WebSocket.Message) : String =
 fn typed(client : Client, text : String, acc : String) : #(String, Client) =
     if String.contains(acc, text) then
         #(acc, client)
-    else match nextMessage(client) {
-        #(message, next) when String.startsWith(message, "Binary(") ->
-            typed(next,
-                  text,
-                  acc <> String.replace(String.replace(message, "Binary(", ""), ")", ""))
-      | #(message, next) ->
-            #("\{acc} then \{message}", next)
+    else match decodedNext(client) {
+        #(Right(WebSocket.Binary(bytes)), next) ->
+            typed(next, text, acc <> String.fromUtf8Lossy(bytes))
+      | #(Right(message), next) ->
+            #(acc <> " then " <> shown(message), next)
+      | #(Left(how), next) ->
+            #("\{acc} then \{how}", next)
     }
 
 // The client's next messages, the count of them.
@@ -1079,9 +1090,10 @@ let answersPingsAndCloses = Test.Case(name = "answers a ping and a close", run =
 })
 
 // design §11: a text that is none of the page's messages closes with 1008,
-// one that is not JSON, one of another member, a resize out of its range,
-// and an extend that is not true among them; a message past the limit
-// closes with 1009, and a frame the RFC forbids, unmasked, with 1002.
+// one that is not JSON, one of another member, a resize out of its range at
+// each of its four bounds, and an extend that is not true among them; a
+// message past the limit closes with 1009, and a frame the RFC forbids,
+// unmasked, with 1002.
 let closesOnBadMessages = Test.Case(name = "closes on a message it does not take", run = fn() = {
     let sessions = Sessions.start(configured(1, 60000, 30000, 32), deadlines(60000));
     let closing = fn(frame) = {
@@ -1091,14 +1103,18 @@ let closesOnBadMessages = Test.Case(name = "closes on a message it does not take
     let closed = ["Close(1008)", "closed"];
     Test.equal(#([closing(Smoke.masked(page("{"))),
                   closing(Smoke.masked(page("{\"size\": [24, 80]}"))),
-                  closing(Smoke.masked(page("{\"resize\": [0, 80]}"))),
-                  closing(Smoke.masked(page("{\"resize\": [24, 65536]}"))),
+                  closing(resizeFrame(0, 80)),
+                  closing(resizeFrame(65536, 80)),
+                  closing(resizeFrame(24, 0)),
+                  closing(resizeFrame(24, 65536)),
                   closing(Smoke.masked(page("{\"extend\": false}"))),
                   closing(Smoke.masked(page("{\"extend\": true, \"stop\": true}"))),
                   closing(Smoke.masked(WebSocket.Binary(Bytes.repeat(<<0>>, 33)))),
                   closing(WebSocket.encode(WebSocket.Ping(<<>>)))],
                  stopped(sessions)),
                #([Right(#(closed, "Returned")),
+                  Right(#(closed, "Returned")),
+                  Right(#(closed, "Returned")),
                   Right(#(closed, "Returned")),
                   Right(#(closed, "Returned")),
                   Right(#(closed, "Returned")),
@@ -1352,6 +1368,70 @@ let closesAtItsSessionsEnd =
         Test.equal(result, Right(#(attachedText("new"), ["Close(1011)", "closed"], "Returned")))
     })
 
+// A shell's process on the socket, attached to the session's stand-in, with
+// no reader, as one whose reader has returned, which the test's process
+// monitors: it serves once every message given stands in its mailbox, in
+// order, the Idle that follows them taken first. It answers the shell's
+// address as its session tells it.
+fn servedWith(socket : Address(Tcp.SocketMsg),
+              messages : List(ShellMsg)) : Address(Session.Told) receiving Seen = {
+    let #(sessions, session) = standingIn();
+    let shell = spawnMonitored(fn() = {
+        receive {
+            Idle -> Unit
+        };
+        serving(Connected(=socket,
+                          =sessions,
+                          =cookie,
+                          remote = "127.0.0.1",
+                          timeouts = deadlines(60000),
+                          told = adapted(self(), Told)),
+                AttachedTo(=session, resizing = NoneOutstanding),
+                None)
+    }, Ended);
+    Tcp.give(socket, Process.fromAddress(shell));
+    List.forEach(messages <> [Idle], fn(message) = send(shell, message));
+    adapted(shell, Told)
+}
+
+// design §11: a session's end may be told before what the session told
+// before it (report §6.9): where the end comes first and says the session
+// returned, the shell writes the output and closes with the code that follow
+// it, and where it says nothing of how the session ended, as of one that had
+// ended before the shell monitored it, the shell closes with the code told.
+let closesWithTheCodeAfterTheEnd =
+    Test.Case(name = "closes with its session's code where the end comes first", run = fn() = {
+        let closing = fn(reason, told) = Either.mapLeft({
+            let #(socket, server) <- connection();
+            let down = Down(process = Process.current(), =reason, site = "");
+            let _ = servedWith(server, SessionEnded(down) :: List.map(told, Told));
+            let client = Client(=socket, decoder = serverDecoder(), pending = []);
+            Right(#(messages(client, List.size(told) + 1), ended()))
+        }, Io.errorText);
+        Test.equal([closing(Returned, [Session.Output(String.toUtf8("out")), Session.Ended(4004)]),
+                    closing(Unknown, [Session.Ended(4004)])],
+                   [Right(#(["Binary(out)", "Close(4004)", "closed"], "Returned")),
+                    Right(#(["Close(4004)", "closed"], "Returned"))])
+    })
+
+// design §11: a write that fails closes the connection, whatever it writes:
+// on a socket closed before it, whose write answers so at once, the shell
+// closes at a warning's text, at a pong and at an output, its session told
+// Detach and no Written.
+let closesWhereAWriteFails = Test.Case(name = "closes where a write fails", run = fn() = {
+    let failing = fn(message) = Either.mapLeft({
+        let #(_, server) <- connection();
+        Tcp.close(server);
+        let shell = servedWith(server, [message]);
+        Right(#(ended(), takenBySession(shell)))
+    }, Io.errorText);
+    let closed = Right(#("Returned", "Detach of the shell"));
+    Test.equal([failing(Told(Session.Warning(1))),
+                failing(Received([WebSocket.Ping(<<>>)])),
+                failing(Told(Session.Output(String.toUtf8("out"))))],
+               [closed, closed, closed])
+})
+
 // The message a session's stand-in took, as a test compares it, each that
 // carries a shell's address by whether it names the shell, and `another`
 // for the rest.
@@ -1594,9 +1674,8 @@ fn endOf(process : Process) : String receiving Seen =
 // close, which over TCP follows the last byte; once what the socket held
 // is with the kernel the close answers, the session is told Detach, and the
 // shell returns. A regression test, written after the code: it does not
-// cover a write that fails, a frame other than an output's, nor a client
-// that never reads, whose bytes the close drops 5 seconds after its last
-// take.
+// cover a frame other than an output's, nor a client that never reads, whose
+// bytes the close drops 5 seconds after its last take.
 let closesWhereAWriteWaits =
     Test.Case(name = "closes where a write does not end in time", run = fn() = {
         let #(sessions, _) = standingIn();
@@ -1639,6 +1718,38 @@ fn answeringNone(test : Address(Seen)) : Unit receiving Sessions.SessionsMsg =
             answeringNone(test)
     }
 
+// The sessions' stand-in that answers no attach, with the shell's
+// configuration of the tests.
+fn unanswering() : Sessions.Sessions receiving Seen = {
+    let me = self();
+    Sessions.Sessions(shell = configured(1, 60000, 30000, 1024),
+                      address = spawn(fn() = answeringNone(me)))
+}
+
+// The shell whose attach the sessions' stand-in was given, within 5000
+// milliseconds.
+fn attachingShell() : Either(String, Process) receiving Seen =
+    receive {
+        ShellAttached(shell) -> Right(Process.fromAddress(shell))
+      | after 5000 -> Left("no attach")
+    }
+
+// design §11: a reader that ends otherwise than by returning closes the
+// shell while its attach is under way too, without a frame: the sessions'
+// stand-in answers no attach, and the reader, waiting for the next Read, is
+// `kill`ed.
+let closesAtItsReadersEndInItsAttach =
+    Test.Case(name = "closes where its reader ends in its attach", run = fn() = {
+        let result = {
+            let client <- opened(unanswering(), deadlines(60000), [], resizeFrame(24, 80));
+            let _ <- attachingShell();
+            let reader <- Either.fromOption(shellReader(), "no reader");
+            kill(reader);
+            Right(#(messages(client, 1), ended()))
+        };
+        Test.equal(result, Right(#(["closed"], "Returned")))
+    })
+
 // design §11: the reader monitors its shell and returns at the shell's end:
 // the process that serves a shell is killed while the shell's attach is
 // under way, its reader having answered the first Read and waiting for the
@@ -1646,17 +1757,9 @@ fn answeringNone(test : Address(Seen)) : Unit receiving Sessions.SessionsMsg =
 // it does not cover a shell that ends while its reader is in a read, whose
 // end the reader takes after the read.
 let endsItsReaderWithIt = Test.Case(name = "ends its reader with it", run = fn() = {
-    let me = self();
-    let sessions =
-        Sessions.Sessions(shell = configured(1, 60000, 30000, 1024),
-                          address = spawn(fn() = answeringNone(me)));
     let result = {
-        let _ <-
-            opened(sessions, deadlines(60000), [], Smoke.masked(page("{\"resize\": [24, 80]}")));
-        let shell <- receive {
-            ShellAttached(shell) -> Right(Process.fromAddress(shell))
-          | after 5000 -> Left("no attach")
-        };
+        let _ <- opened(unanswering(), deadlines(60000), [], resizeFrame(24, 80));
+        let shell <- attachingShell();
         let reader <- Either.fromOption(shellReader(), "no reader");
         monitor(reader, Ended);
         kill(shell);
@@ -1810,21 +1913,13 @@ let holdsTheResizesOfItsAttach =
 // attach, and returns.
 let closesAnUnansweredAttach =
     Test.Case(name = "closes with 1011 where its attach is not answered in time", run = fn() = {
-        let me = self();
-        let sessions =
-            Sessions.Sessions(shell = configured(1, 60000, 30000, 1024),
-                              address = spawn(fn() = answeringNone(me)));
         let since = Clock.monotonic();
         let result = {
-            let client <-
-                opened(sessions, deadlines(200), [], Smoke.masked(page("{\"resize\": [24, 80]}")));
-            let attach = receive {
-                ShellAttached(_) -> "attached"
-              | after 5000 -> "no attach"
-            };
+            let client <- opened(unanswering(), deadlines(200), [], resizeFrame(24, 80));
+            let _ <- attachingShell();
             let closing = messages(client, 2);
             let end = ended();
-            Right(#(attach, closing, end, Clock.monotonic() - since >= 200))
+            Right(#(closing, end, Clock.monotonic() - since >= 200))
         };
-        Test.equal(result, Right(#("attached", ["Close(1011)", "closed"], "Returned", true)))
+        Test.equal(result, Right(#(["Close(1011)", "closed"], "Returned", true)))
     })

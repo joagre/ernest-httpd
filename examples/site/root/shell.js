@@ -24,6 +24,7 @@ let terminal = null; // xterm.js's terminal, once the page has opened it
 let fit = null; // its fit addon
 let session = null; // the session under way, null once it has ended
 let restarting = false;
+let refused = false; // whether the status line says that a paste was not sent
 
 // A session started at the terminal's size, its output written to the
 // terminal; at its end a restart asked for starts the next. Where anew asks
@@ -47,6 +48,7 @@ function connect(client, anew) {
             warning.hidden = true;
             statusLine.textContent = words[reason];
             session = null;
+            refused = false;
             if (restarting) {
                 restarting = false;
                 connect(client, true);
@@ -58,10 +60,23 @@ function connect(client, anew) {
 }
 
 // A key moves the session's end as an extend does, so it takes the warning
-// down.
-function sendKeys(bytes) {
+// down. The client faults keys past the server's message limit, which only a
+// paste reaches, so the status line says so until the next keys.
+function sendKeys(bytes, limit) {
+    if (session === null) {
+        return;
+    }
+    if (bytes.length > limit) {
+        refused = true;
+        statusLine.textContent = "the paste was not sent: it is larger than " + limit + " bytes";
+        return;
+    }
+    if (refused) {
+        refused = false;
+        statusLine.textContent = "connected";
+    }
     warning.hidden = true;
-    session?.keys(bytes);
+    session.keys(bytes);
 }
 
 function warn(ms) {
@@ -95,12 +110,12 @@ function spoken(ms) {
 }
 
 function loaded(client) {
-    const { lifetime, warning: before } = client.limits;
+    const { lifetime, warning: before, messageLimit } = client.limits;
     document.getElementById("lifetime").textContent =
         "It ends " + spoken(lifetime) + " after your last key or Extend, and this page warns you " +
         spoken(before) + " before.";
-    terminal.onData((data) => sendKeys(encoder.encode(data)));
-    terminal.onBinary((data) => sendKeys(Uint8Array.from(data, (char) => char.charCodeAt(0))));
+    terminal.onData((data) => sendKeys(encoder.encode(data), messageLimit));
+    terminal.onBinary((data) => sendKeys(Uint8Array.from(data, (char) => char.charCodeAt(0)), messageLimit));
     terminal.onResize((size) => session?.resize(size.rows, size.cols));
     window.addEventListener("resize", () => fit.fit());
     document.getElementById("extend").addEventListener("click", () => {

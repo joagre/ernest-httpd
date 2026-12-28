@@ -51,9 +51,9 @@
 /// dropped, as `Static.withoutBody` drops it; and for any other method
 /// `Static.methodNotAllowed`. The module is written at each request from
 /// the shell's configuration: `const path = ` and the shell's path, then
-/// `export const limits = ` and the lifetime, the warning, the most
-/// sessions at once and the starts, each as `Json.encode` writes it, and
-/// then `text`.
+/// `export const limits = ` and the lifetime, the warning, the message
+/// limit, the most sessions at once and the starts, each as `Json.encode`
+/// writes it, and then `text`.
 export fn serve(shell : Config.Shell, request : Http.Request) : Static.Response =
     match request.method {
         "GET" -> module(shell)
@@ -73,7 +73,7 @@ fn module(shell : Config.Shell) : Static.Response =
 
 // The module's two lines before the client's text: the shell's path, which
 // the text names, and the limits the page imports, in the configuration's
-// names and units.
+// names and units, of which the text names the message limit.
 fn head(shell : Config.Shell) : String = {
     let starts =
         Json.Object(Map.fromList([#("count", Json.Integer(shell.starts.count)),
@@ -81,6 +81,7 @@ fn head(shell : Config.Shell) : String = {
     let limits =
         Json.Object(Map.fromList([#("lifetime", Json.Integer(shell.lifetime)),
                                   #("warning", Json.Integer(shell.warning)),
+                                  #("messageLimit", Json.Integer(shell.messageLimit)),
                                   #("mostAtOnce", Json.Integer(shell.mostAtOnce)),
                                   #("starts", starts)]));
     "const path = "
@@ -95,11 +96,12 @@ fn head(shell : Config.Shell) : String = {
 /// holds no backtick. It exports `start(rows, columns, told)`, which opens
 /// the socket to the shell's path on the module's own origin and answers
 /// the handle at once: `keys(bytes)`, `resize(rows, columns)`, `extend()`
-/// and `stop()`. What the handle is asked before its socket is open is
-/// sent at the open, after the size, in its order. It tells `told` the
-/// session's `output(bytes)`, `attached(joined)`, `warning(left)` in
-/// milliseconds, and last `ended(reason)`: `expired`, `takenOver`,
-/// `unavailable`, `stopped`, or `lost` for any other close.
+/// and `stop()`. Keys of more bytes than the message limit are a fault of
+/// the call. What the handle is asked before its socket is open is sent at
+/// the open, after the size, in its order. It tells `told` the session's
+/// `output(bytes)`, `attached(joined)`, `warning(left)` in milliseconds,
+/// and last `ended(reason)`: `expired`, `takenOver`, `unavailable`,
+/// `stopped`, or `lost` for any other close.
 export let text : String = `// The shell's client, design §14 of ernest-httpd: a session over the
 // shell's WebSocket, design §11, on this module's own origin. The two lines
 // above this one are the server's, written from its configuration.
@@ -107,10 +109,10 @@ export let text : String = `// The shell's client, design §14 of ernest-httpd: 
 const reasons = { 4001: "expired", 4002: "takenOver", 4003: "unavailable", 4004: "stopped" };
 const members = ["output", "attached", "warning", "ended"];
 
-// A session of the size, told to the page through the four members of
-// told; it answers at once. What it is asked before its socket opens is
-// sent at the open, after the size, in its order, and what it is asked
-// after its end is dropped.
+// A session at the size, new or joined, told to the page through the four
+// members of told; it answers at once. What it is asked before its socket
+// opens is sent at the open, after the size, in its order, and what it is
+// asked after its end is dropped.
 export function start(rows, columns, told) {
     checkSize(rows, columns);
     for (const member of members) {
@@ -121,20 +123,11 @@ export function start(rows, columns, told) {
     const waiting = [JSON.stringify({ resize: [rows, columns] })];
     let socket = null;
     let attached = false;
-    let ended = false;
-
-    // The end, told once and last.
-    function end(reason) {
-        if (!ended) {
-            ended = true;
-            told.ended(reason);
-        }
-    }
 
     // A message held until the socket opens, sent while it is open, and
-    // dropped once the session has ended or its socket is closing.
+    // dropped once it is closing or closed, or where it could not be made.
     function send(message) {
-        if (ended || socket === null) {
+        if (socket === null) {
             return;
         }
         if (socket.readyState === WebSocket.CONNECTING) {
@@ -169,7 +162,7 @@ export function start(rows, columns, told) {
     } catch {
         // a socket that cannot be made does not open: the session is lost,
         // told once start has answered
-        queueMicrotask(() => end("lost"));
+        queueMicrotask(() => told.ended("lost"));
     }
     if (socket !== null) {
         socket.binaryType = "arraybuffer";
@@ -185,12 +178,16 @@ export function start(rows, columns, told) {
                 heard(event.data);
             }
         };
-        socket.onclose = (event) => end(reasons[event.code] ?? "lost");
+        socket.onclose = (event) => told.ended(reasons[event.code] ?? "lost");
     }
     return Object.freeze({
         keys(bytes) {
             if (!(bytes instanceof Uint8Array)) {
                 throw new TypeError("keys are a Uint8Array");
+            }
+            // the server closes the connection at a larger message
+            if (bytes.length > limits.messageLimit) {
+                throw new RangeError("keys are at most " + limits.messageLimit + " bytes");
             }
             send(bytes);
         },
@@ -253,7 +250,7 @@ fn request(method : String) : Http.Request =
 let served : String =
     "const path = \"/shell/session\";\n"
         <> "export const limits = "
-        <> "{\"lifetime\":300000,\"mostAtOnce\":6,\"starts\":{\"count\":10,\"within\":3600000},\"warning\":60000};\n"
+        <> "{\"lifetime\":300000,\"messageLimit\":65536,\"mostAtOnce\":6,\"starts\":{\"count\":10,\"within\":3600000},\"warning\":60000};\n"
 
 // design §14: a GET answers 200 with the module, its type and no-store, and
 // the module is the head, the shell's path and the limits in the
@@ -284,16 +281,17 @@ fn compared(#(response, body) : Static.Response) : #(Int, List(Http.Header), Opt
       | Static.Pieces() -> None
     })
 
-// design §14: the text names the shell's path and not the limits, and is
-// a module, which exports start; that it defines nothing on the page's
-// global object the browser's test holds.
-let writesTheText =
-    Test.Case(name = "writes the client's text",
-              run = fn() =
-                  Test.equal(#(String.contains(text, "url.pathname = path;"),
-                               String.contains(text, "limits"),
-                               String.contains(text, "export function start(rows, columns, told)")),
-                             #(true, false, true)))
+// design §14: the text names the shell's path and, of the limits, the
+// message limit alone, and is a module, which exports start; that it defines
+// nothing on the page's global object the browser's test holds.
+let writesTheText = Test.Case(name = "writes the client's text", run = fn() = {
+    let afterLimits = List.drop(String.split(text, "limits"), 1);
+    Test.equal(#(String.contains(text, "url.pathname = path;"),
+                 List.isEmpty(afterLimits),
+                 List.all(afterLimits, fn(rest) = String.startsWith(rest, ".messageLimit")),
+                 String.contains(text, "export function start(rows, columns, told)")),
+               #(true, false, true, true))
+})
 
 // The client's test's own files: the page's directory, the configuration,
 // the access log and the browser's profile.
@@ -340,16 +338,16 @@ function report(line) {
 window.addEventListener("error", (event) => report("error " + event.message));
 window.addEventListener("unhandledrejection", (event) => report("unhandledrejection " + event.reason));
 
-// A session the client started, what it was told kept: each word a line
-// under the session's name, and its output as text.
-function started(start, name) {
+// A session the client started at the size, what it was told kept: each word
+// a line under the session's name, and its output as text.
+function started(start, name, rows, columns) {
     const decoder = new TextDecoder();
     const seen = { lines: [], output: "", wake: () => {} };
     const said = (line) => {
         seen.lines.push(name + " " + line);
         seen.wake();
     };
-    const handle = start(24, 80, {
+    const handle = start(rows, columns, {
         output(bytes) {
             seen.output += decoder.decode(bytes, { stream: true });
             seen.wake();
@@ -363,19 +361,28 @@ function started(start, name) {
             await new Promise((resolve) => { seen.wake = resolve; });
         }
     }
+    async function output(answer) {
+        await until(() => seen.output.includes(answer));
+        return name + " output " + answer;
+    }
     return {
         handle,
+        output,
         async next() {
             await until(() => seen.lines.length > 0);
             return seen.lines.shift();
         },
         async typed(text, answer) {
             seen.output = "";
-            handle.keys(new TextEncoder().encode(text));
-            await until(() => seen.output.includes(answer));
-            return name + " output " + answer;
+            handle.keys(encoded(text));
+            return output(answer);
         },
     };
+}
+
+// The text's bytes, as keys take them.
+function encoded(text) {
+    return new TextEncoder().encode(text);
 }
 
 // The name of the error the call threw, or none.
@@ -386,6 +393,31 @@ function fault(call) {
     } catch (error) {
         return error.name;
     }
+}
+
+// What the client does where its socket cannot be made, run as a module that
+// came over https:, whose WebSocket is a stand-in that throws: the address
+// it asked for, the start's answer and what it told, in order.
+async function unmade(quiet) {
+    const text = await (await fetch("/shell/client.js")).text();
+    const secure = text.replace("import.meta.url", '"https://client.localhost/shell/client.js"');
+    const url = URL.createObjectURL(new Blob([secure], { type: "text/javascript" }));
+    const { start } = await import(url);
+    const made = globalThis.WebSocket;
+    const seen = [];
+    globalThis.WebSocket = class {
+        constructor(address) {
+            seen.push(address);
+            throw new Error("no socket");
+        }
+    };
+    await new Promise((resolve) => {
+        const handle = start(24, 80, { ...quiet, ended(reason) { seen.push("ended " + reason); resolve(); } });
+        handle.stop();
+        seen.push("answered");
+    });
+    globalThis.WebSocket = made;
+    return "unmade " + seen.join(" ");
 }
 
 // The global object's own keys, its symbols' as text.
@@ -400,14 +432,27 @@ async function scenario() {
     await report("globals added " + JSON.stringify(added));
     await report("limits " + JSON.stringify(limits));
     const quiet = { output() {}, attached() {}, warning() {}, ended() {} };
-    await report("start faults " + fault(() => start(0, 80, quiet)) + " " + fault(() => start(24, 80, {})));
-    const first = started(start, "first");
+    const without = Object.keys(quiet).map((member) => fault(() => start(24, 80, { ...quiet, [member]: undefined })));
+    await report("start faults " + fault(() => start(0, 80, quiet)) + " " + without.join(" "));
+    await report(await unmade(quiet));
+    const first = started(start, "first", 24, 80);
     await report(await first.next());
-    const second = started(start, "second");
+    const second = started(start, "second", 40, 132);
+    const past = new Uint8Array(limits.messageLimit + 1);
+    const early = fault(() => second.handle.keys(past));
+    // keys asked before the socket opens, two pieces of one buffer
+    const piece = encoded("stty ");
+    second.handle.keys(piece);
+    piece.set(encoded("size\n"));
+    second.handle.keys(piece);
     await report(await first.next());
     await report(await second.next());
+    await report(await second.output("40 132"));
     const keys = second.handle.keys;
     await report("second faults " + fault(() => second.handle.resize(0, 80)) + " " + fault(() => keys("echo")));
+    const late = fault(() => first.handle.keys(past));
+    const atLimit = fault(() => first.handle.keys(past.subarray(1)));
+    await report("keys past the limit " + early + " " + fault(() => keys(past)) + " " + late + ", at it " + atLimit);
     await report(await second.typed("echo $((40+2))\n", "42"));
     second.handle.resize(30, 100);
     await report(await second.typed("stty size\n", "30 100"));
@@ -415,13 +460,13 @@ async function scenario() {
     second.handle.extend();
     await report(await second.next());
     await report(await second.next());
-    const third = started(start, "third");
+    const third = started(start, "third", 24, 80);
     third.handle.stop();
     await report(await third.next());
     await report(await third.next());
-    const fourth = started(start, "fourth");
+    const fourth = started(start, "fourth", 24, 80);
     await report(await fourth.next());
-    const fifth = started(start, "fifth");
+    const fifth = started(start, "fifth", 24, 80);
     await report(await fifth.next());
 }
 
@@ -437,12 +482,15 @@ let unavailable : String = "fourth ended unavailable"
 let scenario : List(String) =
     ["globals added []",
      "limits "
-         <> "{\"lifetime\":4000,\"mostAtOnce\":4,\"starts\":{\"count\":2,\"within\":60000},\"warning\":2000}",
-     "start faults RangeError TypeError",
+         <> "{\"lifetime\":4000,\"messageLimit\":65536,\"mostAtOnce\":4,\"starts\":{\"count\":2,\"within\":60000},\"warning\":2000}",
+     "start faults RangeError TypeError TypeError TypeError TypeError",
+     "unmade wss://client.localhost/shell/session answered ended lost",
      "first attached false",
      "first ended takenOver",
      "second attached true",
+     "second output 40 132",
      "second faults RangeError TypeError",
+     "keys past the limit RangeError RangeError RangeError, at it none",
      "second output 42",
      "second output 30 100",
      "second warning 2000",

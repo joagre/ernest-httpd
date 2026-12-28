@@ -18,7 +18,9 @@
 //! past its deadline is waited out before the next, so that the program's
 //! input holds one write at most. One shell is attached at a time: an attach
 //! takes the session over, and the shell attached before is told
-//! `Ended(4002)`. Each shell attached is told so, `New` where it is the
+//! `Ended(4002)`. An attach carries its page's size, which the terminal is
+//! given before the shell is told it is attached, so that the page's first
+//! key finds it. Each shell attached is told so, `New` where it is the
 //! first since the session's start and `Joined` after it. What a shell sends
 //! the session, its keys, a resize, an extension, its stop and its word that
 //! a piece is written, carries the shell, and the session drops it from a
@@ -26,30 +28,30 @@
 //! more. A resize is answered `Resized`, so that the shell keeps one
 //! outstanding and the session's mailbox holds one at most.
 //!
-//! The session lives `lifetime` milliseconds from its start, its last key or
-//! its last `Extend`, kept by one alarm at a time, and the attached shell is
-//! told `Warning` `warning` milliseconds before the end. It ends with a
-//! close code: 4001 at its deadline, 4004 at its program's exit or the
-//! visitor's `Stop`, a program killed being an exit, 4003 where its program
-//! cannot start, 1011 where its reader or its writer ends first, and the
-//! code an `End` gives. The reader ends first where its read answers
-//! `Left(Closed)`, as it does once the program's process is killed before
-//! the program exits (Appendix E.23). It ends first too where its read faults,
-//! as when Ernest's helper `ern_exec` fails. The writer ends first where
-//! its write faults. As the session's end begins, it calls the sessions,
-//! `Ending`, which drop its cookie and then answer, and tells the attached
-//! shell the end's code. It then ends its writer and hangs its
+//! The session lives `lifetime` milliseconds from its start, its last
+//! attach, its last key or its last `Extend`, kept by one alarm at a time,
+//! and the attached shell is told `Warning` `warning` milliseconds before
+//! the end. It ends with a close code: 4001 at its deadline, 4004 at its
+//! program's exit or the visitor's `Stop`, a program killed being an exit,
+//! 4003 where its program cannot start, 1011 where its reader or its writer
+//! ends first, and the code an `End` gives. The reader ends first where its
+//! read answers `Left(Closed)`, as it does once the program's process is
+//! killed before the program exits (Appendix E.23). It ends first too where
+//! its read faults, as when Ernest's helper `ern_exec` fails. The writer
+//! ends first where its write faults. As the session's end begins, it calls
+//! the sessions, `Ending`, which drop its cookie and then answer, and tells
+//! the attached shell the end's code. It then ends its writer and hangs its
 //! terminal up. It reads on until its program exits or `hangup`
-//! milliseconds pass, and kills the program with its process group where
-//! it has not exited. Last, it tells the end's code to every shell whose
-//! attach has reached it since. What the program started outside that
-//! group, such as an interactive shell's jobs and what `setsid` starts,
-//! may outlive the session.
+//! milliseconds pass. Last, it tells the end's code to every shell whose
+//! attach has reached it since, and returns.
 //!
-//! A session that ends otherwise, by a fault or a kill, ends its program
-//! with it. Its reader and its writer each monitor it, and return at its
-//! end where they wait for its next request; a read or a write under way
-//! answers `Left(Closed)`, and the reader then returns, and the writer
+//! A session's end, by its return, a fault or a kill, kills a program that
+//! has not exited, with its process group, since the session owns it
+//! (Appendix E.23). What the program started outside that group, such as an
+//! interactive shell's jobs and what `setsid` starts, may outlive the
+//! session. The session's reader and its writer each monitor it, and return
+//! at its end where they wait for its next request; a read or a write under
+//! way answers `Left(Closed)`, and the reader then returns, and the writer
 //! drops the write and returns at the end.
 
 //
@@ -73,8 +75,8 @@ export type Told =
 /// start, `New`, or one after it, `Joined`.
 export type Attachment = New | Joined
 
-/// What a session takes: a shell's attach and its detach, the attached
-/// shell's end; from a shell, with its address, the visitor's keys, its word
+/// What a session takes: a shell's attach, with its page's size, and its
+/// detach, the attached shell's end; from a shell, with its address, the visitor's keys, its word
 /// that it has written a piece of output, a resize of the terminal, an
 /// extension of the deadline and the visitor's stop, each dropped where that
 /// shell is not attached; an end with a close code, which the sessions
@@ -82,7 +84,7 @@ export type Attachment = New | Joined
 /// reader's end; its writer's word that a write is done and the writer's
 /// end; and the deadline's alarm.
 export type SessionMsg =
-    Attach(Address(Told))
+    Attach(shell : Address(Told), size : Terminal.Size)
   | Detach(Address(Told))
   | ShellEnded(Down)
   | Keys(shell : Address(Told), bytes : Bytes)
@@ -105,9 +107,10 @@ export type ReaderMsg = Read | ReaderSessionEnded(Down)
 /// the end of its session, which it monitors.
 export type WriterMsg = Write(Bytes) | WriterSessionEnded(Down)
 
-/// The call a session makes of the sessions as its end begins, with its own
-/// process, which the sessions answer once its cookie names it no more.
-export type Ending = Ending(process : Process, reply : Reply(Unit))
+/// The call a session makes of the sessions as its end begins, which the
+/// sessions answer once its cookie names it no more; the session's process
+/// is the reply's, `Process.fromReply`.
+export type Ending = Ending(Reply(Unit))
 
 // What a session holds for its life: the shell's configuration, the
 // deadlines, the sessions' address its end is told to, its program, its
@@ -124,8 +127,8 @@ type Started =
 // shell attached is told it is, the piece of output held for it, whether a
 // read is under way, the pieces the attached shell has been told and has
 // not said it has written, whether a write is under way, the keys held for
-// the next write, the time of the last key or Extend, whether the attached
-// shell has been warned, and the time the alarm is set for, as
+// the next write, the time of the last key, Extend or Attach, whether the
+// attached shell has been warned since, and the time the alarm is set for, as
 // Clock.monotonic counts.
 type Serving =
     Serving(attached : Option(Address(Told)),
@@ -269,8 +272,8 @@ fn waitedOut(program : Address(Os.ProgramMsg),
 // it.
 fn unstarted(sessions : Address(Ending), hangup : Int) : Unit receiving SessionMsg =
     receive {
-        Attach(shell) -> {
-            calledEnding(sessions, hangup);
+        Attach(=shell) -> {
+            callEnding(sessions, hangup);
             send(shell, Ended(4003));
             drained(4003)
         }
@@ -280,12 +283,12 @@ fn unstarted(sessions : Address(Ending), hangup : Int) : Unit receiving SessionM
 // until its end.
 fn serving(started : Started, state : Serving) : Unit receiving SessionMsg =
     receive {
-        Attach(shell) ->
-            serving(started, attached(started, state, shell))
+        Attach(=shell, =size) ->
+            serving(started, attach(started, state, shell, size))
       | Detach(shell) ->
-            serving(started, detached(state, Process.fromAddress(shell)))
+            serving(started, detach(state, Process.fromAddress(shell)))
       | ShellEnded(down) ->
-            serving(started, detached(state, down.process))
+            serving(started, detach(state, down.process))
       | Keys(=shell, =bytes) ->
             if isAttached(state, shell) then
                 serving(started, typed(started, Serving(..state, last = Clock.monotonic()), bytes))
@@ -309,17 +312,14 @@ fn serving(started : Started, state : Serving) : Unit receiving SessionMsg =
             else
                 serving(started, state)
       | Stop(shell) ->
-            if isAttached(state, shell) then
-                ended(started, state, 4004)
-            else
-                serving(started, state)
+            if isAttached(state, shell) then end(started, state, 4004) else serving(started, state)
       | End(code) ->
-            ended(started, state, code)
+            end(started, state, code)
       | Answered(Os.Exited(_)) -> {
-            begun(started, state, 4004);
+            beginEnd(started, state, 4004);
             kill(Process.fromAddress(started.writer));
             writerEnded();
-            stopped(started, 4004, true)
+            finish(started, 4004)
         }
       | Answered(Os.Stdout(bytes)) ->
             serving(started, output(state, bytes))
@@ -327,39 +327,37 @@ fn serving(started : Started, state : Serving) : Unit receiving SessionMsg =
             fault("a terminal's read answers Stdout alone (report Appendix E.23)")
       | ReaderEnded(_) -> {
             // a read that answered Left(Closed), or a reader that faulted or
-            // was killed: the terminal is read no more, and the program is
-            // killed at once
-            begun(started, state, 1011);
+            // was killed: the terminal is read no more, so no hangup is
+            // waited out
+            beginEnd(started, state, 1011);
             kill(Process.fromAddress(started.writer));
             writerEnded();
-            kill(Process.fromAddress(started.program));
             drained(1011)
         }
       | WriterEnded(_) -> {
-            // a writer that faulted or was killed: the program is killed at
-            // once
-            begun(started, state, 1011);
-            kill(Process.fromAddress(started.reader));
-            readerEnded(1011);
-            kill(Process.fromAddress(started.program));
-            drained(1011)
+            // a writer that faulted or was killed: the end without a hangup
+            beginEnd(started, state, 1011);
+            finish(started, 1011)
         }
       | Alarm(_) ->
             rang(started, state)
     }
 
-// A shell attached: the one attached before told it is taken over, the new
-// one monitored, told it is attached, `New` where it is the session's first
-// and `Joined` after, and written the output held, and a read sent where
-// none is under way.
-fn attached(started : Started,
-            state : Serving,
-            shell : Address(Told)) : Serving receiving SessionMsg = {
+// A shell attached, which moves the time: the one attached before told it is
+// taken over, the new one monitored, the terminal resized to its page's size,
+// and then the shell told it is attached, `New` where it is the session's
+// first and `Joined` after, and written the output held, and a read sent
+// where none is under way.
+fn attach(started : Started,
+          state : Serving,
+          shell : Address(Told),
+          size : Terminal.Size) : Serving receiving SessionMsg = {
     Option.forEach(state.attached, fn(before) = {
         send(before, Ended(4002));
         demonitor(Process.fromAddress(before))
     });
     monitor(Process.fromAddress(shell), ShellEnded);
+    let _ = Os.resize(started.program, size);
     send(shell, Attached(session = self(), attachment = state.attachment));
     let unwritten = match state.held {
         Some(bytes) -> {
@@ -370,16 +368,21 @@ fn attached(started : Started,
             0
     };
     readNext(started,
-             Serving(..state, attached = Some(shell), attachment = Joined, held = None, =unwritten))
+             Serving(..state,
+                     attached = Some(shell),
+                     attachment = Joined,
+                     held = None,
+                     =unwritten,
+                     last = Clock.monotonic()))
 }
 
 // The attached shell detached, by its Detach or by its end; another
 // shell's is dropped.
-fn detached(state : Serving, process : Process) : Serving =
+fn detach(state : Serving, process : Process) : Serving =
     match state.attached {
         Some(shell) when Process.fromAddress(shell) == process -> {
             demonitor(process);
-            Serving(..state, attached = None, unwritten = 0)
+            Serving(..state, attached = None)
         }
       | _ ->
             state
@@ -463,7 +466,8 @@ fn tellAttached(state : Serving, message : Told) : Unit =
 //
 
 // The alarm set for the warning's time, `lifetime - warning` after the last
-// key or Extend, or once warned for the end's time, `lifetime` after it.
+// key, Extend or Attach, or once warned for the end's time, `lifetime` after
+// it.
 fn alarmed(state : Serving, shell : Config.Shell, warned : Bool) : Serving receiving SessionMsg = {
     let time = due(state, shell, warned);
     let _ = Clock.alarm(Int.max(0, time - Clock.monotonic()), Alarm);
@@ -482,7 +486,7 @@ fn rang(started : Started, state : Serving) : Unit receiving SessionMsg = {
     if state.alarmAt < due(state, shell, state.warned) then
         serving(started, alarmed(state, shell, false))
     else if state.warned then
-        ended(started, state, 4001)
+        end(started, state, 4001)
     else {
         tellAttached(state, Warning(shell.warning / 1000));
         serving(started, alarmed(state, shell, true))
@@ -497,8 +501,8 @@ fn rang(started : Started, state : Serving) : Unit receiving SessionMsg = {
 // told, and the writer ended; then, the program not having exited, its
 // terminal hung up and read through the reader until its Exited or the
 // hangup's end, a read already under way reading on.
-fn ended(started : Started, state : Serving, code : Int) : Unit receiving SessionMsg = {
-    begun(started, state, code);
+fn end(started : Started, state : Serving, code : Int) : Unit receiving SessionMsg = {
+    beginEnd(started, state, code);
     kill(Process.fromAddress(started.writer));
     writerEnded();
     Os.closeInput(started.program);
@@ -509,16 +513,15 @@ fn ended(started : Started, state : Serving, code : Int) : Unit receiving Sessio
 // The end begun with the close code: the sessions called, so that the
 // session's cookie names it no more and every attach they passed it stands
 // in its mailbox, and the attached shell told the code.
-fn begun(started : Started, state : Serving, code : Int) : Unit = {
-    calledEnding(started.sessions, started.shell.hangup);
+fn beginEnd(started : Started, state : Serving, code : Int) : Unit = {
+    callEnding(started.sessions, started.shell.hangup);
     tellAttached(state, Ended(code))
 }
 
-// The sessions called Ending with the session's process, within the
-// hangup's milliseconds; a call that fails or is not answered in time is
-// gone past, and the end goes on.
-fn calledEnding(sessions : Address(Ending), hangup : Int) : Unit = {
-    let _ = Address.call(sessions, fn(reply) = Ending(process = Process.current(), =reply), hangup);
+// The sessions called Ending, within the hangup's milliseconds; a call that
+// fails or is not answered in time is gone past, and the end goes on.
+fn callEnding(sessions : Address(Ending), hangup : Int) : Unit = {
+    let _ = Address.call(sessions, Ending, hangup);
     Unit
 }
 
@@ -531,37 +534,35 @@ fn writerEnded() : Unit receiving SessionMsg =
 
 // The hung-up terminal read through the reader, a Read after each answer,
 // until a read answers the program's Exited or the time passes, as
-// Clock.monotonic counts; a reader that ends meanwhile leaves the program
-// to be killed. A shell's attach meanwhile is told the end's code, and the
-// rest is dropped.
+// Clock.monotonic counts, or the reader ends, after which nothing tells the
+// exit. A shell's attach meanwhile is told the end's code, and the rest is
+// dropped.
 fn hungUp(started : Started, code : Int, time : Int) : Unit receiving SessionMsg =
     receive {
         Answered(Os.Exited(_)) ->
-            stopped(started, code, true)
+            finish(started, code)
       | Answered(_) -> {
             send(started.reader, Read);
             hungUp(started, code, time)
         }
-      | ReaderEnded(_) -> {
-            kill(Process.fromAddress(started.program));
+      | ReaderEnded(_) ->
             drained(code)
-        }
-      | Attach(shell) -> {
+      | Attach(=shell) -> {
             send(shell, Ended(code));
             hungUp(started, code, time)
         }
       | _ ->
             hungUp(started, code, time)
       | after Int.max(0, time - Clock.monotonic()) ->
-            stopped(started, code, false)
+            finish(started, code)
     }
 
-// The reader ended and waited for, and the program killed where it has not
-// exited; then what waits in the mailbox taken, and the session returns.
-fn stopped(started : Started, code : Int, exited : Bool) : Unit receiving SessionMsg = {
+// The reader ended and waited for; then what waits in the mailbox taken, and
+// the session returns, a program that has not exited ending with it, since
+// the session owns it (Appendix E.23).
+fn finish(started : Started, code : Int) : Unit receiving SessionMsg = {
     kill(Process.fromAddress(started.reader));
     readerEnded(code);
-    if exited then Unit else kill(Process.fromAddress(started.program));
     drained(code)
 }
 
@@ -571,7 +572,7 @@ fn readerEnded(code : Int) : Unit receiving SessionMsg =
     receive {
         ReaderEnded(_) ->
             Unit
-      | Attach(shell) -> {
+      | Attach(=shell) -> {
             send(shell, Ended(code));
             readerEnded(code)
         }
@@ -584,7 +585,7 @@ fn readerEnded(code : Int) : Unit receiving SessionMsg =
 // end's code, and the rest dropped.
 fn drained(code : Int) : Unit receiving SessionMsg =
     receive {
-        Attach(shell) -> {
+        Attach(=shell) -> {
             send(shell, Ended(code));
             drained(code)
         }
@@ -599,8 +600,8 @@ fn drained(code : Int) : Unit receiving SessionMsg =
 //
 
 // What a test's process takes: what a shell is told, by the shell's name;
-// the sessions' stand-in's word that a session called Ending, with its
-// process; a session's call of Ending, where the test answers it; a
+// the sessions' stand-in's word that a session called Ending, with the
+// call's process; a session's call of Ending, where the test answers it; a
 // session's end; the end of a session's reader or writer, where the test
 // monitors it; and what a writer tells the test's process in its session's
 // place.
@@ -653,9 +654,9 @@ fn startedUnder(shell : Config.Shell,
 fn answering() : Address(Ending) receiving Seen = {
     let me = self();
     spawn(fn() = receive {
-        Ending(=process, =reply) -> {
+        Ending(reply) -> {
             answer(reply, Unit);
-            send(me, EndingTold(process))
+            send(me, EndingTold(Process.fromReply(reply)))
         }
     })
 }
@@ -785,6 +786,11 @@ fn toldOutput(name : String) : Bool receiving Seen =
       | after 0 -> false
     }
 
+// The attach of the shell, whose page has 24 rows and 80 columns, the size
+// the tests' sessions start at.
+fn attachOf(shell : Address(Told)) : SessionMsg =
+    Attach(=shell, size = size(24, 80))
+
 // The shell's keys of the text.
 fn keys(shell : Address(Told), text : String) : SessionMsg =
     Keys(=shell, bytes = String.toUtf8(text))
@@ -885,60 +891,67 @@ fn readerReads(statuses : List(Process.Status)) : Bool =
     }
 
 // design §12: the program's output is written to the attached shell, keys
-// echoed; a shell detached is written nothing more, and the piece a read
-// answered after the detach is held and written to the next shell attached,
-// before what follows it. The read is under way as the session takes the
-// detach, and the program writes only at the signal the test then sends it.
+// echoed; a shell detached, by its Detach or by its end with no Detach,
+// `kill`ed here, is written nothing more, and the piece a read answered
+// after that is held and written to the next shell attached, before what
+// follows it, and to no shell after that one. The read is under way as the
+// session takes the detach, and the program writes only at the signal the
+// test then sends it. Test.ends answers once the shell's end stands in the
+// session's mailbox, before the wait for the session to have taken it.
 let holdsForTheNext =
     Test.Case(name = "writes the output to the attached shell alone", run = fn() = {
-        let session = started(["sh", "-c", writesAtTheSignal], 60000, 30000, 5000);
-        let one = shell("one");
-        send(session, Attach(one));
-        let attached = next("one");
-        let pid = String.trim(heard("one", "\r\n", ""));
-        send(session, keys(one, "alpha\n"));
-        let echoed = heard("one", "alpha\r\nalpha\r\n", "");
-        let reading = Test.reaches(sessionAndHelpers(session), readerReads, 5000);
-        send(session, Detach(one));
-        let detached = Test.reaches(sessionAndHelpers(session), readerReads, 5000);
-        let signal = signaled(pid);
-        let held = Test.reaches(sessionAndHelpers(session), readerWaits, 5000);
-        let two = shell("two");
-        send(session, Attach(two));
-        let reattached = next("two");
-        let first = next("two");
-        send(session, keys(two, "gamma\n"));
-        let rest =
-            heard("two",
-                  "beta\r\ngamma\r\ngamma\r\n",
-                  String.replace(String.replace(first, "Output(", ""), ")", ""));
-        let detachedOutput = toldOutput("one");
-        send(session, End(1000));
-        let end = next("two");
-        Test.equal(#(attached,
-                     echoed,
-                     reading,
-                     detached,
-                     signal,
-                     held,
-                     reattached,
-                     String.startsWith(first, "Output(beta"),
-                     rest,
-                     detachedOutput,
-                     end,
-                     sessionEnded()),
-                   #("Attached(New)",
-                     "alpha\r\nalpha\r\n",
-                     Test.Passed,
-                     Test.Passed,
-                     true,
-                     Test.Passed,
-                     "Attached(Joined)",
-                     true,
-                     "beta\r\ngamma\r\ngamma\r\n",
-                     false,
-                     "Ended(1000)",
-                     "Returned"))
+        let holding = fn(leave) = {
+            let session = started(["sh", "-c", writesAtTheSignal], 60000, 30000, 5000);
+            let one = shell("one");
+            send(session, attachOf(one));
+            let attached = next("one");
+            let pid = String.trim(heard("one", "\r\n", ""));
+            send(session, keys(one, "alpha\n"));
+            let echoed = heard("one", "alpha\r\nalpha\r\n", "");
+            let reading = Test.reaches(sessionAndHelpers(session), readerReads, 5000);
+            let left = leave(session, one);
+            let detached = Test.reaches(sessionAndHelpers(session), readerReads, 5000);
+            let signal = signaled(pid);
+            let held = Test.reaches(sessionAndHelpers(session), readerWaits, 5000);
+            let two = shell("two");
+            send(session, attachOf(two));
+            let reattached = next("two");
+            let first = heard("two", "beta", "");
+            send(session, keys(two, "gamma\n"));
+            let rest = heard("two", "beta\r\ngamma\r\ngamma\r\n", first);
+            let detachedOutput = toldOutput("one");
+            send(session, attachOf(shell("three")));
+            let takenOver = next("two");
+            let third = next("three");
+            send(session, End(1000));
+            #([attached, echoed, reattached, rest, takenOver, third],
+              [reading, left, detached, held],
+              signal,
+              detachedOutput,
+              outputsBefore("three", 0),
+              sessionEnded())
+        };
+        let told =
+            #(["Attached(New)",
+               "alpha\r\nalpha\r\n",
+               "Attached(Joined)",
+               "beta\r\ngamma\r\ngamma\r\n",
+               "Ended(4002)",
+               "Attached(Joined)"],
+              [Test.Passed, Test.Passed, Test.Passed, Test.Passed],
+              true,
+              false,
+              #(0, "Ended(1000)"),
+              "Returned");
+        let byDetach = holding(fn(session, shell) = {
+            send(session, Detach(shell));
+            Test.Passed
+        });
+        let byItsEnd = holding(fn(_, shell) = {
+            kill(Process.fromAddress(shell));
+            Test.ends(Process.fromAddress(shell), 5000)
+        });
+        Test.equal([byDetach, byItsEnd], [told, told])
     })
 
 // design §12: the brake on reading: under `yes`, a shell attached that has
@@ -950,18 +963,18 @@ let holdsForTheNext =
 let waitsForWritten = Test.Case(name = "reads on once its shell has written", run = fn() = {
     let session = started(["yes"], 60000, 30000, 5000);
     let first = standIn("first");
-    send(session, Attach(first));
+    send(session, attachOf(first));
     let attachedFirst = next("first");
     let firstOutput = String.startsWith(next("first"), "Output(");
     let second = named("second");
-    send(session, Attach(second));
+    send(session, attachOf(second));
     let takenOver = next("first");
     let attachedSecond = next("second");
     let secondOutput = String.startsWith(next("second"), "Output(");
     send(session, Written(first));
     let braked = Test.reaches(sessionAndHelpers(session), readerWaits, 5000);
     let third = named("third");
-    send(session, Attach(third));
+    send(session, attachOf(third));
     let secondMore = outputsBefore("second", 0);
     let attachedThird = next("third");
     let thirdOutput = String.startsWith(next("third"), "Output(");
@@ -1001,7 +1014,7 @@ let waitsForWritten = Test.Case(name = "reads on once its shell has written", ru
 let writesAndResizes = Test.Case(name = "writes keys and resizes the terminal", run = fn() = {
     let session = started(["sh", "-c", "stty size; read line; stty size; cat"], 60000, 30000, 5000);
     let attachedShell = shell("shell");
-    send(session, Attach(attachedShell));
+    send(session, attachOf(attachedShell));
     let attached = next("shell");
     let before = heard("shell", "24 80\r\n", "");
     send(session, Resize(shell = attachedShell, size = size(30, 100)));
@@ -1020,6 +1033,35 @@ let writesAndResizes = Test.Case(name = "writes keys and resizes the terminal", 
                  "Ended(1000)",
                  "Returned"))
 })
+
+// design §12: an attach resizes the terminal to its shell's size, a
+// take-over's and a join's after a detach alike: a key sent once the shell is
+// told it is attached has `stty size` answer that size, with no resize asked.
+let resizesAtAnAttach =
+    Test.Case(name = "resizes the terminal to the size of each attach", run = fn() = {
+        let program = "stty -echo; echo ready; while read line; do stty size; done";
+        let session = started(["sh", "-c", program], 60000, 30000, 5000);
+        let sizeAt = fn(name, rows, columns) = {
+            let attached = shell(name);
+            send(session, Attach(shell = attached, size = size(rows, columns)));
+            let word = next(name);
+            send(session, keys(attached, "\n"));
+            #(attached, [word, heard(name, "\r\n", "")])
+        };
+        let first = shell("first");
+        send(session, attachOf(first));
+        let start = [next("first"), heard("first", "ready\r\n", "")];
+        let #(second, takenOver) = sizeAt("second", 30, 100);
+        send(session, Detach(second));
+        let #(_, joined) = sizeAt("third", 40, 120);
+        send(session, End(1000));
+        Test.equal(#(start, takenOver, joined, messages("third"), sessionEnded()),
+                   #(["Attached(New)", "ready\r\n"],
+                     ["Attached(Joined)", "30 100\r\n"],
+                     ["Attached(Joined)", "40 120\r\n"],
+                     ["Ended(1000)"],
+                     "Returned"))
+    })
 
 // A program that reads nothing until its terminal is resized, and then
 // copies what it reads, its terminal echoing nothing. Its sleep starts
@@ -1130,7 +1172,7 @@ let dropsKeysPastTheLimit =
                                       messageLimit = 32000),
                          answering());
         let attachedShell = shell("shell");
-        send(session, Attach(attachedShell));
+        send(session, attachOf(attachedShell));
         let attached = next("shell");
         let ready = heard("shell", "ready\r\n", "");
         send(session, keys(attachedShell, lines("a")));
@@ -1165,7 +1207,7 @@ let endsWhileAWriteWaits = Test.Case(name = "ends at once while a write waits", 
     let session =
         started(["sh", "-c", "stty -echo; echo ready; exec sleep 30"], 60000, 30000, 5000);
     let attachedShell = shell("shell");
-    send(session, Attach(attachedShell));
+    send(session, attachOf(attachedShell));
     let attached = next("shell");
     let ready = heard("shell", "ready\r\n", "");
     send(session, keys(attachedShell, lines("a")));
@@ -1185,10 +1227,10 @@ let endsWhileAWriteWaits = Test.Case(name = "ends at once while a write waits", 
 let takesOver = Test.Case(name = "is taken over by a second shell", run = fn() = {
     let session = cat();
     let first = shell("first");
-    send(session, Attach(first));
+    send(session, attachOf(first));
     let attachedFirst = next("first");
     let second = shell("second");
-    send(session, Attach(second));
+    send(session, attachOf(second));
     let takenOver = next("first");
     let attachedSecond = next("second");
     send(session, Detach(first));
@@ -1217,10 +1259,10 @@ fn takenOver(command : List(String),
     : #(Address(SessionMsg), Address(Told), Address(Told), List(String)) receiving Seen = {
     let session = started(command, lifetime, warning, 5000);
     let first = named("first");
-    send(session, Attach(first));
+    send(session, attachOf(first));
     let attachedFirst = next("first");
     let second = shell("second");
-    send(session, Attach(second));
+    send(session, attachOf(second));
     let ended = next("first");
     #(session, first, second, [attachedFirst, ended, next("second")])
 }
@@ -1228,19 +1270,21 @@ fn takenOver(command : List(String),
 // design §12: a Keys, a Resize, an Extend or a Stop from a shell not
 // attached is dropped: after a take-over, the shell taken over tells the
 // session keys, a resize, an extension and its stop, and the session lives
-// on, the new shell's keys alone echoed, and the shell taken over told
-// nothing more, no Resized among it; and in a session whose lifetime is
+// on, the new shell's key alone read by its program, which then says its
+// terminal has the size it had, and the shell taken over told nothing more,
+// no Resized among it; and in a session whose lifetime is
 // 2000 milliseconds, an Extend from the shell taken over just after the new
 // shell's warning moves nothing, the end coming with no second warning.
 let dropsWhatAShellTakenOverSends =
     Test.Case(name = "drops what a shell taken over sends", run = fn() = {
-        let #(session, first, second, told) = takenOver(["cat"], 60000, 30000);
+        let program = "while read line; do echo \"$line\"; stty size; done";
+        let #(session, first, second, told) = takenOver(["sh", "-c", program], 60000, 30000);
         send(session, keys(first, "lost\n"));
         send(session, Resize(shell = first, size = size(30, 100)));
         send(session, Extend(first));
         send(session, Stop(first));
         send(session, keys(second, "delta\n"));
-        let typed = heard("second", "delta\r\ndelta\r\n", "");
+        let typed = heard("second", "24 80\r\n", "");
         send(session, End(1000));
         let end = messages("second");
         let ended = sessionEnded();
@@ -1259,7 +1303,7 @@ let dropsWhatAShellTakenOverSends =
                      expired,
                      sessionEnded()),
                    #(["Attached(New)", "Ended(4002)", "Attached(Joined)"],
-                     "delta\r\ndelta\r\n",
+                     "delta\r\ndelta\r\n24 80\r\n",
                      ["Ended(1000)"],
                      "Returned",
                      [],
@@ -1276,13 +1320,13 @@ let tellsTheAttachment =
     Test.Case(name = "tells its first shell New and the rest Joined", run = fn() = {
         let session = cat();
         let one = shell("one");
-        send(session, Attach(one));
+        send(session, attachOf(one));
         let first = next("one");
         send(session, Detach(one));
         let two = shell("two");
-        send(session, Attach(two));
+        send(session, attachOf(two));
         let second = next("two");
-        send(session, Attach(shell("three")));
+        send(session, attachOf(shell("three")));
         let third = next("three");
         send(session, End(1000));
         Test.equal(#(first, second, next("two"), third, next("three"), sessionEnded()),
@@ -1298,20 +1342,20 @@ let tellsTheAttachment =
 // is told before the session returns: the visitor's Stop with 4004, the
 // program's exit with 4004, its output written first, and an End with its
 // code; each end, here and in every test, calls the sessions Ending with
-// the session's process.
+// the session's process, the call's own.
 let endsWithCodes = Test.Case(name = "ends with a close code", run = fn() = {
     fn ending(command : List(String),
               message : (Address(Told)) -> SessionMsg) : #(List(String), String) receiving Seen = {
         let session = started(command, 60000, 30000, 5000);
         let attachedShell = shell("shell");
-        send(session, Attach(attachedShell));
+        send(session, attachOf(attachedShell));
         let attached = next("shell");
         send(session, message(attachedShell));
         #(attached :: messages("shell"), sessionEnded())
     };
     let exited = {
         let session = started(["sh", "-c", "echo bye"], 60000, 30000, 5000);
-        send(session, Attach(shell("shell")));
+        send(session, attachOf(shell("shell")));
         let attached = next("shell");
         let output = heard("shell", "bye\r\n", "");
         #([attached, output] <> messages("shell"), sessionEnded())
@@ -1331,13 +1375,13 @@ let callsItsEnd = Test.Case(name = "tells an attach passed as its end begins", r
     let calling = adapted(self(), EndingCalled);
     let passed = {
         let session = startedUnder(configured(["true"], 60000, 30000, 5000), calling);
-        send(session, Attach(shell("first")));
+        send(session, attachOf(shell("first")));
         let attached = next("first");
         let called = receive {
-            EndingCalled(Ending(=process, =reply)) -> {
-                send(session, Attach(shell("late")));
+            EndingCalled(Ending(reply)) -> {
+                send(session, attachOf(shell("late")));
                 answer(reply, Unit);
-                process == Process.fromAddress(session)
+                Process.fromReply(reply) == Process.fromAddress(session)
             }
           | after 5000 ->
                 false
@@ -1348,7 +1392,7 @@ let callsItsEnd = Test.Case(name = "tells an attach passed as its end begins", r
                 hangup : Int) : #(String, String, Int) receiving Seen = {
         let session = startedUnder(configured(["true"], 60000, 30000, hangup), sessions);
         let since = Clock.monotonic();
-        send(session, Attach(shell("past")));
+        send(session, attachOf(shell("past")));
         let attached = next("past");
         let end = next("past");
         let ended = endOf();
@@ -1363,6 +1407,40 @@ let callsItsEnd = Test.Case(name = "tells an attach passed as its end begins", r
                  #("Attached(New) Ended(4004)", "Returned", true),
                  #("Attached(New) Ended(4004)", "Returned", true)))
 })
+
+// design §12: the end calls the sessions first, so that nothing is told the
+// attached shell before they answer, their cookie dropped, and an attach
+// they passed before that answer, here as the test, its sessions, takes the
+// call, is told Ended with the end's code wherever the end takes it: in the
+// hangup, of an End of a session of `cat`, and at the last, where the reader
+// ended first. Both shells are the test's process's own address, as the
+// sessions are, so that what the session tells the three comes in the order
+// it was told (report §6.4).
+let tellsAfterTheCall =
+    Test.Case(name = "tells its shells the end once the sessions have answered", run = fn() = {
+        let calling = adapted(self(), EndingCalled);
+        let ending = fn(begin) = {
+            let session = startedUnder(configured(["cat"], 60000, 30000, 5000), calling);
+            send(session, attachOf(named("first")));
+            let attached = next("first");
+            begin(session);
+            let before = receive {
+                EndingCalled(Ending(reply)) -> {
+                    let before = toldSoFar("first");
+                    send(session, attachOf(named("late")));
+                    answer(reply, Unit);
+                    before
+                }
+              | after 5000 ->
+                    ["no call"]
+            };
+            #(attached, before, next("first"), next("late"), endOf())
+        };
+        Test.equal([ending(fn(session) = send(session, End(1000))),
+                    ending(fn(_) = Option.forEach(readerOf(), kill))],
+                   [#("Attached(New)", [], "Ended(1000)", "Ended(1000)", "Returned"),
+                    #("Attached(New)", [], "Ended(1011)", "Ended(1011)", "Returned")])
+    })
 
 // Sessions that have ended, or end before they answer.
 fn gone() : Unit receiving Ending =
@@ -1379,27 +1457,32 @@ fn endOf() : String receiving Seen =
 // design §12: the deadline, by one alarm at a time: the attached shell is
 // warned with the seconds left `lifetime - warning` after the start, and
 // the session ends with 4001 `lifetime` after it; a key after the warning
-// moves the time, and so does an Extend, so that the alarm at the end's old
-// time is set again, the shell is warned again, and the end comes a
-// lifetime after the key or the Extend.
+// moves the time, and so do an Extend and a second shell's attach: the alarm
+// at the end's old time is set again, the shell attached then is warned, and
+// the end comes a lifetime after the key, the Extend or the attach.
 let keepsTheDeadline = Test.Case(name = "warns and ends at its deadline", run = fn() = {
     let still = started(["cat"], 2000, 1000, 5000);
-    send(still, Attach(shell("still")));
+    send(still, attachOf(shell("still")));
     let moved = started(["cat"], 2000, 1000, 5000);
     let movedShell = shell("moved");
-    send(moved, Attach(movedShell));
+    send(moved, attachOf(movedShell));
     let extended = started(["cat"], 2000, 1000, 5000);
     let extendedShell = shell("extended");
-    send(extended, Attach(extendedShell));
-    let attached = #(next("still"), next("moved"), next("extended"));
-    let warned = #(next("moved"), next("extended"));
+    send(extended, attachOf(extendedShell));
+    let joined = started(["cat"], 2000, 1000, 5000);
+    send(joined, attachOf(shell("warned")));
+    let attached = [next("still"), next("moved"), next("extended"), next("warned")];
+    let warned = [next("moved"), next("extended"), next("warned")];
     let since = Clock.monotonic();
     send(moved, keys(movedShell, "k"));
     send(extended, Extend(extendedShell));
+    send(joined, attachOf(shell("joined")));
     let movedTold = messages("moved");
     let afterKey = Clock.monotonic() - since;
     let extendedTold = messages("extended");
     let afterExtend = Clock.monotonic() - since;
+    let joinedTold = messages("joined");
+    let afterJoin = Clock.monotonic() - since;
     let stillTold = messages("still");
     Test.equal(#(attached,
                  warned,
@@ -1407,16 +1490,38 @@ let keepsTheDeadline = Test.Case(name = "warns and ends at its deadline", run = 
                  afterKey >= 2000,
                  extendedTold,
                  afterExtend >= 2000,
+                 joinedTold,
+                 afterJoin >= 2000,
                  stillTold,
-                 List.map([1, 2, 3], fn(_) = sessionEnded())),
-               #(#("Attached(New)", "Attached(New)", "Attached(New)"),
-                 #("Warning(1)", "Warning(1)"),
+                 List.map([1, 2, 3, 4], fn(_) = sessionEnded())),
+               #(["Attached(New)", "Attached(New)", "Attached(New)", "Attached(New)"],
+                 ["Warning(1)", "Warning(1)", "Warning(1)"],
                  ["Warning(1)", "Ended(4001)"],
                  true,
                  ["Warning(1)", "Ended(4001)"],
                  true,
+                 ["Attached(Joined)", "Warning(1)", "Ended(4001)"],
+                 true,
                  ["Warning(1)", "Ended(4001)"],
-                 ["Returned", "Returned", "Returned"]))
+                 ["Returned", "Returned", "Returned", "Returned"]))
+})
+
+// design §12: the deadline ends a session that no shell is attached to, so
+// that a visitor who has gone keeps no place: of a lifetime of 2000
+// milliseconds, a session whose shell detaches once attached ends by
+// itself, no sooner than its lifetime after the attach, its shell told
+// nothing more.
+let expiresWithNoShell = Test.Case(name = "ends at its deadline with no shell", run = fn() = {
+    let session = started(["cat"], 2000, 1000, 5000);
+    let gone = shell("gone");
+    let since = Clock.monotonic();
+    send(session, attachOf(gone));
+    let attached = next("gone");
+    send(session, Detach(gone));
+    let ended = sessionEnded();
+    let took = Clock.monotonic() - since;
+    Test.equal(#(attached, ended, took >= 2000, toldSoFar("gone")),
+               #("Attached(New)", "Returned", true, []))
 })
 
 // design §12: a warning at most half the lifetime is given its seconds
@@ -1429,7 +1534,7 @@ let warnsWithItsSecondsAgain =
     Test.Case(name = "warns again with its seconds left after an Extend", run = fn() = {
         let session = started(["cat"], 4000, 2000, 5000);
         let attachedShell = shell("shell");
-        send(session, Attach(attachedShell));
+        send(session, attachOf(attachedShell));
         let attached = next("shell");
         let first = next("shell");
         send(session, Extend(attachedShell));
@@ -1472,7 +1577,7 @@ let startsWithPathAndHomeAlone =
             List.any(String.lines(text), fn(line) = !List.contains(wanted, line))
         });
         let session = started(["env"], 60000, 30000, 5000);
-        send(session, Attach(shell("shell")));
+        send(session, attachOf(shell("shell")));
         let attached = next("shell");
         let #(output, end) = outputBeforeEnd("shell", <<>>);
         Test.equal(#(another, attached, List.sort(String.lines(output)), end, sessionEnded()),
@@ -1487,7 +1592,7 @@ let refusesAnUnstartedCommand =
     Test.Case(name = "ends with 4003 where its command cannot start", run = fn() = {
         let #(ended, captured) = Test.capture(fn() = {
             let session = started(["no-such-program-of-ernest-httpd"], 60000, 30000, 5000);
-            send(session, Attach(shell("shell")));
+            send(session, attachOf(shell("shell")));
             #(next("shell"), sessionEnded())
         });
         Test.equal(#(ended, String.fromUtf8(captured.stderr)),
@@ -1496,46 +1601,76 @@ let refusesAnUnstartedCommand =
                               <> "directory\n")))
     })
 
+// A program that ignores the hangup of its terminal and says when it does.
+let outlivesItsHangup : List(String) = ["sh", "-c", "trap '' HUP; echo ready; sleep 30"]
+
 // design §12: at the end a program that does not exit at the hangup of its
-// terminal is given the hangup's milliseconds and then killed.
-let killsAtTheHangup = Test.Case(name = "kills a program that outlives the hangup", run = fn() = {
-    let session = started(["sh", "-c", "trap '' HUP; echo ready; sleep 30"], 60000, 30000, 300);
-    send(session, Attach(shell("shell")));
-    let attached = next("shell");
-    let ready = heard("shell", "ready\r\n", "");
-    let since = Clock.monotonic();
-    send(session, End(1000));
-    let end = next("shell");
-    let ended = sessionEnded();
-    let took = Clock.monotonic() - since;
-    Test.equal(#(attached, ready, end, ended, took >= 300 && took < 5000),
-               #("Attached(New)", "ready\r\n", "Ended(1000)", "Returned", true))
-})
+// terminal is given the hangup's milliseconds, and then ends with the
+// session, which owns it.
+let endsItsProgramAfterTheHangup =
+    Test.Case(name = "ends a program that outlives the hangup with it", run = fn() = {
+        let session = started(outlivesItsHangup, 60000, 30000, 300);
+        send(session, attachOf(shell("shell")));
+        let attached = next("shell");
+        let ready = heard("shell", "ready\r\n", "");
+        let programs = runningPrograms(Process.fromAddress(session));
+        let since = Clock.monotonic();
+        send(session, End(1000));
+        let end = next("shell");
+        let ended = sessionEnded();
+        let took = Clock.monotonic() - since;
+        let programsEnded = List.map(programs, fn(program) = Test.ends(program, 5000));
+        Test.equal(#(attached, ready, end, ended, took >= 300 && took < 5000, programsEnded),
+                   #("Attached(New)", "ready\r\n", "Ended(1000)", "Returned", true, [Test.Passed]))
+    })
+
+// design §12: a reader that ends during the hangup leaves nothing to tell
+// the program's exit, and the session ends at once, not at the hangup's end:
+// of a hangup of 60000 milliseconds, under a program that outlives it, the
+// reader is killed once the shell is told the end's code, which comes before
+// the hangup, and the session ends within the wait of 5000.
+let endsWithItsReaderInTheHangup =
+    Test.Case(name = "ends at once where its reader ends in the hangup", run = fn() = {
+        let session = started(outlivesItsHangup, 60000, 30000, 60000);
+        send(session, attachOf(shell("shell")));
+        let attached = next("shell");
+        let ready = heard("shell", "ready\r\n", "");
+        let reader = readerOf();
+        send(session, End(1000));
+        let end = next("shell");
+        Option.forEach(reader, kill);
+        Test.equal(#(attached, ready, Option.isSome(reader), end, sessionEnded()),
+                   #("Attached(New)", "ready\r\n", true, "Ended(1000)", "Returned"))
+    })
 
 // design §12: a reader that ends before the end ends the session with
 // 1011, and so does a writer: of a session of `cat` whose reader waits in
-// its read and whose writer waits for its next write, the two processes it
-// spawned in serve, sorted by their spawn sites, which are two and do not
-// change, the first is killed in one round and the second in the other, so
-// that the two rounds kill each.
+// its read and whose writer waits for its next write, the reader is killed
+// in one round and the writer in the other.
 let endsWithItsHelpers =
     Test.Case(name = "ends with 1011 when its reader or its writer ends", run = fn() = {
-        fn ending(index : Int) : #(String, String, String) receiving Seen = {
+        let ending = fn(helper) = {
             let session = cat();
-            send(session, Attach(shell("shell")));
+            send(session, attachOf(shell("shell")));
             let attached = next("shell");
             let settled = Test.reaches(sessionAndHelpers(session), readerInARead, 5000);
-            match List.get(List.sortBy(spawnedInServe(), site), index) {
-                Some(helper) -> kill(helper)
-              | None -> Unit
-            };
+            Option.forEach(helper(), kill);
             let shownSettled = Io.show(settled);
             #("\{attached} \{shownSettled}", next("shell"), sessionEnded())
         };
-        Test.equal([ending(0), ending(1)],
+        Test.equal([ending(readerOf), ending(writerOf)],
                    [#("Attached(New) Test.Passed", "Ended(1011)", "Returned"),
                     #("Attached(New) Test.Passed", "Ended(1011)", "Returned")])
     })
+
+// The reader and the writer of the one session that lives: of the two
+// processes it spawned in serve, sorted by their spawn sites, whose lines are
+// in that order, the first and the second.
+fn readerOf() : Option(Process) =
+    List.get(List.sortBy(spawnedInServe(), site), 0)
+
+fn writerOf() : Option(Process) =
+    List.get(List.sortBy(spawnedInServe(), site), 1)
 
 // The process's spawn site, none once it has ended.
 fn site(process : Process) : Option(String) =
@@ -1549,7 +1684,7 @@ fn site(process : Process) : Option(String) =
 let endsWhenItsProgramEnds =
     Test.Case(name = "ends with 1011 when its program's process ends", run = fn() = {
         let session = cat();
-        send(session, Attach(shell("shell")));
+        send(session, attachOf(shell("shell")));
         let attached = next("shell");
         let reading = Test.reaches(sessionAndHelpers(session), readerReads, 5000);
         let programs = runningPrograms(Process.fromAddress(session));
@@ -1612,7 +1747,7 @@ let endsItsReaderAndWriterWithIt =
 let dropsKeysAtTheExit = Test.Case(name = "drops keys written as its program exits", run = fn() = {
     let session = started(["sh", "-c", "read line; exit 0"], 60000, 30000, 5000);
     let attachedShell = shell("shell");
-    send(session, Attach(attachedShell));
+    send(session, attachOf(attachedShell));
     let attached = next("shell");
     send(session, keys(attachedShell, "go\n"));
     send(session, keys(attachedShell, "late"));
