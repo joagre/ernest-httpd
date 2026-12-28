@@ -25,7 +25,9 @@
 //!
 //! On a socket a TLS listener accepted, the first read runs the handshake,
 //! within the idle deadline, and a handshake that fails closes the
-//! connection as a read that fails does, without a response (design §2, §6).
+//! connection as a read that fails does, without a response. One that fails
+//! over the listener's own certificate or key is first said on standard
+//! error, the file and what is wrong with it (design §2, §6).
 //!
 //! Each response written is told to the access log as an entry. The
 //! listener is told only that the connection has become a shell, after a
@@ -82,21 +84,31 @@ type Next =
 /// within the idle deadline, closes or a read fails, and after a response
 /// that refuses a head or a request, after a 1.1 request that asks it to
 /// close, and after a 1.0 request that does not ask it to keep alive; after
-/// a 101 it closes when its shell does.
+/// a 101 it closes when its shell does. A TLS handshake that fails over the
+/// listener's own certificate or key is said on standard error before the
+/// close.
 export fn serve(socket : Address(Tcp.SocketMsg),
                 server : Server,
-                listener : Address(Told)) : Unit receiving Shell.ShellMsg =
-    match Tcp.remote(socket) {
-        Right(endpoint) ->
-            nextRequest(Connection(=socket, =server, =listener, remote = endpoint.host), <<>>)
-      | Left(_) ->
+                listener : Address(Told)) : Unit receiving Shell.ShellMsg = {
+    // the host tells no remote address once the connection has closed, as it
+    // most often has where the handshake failed over the listener's file, and
+    // the one read then answers why (Appendix E.18)
+    let remote = Tcp.remote(socket);
+    match #(Tcp.read(socket, server.config.timeouts.idle), remote) {
+        #(Right(bytes), Right(endpoint)) ->
+            head(Connection(=socket, =server, =listener, remote = endpoint.host), bytes)
+      | #(Left(Io.BadFile(text)), _) -> {
+            Io.log("a handshake failed: \{text}");
+            Tcp.close(socket)
+        }
+      | _ ->
             Tcp.close(socket)
     }
+}
 
 // The next request: its first bytes waited for within the idle deadline
 // where none were carried, and then its head. The connection closes where
-// none come, the client closes or the read fails, as a failed TLS
-// handshake's does (design §2, §6).
+// none come, the client closes or the read fails.
 fn nextRequest(connection : Connection, carried : Bytes) : Unit receiving Shell.ShellMsg =
     if Bytes.isEmpty(carried) then
         match Tcp.read(connection.socket, connection.server.config.timeouts.idle) {
@@ -927,10 +939,6 @@ let refusesRequests = Test.Case(name = "refuses a request it does not serve", ru
 // past the limit with 414 and headers past theirs with 431, its body
 // naming its phrase, which Http.reason names none (design §5).
 let refusesHeads = Test.Case(name = "refuses a head it cannot read", run = fn() = {
-    fn entry(status : Int) : List(String) = {
-        let size = String.size(errorBody(status));
-        ["127.0.0.1 - \{status} \{size}"]
-    };
     let long = "GET /" <> String.repeat("a", 64) <> " HTTP/1.1\r\n\r\n";
     let large =
         "GET / HTTP/1.1\r\n"
@@ -939,9 +947,38 @@ let refusesHeads = Test.Case(name = "refuses a head it cannot read", run = fn() 
     Test.equal([written(5000, 5000, String.toUtf8("garbage\r\n\r\n")),
                 written(5000, 5000, String.toUtf8(long)),
                 written(5000, 5000, String.toUtf8(large))],
-               [Right(#(refused(400), "closed", entry(400))),
-                Right(#(refused(414), "closed", entry(414))),
-                Right(#(refused(431), "closed", entry(431)))])
+               [Right(#(refused(400), "closed", [unreadEntry(400)])),
+                Right(#(refused(414), "closed", [unreadEntry(414)])),
+                Right(#(refused(431), "closed", [unreadEntry(431)]))])
+})
+
+// The entry of a head refused before it was read whole, as `told` shows it.
+fn unreadEntry(status : Int) : String = {
+    let size = String.size(errorBody(status));
+    "127.0.0.1 - \{status} \{size}"
+}
+
+// design §6: a head of 100 headers, its Host among them, is answered, and
+// one of 101 is refused with 431, closing the connection and told with no
+// request. The headers' bytes, under 2 KiB of the 4 KiB allowed here, refuse
+// neither.
+let countsHeaders = Test.Case(name = "refuses a head of more than 100 headers", run = fn() = {
+    fn answeredWith(count : Int)
+        : Either(String, #(List(Answer), String, List(String))) receiving Seen = {
+        let server <- served(5000, 5000);
+        let limits = Config.Limits(..server.config.limits, headers = 4096);
+        let client <-
+            connectedTo(Server(..server, config = Config.Config(..server.config, =limits)));
+        let others = List.repeat(Http.Header(name = "X-Other", value = "x"), count - 2);
+        let answers <- exchanged(client, [request("GET", "/a.txt", 1, [host, closing] <> others)]);
+        let entries = told(1);
+        Right(#(answers, next(client), entries))
+    };
+    Test.equal(#(answeredWith(100), answeredWith(101)),
+               #(Right(#([file([closing, Http.Header(name = "Content-Length", value = "5")])],
+                         "closed",
+                         ["127.0.0.1 GET /a.txt HTTP/1.1 200 5"])),
+                 Right(#([refused(431)], "closed", [unreadEntry(431)]))))
 })
 
 // design §6: a head that does not end within the head deadline answers 408
@@ -1581,9 +1618,10 @@ fn unanswered(client : Address(Tcp.SocketMsg)) : String =
 // TLS client is served over a connection kept alive, and a client that
 // writes its request in plain text fails the handshake, which closes the
 // connection as a read that fails does, without a response and without a
-// line. The client reads what the server sends, the alert or the close,
-// and holds the connection, and the server's close after the failed
-// handshake answers at once, so the connection returns while it is held.
+// line, in the log or on standard error. The client reads what the server
+// sends, the alert or the close, and holds the connection, and the server's
+// close after the failed handshake answers at once, so the connection
+// returns while it is held.
 let servesOverTls = Test.Case(name = "serves a connection over TLS", run = fn() = {
     let overTls = {
         let client <- tlsConnected(TlsClient);
@@ -1594,7 +1632,7 @@ let servesOverTls = Test.Case(name = "serves a connection over TLS", run = fn() 
         let entries = told(2);
         Right(#(answers, next(client), entries, ended()))
     };
-    let plainText = {
+    let #(plainText, captured) = Test.capture(fn() = {
         let client <- tlsConnected(PlainClient);
         let _ <-
             Either.mapLeft(Http.writeRequest(client,
@@ -1606,15 +1644,16 @@ let servesOverTls = Test.Case(name = "serves a connection over TLS", run = fn() 
         let returned = ended();
         Tcp.close(client);
         Right(#(answered, returned))
-    };
-    Test.equal(#(overTls, plainText),
+    });
+    Test.equal(#(overTls, plainText, String.fromUtf8(captured.stderr)),
                #(Right(#([file([Http.Header(name = "Content-Length", value = "5")]),
                           file([closing, Http.Header(name = "Content-Length", value = "5")])],
                          "closed",
                          ["127.0.0.1 GET /a.txt HTTP/1.1 200 5",
                           "127.0.0.1 GET /a.txt HTTP/1.1 200 5"],
                          "Returned, told nothing")),
-                 Right(#("no response", "Returned, told nothing"))))
+                 Right(#("no response", "Returned, told nothing")),
+                 Some("")))
 })
 
 // design §6, §9: a request the connection does not refuse is answered as

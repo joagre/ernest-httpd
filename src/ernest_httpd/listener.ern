@@ -12,6 +12,12 @@
 //! connection is given its socket and the listener's address, adapted to
 //! `Told`, by which it tells the listener that it has become a shell.
 //!
+//! A socket whose remote address the host cannot tell, its connection
+//! closed already, is given to a connection all the same, counted in all
+//! and under no address. So the connection says a TLS handshake that failed
+//! over the listener's own certificate or key, which most often closes the
+//! socket before the listener has it.
+//!
 //! Told to `Stop`, the listener ends the acceptor, closes the listening
 //! socket, ends every connection but a shell at once, cutting each
 //! response under way where it stands, tells each that has become a shell
@@ -45,9 +51,10 @@ type Listening =
               told : Address(Connection.Told),
               acceptor : Address(AcceptorMsg))
 
-// A connection open: its counted address, and its address as a shell once
-// it has told Upgraded, which the end closes with 1001.
-type Open = Open(counted : String, shell : Option(Address(Shell.ShellMsg)))
+// A connection open: its counted address, None where the host could not
+// tell its remote address, and its address as a shell once it has told
+// Upgraded, which the end closes with 1001.
+type Open = Open(counted : Option(String), shell : Option(Address(Shell.ShellMsg)))
 
 // Whether the listener has asked its acceptor for a connection: asked and
 // not yet answered, an alarm set to ask again after a failed accept, or
@@ -142,38 +149,40 @@ fn asked(listening : Listening, connections : Map(Process, Open)) : Unit receivi
         waiting(listening, connections, AtCap)
 
 // The socket given to a connection process spawned and monitored for it,
-// or closed at once where the host cannot tell its remote address or its
-// counted address has its cap of connections open.
+// or closed at once where its counted address has its cap of connections
+// open. The host cannot tell the remote address of a connection that has
+// closed already (Appendix E.18), which is given to its process under no
+// address: one read of it answers why it closed, and ends it.
 fn admitted(listening : Listening,
             connections : Map(Process, Open),
             socket : Address(Tcp.SocketMsg)) : Map(Process, Open) receiving ListenerMsg = {
-    let cap = listening.server.config.limits.connectionsPerAddress;
-    match Tcp.remote(socket) {
-        Right(endpoint) -> {
-            let address = Remote.counted(endpoint.host);
-            if count(connections, address) < cap then {
-                let server = listening.server;
-                let told = listening.told;
-                let connection =
-                    spawnMonitored(fn() = Connection.serve(socket, server, told), ConnectionEnded);
-                let process = Process.fromAddress(connection);
-                Tcp.give(socket, process);
-                Map.put(connections, process, Open(counted = address, shell = None))
-            } else {
-                Tcp.close(socket);
-                connections
-            }
-        }
-      | Left(_) -> {
-            Tcp.close(socket);
-            connections
-        }
+    let server = listening.server;
+    let counted = match Tcp.remote(socket) {
+        Right(endpoint) -> Some(Remote.counted(endpoint.host))
+      | Left(_) -> None
+    };
+    let atCap = match counted {
+        Some(address) -> count(connections, address) >= server.config.limits.connectionsPerAddress
+      | None -> false
+    };
+    if atCap then {
+        Tcp.close(socket);
+        connections
+    } else {
+        let told = listening.told;
+        let connection =
+            spawnMonitored(fn() = Connection.serve(socket, server, told), ConnectionEnded);
+        let process = Process.fromAddress(connection);
+        Tcp.give(socket, process);
+        Map.put(connections, process, Open(=counted, shell = None))
     }
 }
 
 // The connections open from the counted address.
 fn count(connections : Map(Process, Open), address : String) : Int =
-    Map.fold(connections, 0, fn(acc, _, open) = if open.counted == address then acc + 1 else acc)
+    Map.fold(connections,
+             0,
+             fn(acc, _, open) = if open.counted == Some(address) then acc + 1 else acc)
 
 // A connection that told Upgraded recorded as a shell, with its address,
 // where it is open; the word of one that has ended, which may come after
@@ -300,10 +309,16 @@ fn listening(idle : Int,
     listeningUnder(config)
 }
 
-// A listener serving on a port of the loopback under the configuration,
+// The same under the configuration.
+fn listeningUnder(config : Config.Config)
+    : Either(String, #(Address(ListenerMsg), Int)) receiving Seen =
+    listeningBy(config, fn() = Tcp.listen("127.0.0.1", 0))
+
+// A listener serving on the socket the step opens under the configuration,
 // its site prepared, monitored by the test's process, which is its log; its
 // address and its port.
-fn listeningUnder(config : Config.Config)
+fn listeningBy(config : Config.Config,
+               listen : () -> Either(Io.Error, Address(Tcp.ListenerMsg)))
     : Either(String, #(Address(ListenerMsg), Int)) receiving Seen = {
     let _ <- Either.mapLeft(prepared(), fn(error) = {
         let errorText = Io.errorText(error);
@@ -316,7 +331,7 @@ fn listeningUnder(config : Config.Config)
                           log = adapted(self(), Logged),
                           sessions = None);
     Either.mapLeft({
-        let socket <- Tcp.listen("127.0.0.1", 0);
+        let socket <- listen();
         let port <- Tcp.port(socket);
         Right(#(spawnMonitored(fn() = serve(socket, server), Ended), port))
     }, Io.errorText)
@@ -462,7 +477,7 @@ fn servingBeside(socket : Address(Tcp.ListenerMsg),
     let acceptor = spawnMonitored(fn() = accepting(socket, me, 60000), AcceptorEnded);
     send(acceptor, Accept);
     waiting(Listening(=socket, =server, told = adapted(me, Told), =acceptor),
-            Map.fromList([#(standIn, Open(counted = Remote.counted(remote), shell = None))]),
+            Map.fromList([#(standIn, Open(counted = Some(Remote.counted(remote)), shell = None))]),
             Asked)
 }
 
@@ -492,6 +507,88 @@ let capsA64 = Test.Case(name = "counts the addresses of one /64 together", run =
     };
     Test.equal(result, Right(#(#(200, 5), "closed", #("Returned", true))))
 })
+
+// A self-signed certificate for localhost, EC P-256, made once with openssl
+// for the tests and valid to 2126, and its key; no key's file stands in the
+// repository, and the tests write both under the scratch directory.
+let certificate : String =
+    "-----BEGIN CERTIFICATE-----\n"
+        <> "MIIBfzCCASWgAwIBAgIUdxJK52fcfMJzTDM31Jn/OzcH9NswCgYIKoZIzj0EAwIw\n"
+        <> "FDESMBAGA1UEAwwJbG9jYWxob3N0MCAXDTI2MTEwMjA3NTA0OFoYDzIxMjYxMDA5\n"
+        <> "MDc1MDQ4WjAUMRIwEAYDVQQDDAlsb2NhbGhvc3QwWTATBgcqhkjOPQIBBggqhkjO\n"
+        <> "PQMBBwNCAAQMt4oqG4LxajICOU/uBLydvgc7gOX+w1ucQgmDDMsPcqC1wCSV36xr\n"
+        <> "NvaLXsKeReEaTV1JLMUAEg3DqxZyrkrlo1MwUTAdBgNVHQ4EFgQU44TLdYD+nf7N\n"
+        <> "LvvxGzX6VyciH0YwHwYDVR0jBBgwFoAU44TLdYD+nf7NLvvxGzX6VyciH0YwDwYD\n"
+        <> "VR0TAQH/BAUwAwEB/zAKBggqhkjOPQQDAgNIADBFAiAw/M9xVbebHBwmrS92MLQz\n"
+        <> "QB1TcfaEXpOyLfigR38+UAIhAL3E1cUqfnMQDGg+SKuhWudI7ZWl37Oy7QnP6U+B\n"
+        <> "f4je\n"
+        <> "-----END CERTIFICATE-----\n"
+
+let key : String =
+    "-----BEGIN PRIVATE KEY-----\n"
+        <> "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgw7sj0Cj2DxBdjSns\n"
+        <> "3K/PHxZXeLFzGE2JRWuRg4ITQaChRANCAAQMt4oqG4LxajICOU/uBLydvgc7gOX+\n"
+        <> "w1ucQgmDDMsPcqC1wCSV36xrNvaLXsKeReEaTV1JLMUAEg3DqxZyrkrl\n"
+        <> "-----END PRIVATE KEY-----\n"
+
+// The file of the TLS listener's key.
+let keyFile : Path = Path("\{scratch}/key.pem")
+
+// A TLS listener's socket on a port of the loopback, of the test's
+// certificate and key.
+fn tlsListening() : Either(Io.Error, Address(Tcp.ListenerMsg)) = {
+    let certificateFile = Path("\{scratch}/certificate.pem");
+    let _ <- Fs.write(certificateFile, String.toUtf8(certificate), 5000);
+    let _ <- Fs.write(keyFile, String.toUtf8(key), 5000);
+    Tcp.listenTls("127.0.0.1", 0, certificateFile, keyFile)
+}
+
+// The listener's key written over, and what the host holds of each file it
+// has read for TLS dropped, so that the next handshake reads the key, which
+// the host looks at again only every 2 minutes (Appendix E.18).
+fn keyWrittenOver(text : String) : Either(String, Unit) = {
+    let _ <- Either.mapLeft(Fs.write(keyFile, String.toUtf8(text), 5000), Io.errorText);
+    Right(forgetTlsFiles())
+}
+
+foreign fn forgetTlsFiles() : Unit =
+    "ssl:clear_pem_cache/0"
+
+// design §2, §6, §7: each handshake that fails over the listener's own key,
+// written over with a text that holds none once the listener listens, is
+// said in one line on standard error, the file and what is wrong with it,
+// its client reading the close and no byte before it, and nothing is told
+// to the log. The handshake fails as it begins, so that most of the
+// connections have closed before the listener asks for their remote
+// address, and are placed all the same, and the line is one whether or not
+// the host still tells it. The key written back, a client over TLS is
+// served: at the cap of one connection the listener places it only once
+// every one before it has ended, its line written.
+let saysItsOwnFile =
+    Test.Case(name = "says each handshake that fails over its own key", run = fn() = {
+        let failures = 20;
+        let #(result, captured) = Test.capture(fn() = {
+            let config <-
+                Either.mapLeft(Config.parse(configuration(60000, 1, 1)), Config.errorText);
+            let #(listener, port) <- listeningBy(config, tlsListening);
+            let _ <- keyWrittenOver("no key\n");
+            let answers <-
+                List.tryMap(List.repeat(port, failures), fn(port) = Either.map(client(port), next));
+            let _ <- keyWrittenOver(key);
+            let served <-
+                Either.mapLeft(Tcp.connectTls("127.0.0.1", port, Tcp.Unverified, 5000),
+                               Io.errorText);
+            let answer <- got(served, "/a.txt", [close], 5000);
+            Right(#(answers, answer, prompt(stopped(listener)), logged([])))
+        });
+        Test.equal(#(result, String.fromUtf8(captured.stderr)),
+                   #(Right(#(List.repeat("closed", failures),
+                             #(200, 5),
+                             #("Returned", true),
+                             ["GET /a.txt HTTP/1.1 200 5"])),
+                     Some(String.repeat("a handshake failed: \{keyFile}: not one key\n",
+                                        failures))))
+    })
 
 // The entries told to the log, by request, status and size, taken once
 // the connections that told them have ended.
@@ -818,7 +915,7 @@ fn endingWithAShell(me : Address(Seen),
     send(me, ShellSpawned(shell));
     ending(Listening(=socket, =server, told = adapted(listener, Told), =acceptor),
            Map.fromList([#(Process.fromAddress(shell),
-                           Open(counted = "192.0.2.7", shell = Some(shell)))]))
+                           Open(counted = Some("192.0.2.7"), shell = Some(shell)))]))
 }
 
 // design §7: at the end a connection that told Upgraded, a shell, is not
@@ -879,7 +976,7 @@ fn stoppingFirst(me : Address(Seen),
         Stop ->
             ending(Listening(=socket, =server, told = adapted(listener, Told), =acceptor),
                    Map.fromList([#(Process.fromAddress(shell),
-                                   Open(counted = "192.0.2.7", shell = Some(shell)))]))
+                                   Open(counted = Some("192.0.2.7"), shell = Some(shell)))]))
     }
 }
 
