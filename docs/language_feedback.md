@@ -25,3 +25,5 @@ Lines 120 to 128 were found on 2026-12-28 against `ern 0.17.1` by the full revie
 127. **E.18 does not say when a listener's file that could not be read is read again.** Filed as Ernest's issue 179.
 
 128. **`Fs.stat` answers `Other` for a device and a named pipe alike, where `Fs.append` takes the one and refuses the other.** Filed as Ernest's issue 180.
+
+129. **The help for a call in a `receive` guard sends the reader to a form that takes other messages.** Found on 2026-12-28 against `ern 0.17.1` by the build of the review's connection fixes, and filed the same day by the Feedback form as Ernest's issue 181.

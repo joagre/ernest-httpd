@@ -32,6 +32,11 @@ The other changes, each where the design holds it:
 - A join moves a session's end, as a key and an extend do. A page that joined after the warning was told no warning and cut off at the end's time: §12.
 - The client's `limits` holds `messageLimit`, `shell.message-limit` in bytes, and `keys` of more bytes throws a `RangeError` and sends nothing. The connection closed with 1009, which the page was told as `lost`. A page that lets a visitor paste checks the limit, or catches the error: §14.
 - The example's page says when a paste is larger than `shell.message-limit` and was not sent.
+- A listener that has met the limit of open files accepts again a second later. It waited out `timeouts.idle` first, so a burst of connections, opened and closed at once, kept new visitors out for that time: §7.
+- A listener whose listening socket has ended says `cannot accept: closed` and ends the server with the status 1, for the service manager to start again. It wrote the line each `timeouts.idle` and served nobody: §7.
+- An empty line that a client sends after a request is waited past as an idle connection. It was answered 408 after `timeouts.head`: §6.
+- The 426 of the shell's path carries `Connection: Upgrade, close`, as RFC 9110 asks, and an HTTP/1.0 request whose `Connection` lists both `close` and `keep-alive` closes the connection: §6.
+- The smoke test prints each check's line as the check ends, and a check of the shell that fails stops the session it started: §13.
 - The example's Restart starts a new session though another tab has taken the old one over, where it joined that one.
 - `make release` refuses a `VERSION` that ends in `-dev`, which a checkout between releases now holds: §13.
 - `make install` refuses a `share/doc/ernest_httpd` under the prefix where no `lib/ernest_httpd` stands, `PREFIX/share/doc/ernest_httpd is there already and is not this program's`, where it replaced it: §13.

@@ -17,9 +17,9 @@
 //!   lower case, an IPv6 address in its brackets. Where the port of the first
 //!   `tls` listener is not 443, `:` and that port follow.
 //!
-//! It prints each check's line, the check's name and `: ok`, or
-//! `: failed: ` and what came, and exits with the status 0 where every
-//! check passed and 1 otherwise. It refuses, on standard error with the
+//! It prints each check's line as the check ends, the check's name and
+//! `: ok`, or `: failed: ` and what came, and exits with the status 0 where
+//! every check passed and 1 otherwise. It refuses, on standard error with the
 //! status 2:
 //!
 //! - another count of arguments, with `usage: smoke host config.json`;
@@ -32,27 +32,26 @@
 //! The configuration is read by `Config.parse`, so no rule on a file it
 //! names is checked: those files are on the deployed machine.
 //!
-//! `checks` runs the same checks against any site, over the scheme its port
-//! takes, `https` or `http`, dialing the host without a port it names and
-//! asking for it as it is given:
+//! `checks` gives the same checks of any site, a `Deployed`, over the scheme
+//! its port takes, each run by its `run`, dialing the host without a port it
+//! names and asking for it as it is given:
 //!
 //! - `/` answered 200;
-//! - `/` on the redirect port, and `/` for the redirect host it is given,
-//!   the configuration's first, each answered 301 to `https://`, the
-//!   canonical host it is given, the configuration's as it writes it, and
-//!   `/`;
+//! - `/` on the redirect port, and `/` for the redirect host, each answered
+//!   301 to `https://`, the canonical host and `/`;
 //! - `/` for a host that is neither, `elsewhere`, answered 421;
-//! - and where it is given the shell's path and its client's, the client
-//!   answered 200 as `text/javascript; charset=utf-8` (design §14), and the
-//!   shell's path upgraded from the origin, a resize of 24 rows by 80
-//!   columns attaching a new session, `{"attached": "new"}`, `1 + 2` and a
-//!   line feed typed as keys answering output that holds `3 : Int` within
-//!   5000 milliseconds, its type dimmed as the shell writes it at a
-//!   terminal or plain where `NO_COLOR` is set, and a stop closing with
-//!   4004.
+//! - and where the site has a shell, its client answered 200 as
+//!   `text/javascript; charset=utf-8` (design §14), and its path upgraded
+//!   from the origin, a resize of 24 rows by 80 columns attaching a new
+//!   session, `{"attached": "new"}`, `1 + 2` and a line feed typed as keys
+//!   answering output that holds `3 : Int` within 5000 milliseconds, its
+//!   type dimmed as the shell writes it at a terminal or plain where
+//!   `NO_COLOR` is set, and a stop closing with 4004.
 //!
 //! Each check opens a connection of its own, so that one that fails says
-//! what came and the next runs as any.
+//! what came and the next runs as any. Once the shell's path is upgraded, its
+//! check sends the stop whatever came before it, so that one that fails
+//! leaves no session on the site.
 //!
 //! The checks' requests are the end-to-end tests' too: a GET's response,
 //! `get`; an upgrade's, `upgrade`; a message framed as a client frames it,
@@ -78,9 +77,30 @@
 // Types
 //
 
-/// A check run: its name, and `Right(Unit)` where it passed or what came
-/// where it failed.
-export type Check = Check(name : String, result : Either(String, Unit))
+/// The scheme a site's checks are made over: HTTP over TLS, the far end's
+/// certificate verified against the host's bundle, or plain HTTP.
+export type Scheme = Https | PlainHttp
+
+/// Where a site's shell is: its path, its client's, and the origin the
+/// upgrade is made from.
+export type Paths = Paths(path : String, client : String, origin : String)
+
+/// The site the checks are of: the scheme, the host and the port of its
+/// pages, the port of its plain redirect listener, its canonical host as its
+/// configuration writes it, which the 301s name, the first of its redirect
+/// hosts, and its shell where it has one.
+export type Deployed =
+    Deployed(scheme : Scheme,
+             host : String,
+             port : Int,
+             redirectPort : Int,
+             canonicalHost : String,
+             redirectHost : String,
+             shell : Option(Paths))
+
+/// A check: its name, and the function that runs it, `Right(Unit)` where it
+/// passed and what came where it failed.
+export type Check = Check(name : String, run : () -> Either(String, Unit))
 
 //
 // Program
@@ -94,20 +114,10 @@ export type Check = Check(name : String, result : Either(String, Unit))
 export fn main() : Unit =
     match Os.arguments {
         [host, path] ->
-            match configured(path) {
-                Right(#(config, redirectHost, port, redirectPort)) -> {
-                    let paths = Option.map(config.shell, fn(shell) = #(shell.path, shell.client));
-                    let checked =
-                        checks("https",
-                               host,
-                               config.canonicalHost,
-                               port,
-                               redirectPort,
-                               redirectHost,
-                               paths,
-                               origin(config.canonicalHost, port));
-                    List.forEach(checked, fn(check) = Io.println(line(check)));
-                    Os.exit(if List.all(checked, passed) then 0 else 1)
+            match deployed(host, path) {
+                Right(site) -> {
+                    let passed = List.map(checks(site), passes);
+                    Os.exit(if List.all(passed, fn(ok) = ok) then 0 else 1)
                 }
               | Left(refusal) -> {
                     Io.printlnError("smoke: \{path}: \{refusal}");
@@ -120,22 +130,42 @@ export fn main() : Unit =
         }
     }
 
-// The configuration of the file's text, read within fileMs, every rule but
+// Whether the check passes, run and its line printed as it ends.
+fn passes(check : Check) : Bool = {
+    let result = check.run();
+    Io.println(line(check.name, result));
+    result == Right(Unit)
+}
+
+// The site of the host as the configuration's file names it, every rule but
 // the file system's checked: the files those rules name are the deployed
-// machine's, not the smoke test's; its first redirect host, whose check it
-// takes; and the ports of its first tls listener and its first redirect
-// listener, which the checks run on. A refusal is Config.errorText for a
-// file Config refuses, and the smoke test's own words for a configuration
-// without a redirect host or without either listener.
-fn configured(path : String) : Either(String, #(Config.Config, String, Int, Int)) = {
+// machine's, not the smoke test's. Its ports are its first tls listener's
+// and its first redirect listener's, and its redirect host is its first. A
+// refusal is Config.errorText for a file Config refuses, and the smoke
+// test's own words for a configuration without a redirect host or without
+// either listener.
+fn deployed(host : String, path : String) : Either(String, Deployed) = {
     let config <- Either.mapLeft(parsed(path), Config.errorText);
     let redirectHost <- match config.redirectHosts {
         first :: _ -> Right(first)
       | [] -> Left("redirect-hosts must not be empty: []")
     };
     match #(firstPort(config, isTls), firstPort(config, isRedirect)) {
-        #(Some(port), Some(redirectPort)) -> Right(#(config, redirectHost, port, redirectPort))
-      | _ -> Left("listeners must hold a tls listener and a redirect listener")
+        #(Some(port), Some(redirectPort)) ->
+            Right(Deployed(scheme = Https,
+                           =host,
+                           =port,
+                           =redirectPort,
+                           canonicalHost = config.canonicalHost,
+                           =redirectHost,
+                           shell = Option.map(config.shell,
+                                              fn(shell) =
+                                                  Paths(path = shell.path,
+                                                        client = shell.client,
+                                                        origin = origin(config.canonicalHost,
+                                                                        port)))))
+      | _ ->
+            Left("listeners must hold a tls listener and a redirect listener")
     }
 }
 
@@ -170,7 +200,10 @@ fn isRedirect(kind : Config.Kind) : Bool =
 // an IPv6 address, the one host that holds `:`, in its brackets, and `:`
 // and the port where it is not HTTPS's own, 443.
 fn origin(canonicalHost : String, port : Int) : String = {
-    let read = String.toAsciiLower(Option.withDefault(Config.host(canonicalHost), canonicalHost));
+    let read = match Config.host(canonicalHost) {
+        Some(host) -> String.toAsciiLower(host)
+      | None -> fault("Config.parse takes no canonical-host whose host Config.host cannot read")
+    };
     let host = if String.contains(read, ":") then "[\{read}]" else read;
     if port == 443 then "https://\{host}" else "https://\{host}:\{port}"
 }
@@ -180,14 +213,11 @@ let fileMs : Int = 5000
 
 // A check's line: its name, and `: ok` where it passed or `: failed: ` and
 // what came where it failed.
-fn line(check : Check) : String =
-    match check.result {
-        Right(Unit) -> "\{check.name}: ok"
-      | Left(came) -> "\{check.name}: failed: \{came}"
+fn line(name : String, result : Either(String, Unit)) : String =
+    match result {
+        Right(Unit) -> "\{name}: ok"
+      | Left(came) -> "\{name}: failed: \{came}"
     }
-
-fn passed(check : Check) : Bool =
-    check.result == Right(Unit)
 
 //
 // The checks
@@ -205,41 +235,40 @@ let socketMs : Int = 5000
 // answer.
 let answerMs : Int = 5000
 
-/// The checks run against the site of the host, dialed without a port it
-/// names, on the port, over the scheme, `https` or `http`, on the redirect
-/// port over plain HTTP and for the redirect host, each redirected to the
-/// canonical host as the configuration writes it, and, where the shell's
-/// path and its client's are given, the client's response and the shell's
-/// upgrade from the origin, each with its name and what came where it
-/// failed, in the order the module's documentation gives them.
-export fn checks(scheme : String,
-                 host : String,
-                 canonicalHost : String,
-                 port : Int,
-                 redirectPort : Int,
-                 redirectHost : String,
-                 shell : Option(#(String, String)),
-                 origin : String) : List(Check) = {
+// The milliseconds the shell has, from the stop written, to close.
+let closeMs : Int = 5000
+
+/// The checks of the site, in the order the module's documentation gives
+/// them, none run before its `run`: the pages' and the shell's over its
+/// scheme on its port, and the redirect listener's over plain HTTP on its
+/// own.
+export fn checks(site : Deployed) : List(Check) = {
     // the host dialed without a port it names, each check dialing its
     // listener's, and asked for as it is given
+    let host = site.host;
     let dialed = Option.withDefault(Config.host(host), host);
-    let canonical = "https://\{canonicalHost}/";
-    let site = "\{scheme}://\{dialed}:\{port}";
-    let redirect = "http://\{dialed}:\{redirectPort}";
-    [Check(name = "\{site}/ answers 200",
-           result = answered(opened(scheme, dialed, port), host, "200")),
+    let canonical = "https://\{site.canonicalHost}/";
+    let scheme = match site.scheme {
+        Https -> "https"
+      | PlainHttp -> "http"
+    };
+    let pages = "\{scheme}://\{dialed}:\{site.port}";
+    let redirect = "http://\{dialed}:\{site.redirectPort}";
+    let page = fn() = opened(site.scheme, dialed, site.port);
+    let moved = fn() = opened(PlainHttp, dialed, site.redirectPort);
+    [Check(name = "\{pages}/ answers 200", run = fn() = answered(page(), host, "200")),
      Check(name = "\{redirect}/ answers 301 to \{canonical}",
-           result = answered(opened("http", dialed, redirectPort), host, "301 \{canonical}")),
-     Check(name = "\{site}/ for \{redirectHost} answers 301 to \{canonical}",
-           result = answered(opened(scheme, dialed, port), redirectHost, "301 \{canonical}")),
-     Check(name = "\{site}/ for elsewhere answers 421",
-           result = answered(opened(scheme, dialed, port), "elsewhere", "421"))]
-        <> match shell {
-            Some(#(path, client)) ->
-                [Check(name = "\{site}\{client} answers 200 as \{javascript}",
-                       result = clientAnswered(opened(scheme, dialed, port), client, host)),
-                 Check(name = "\{site}\{path} runs 1 + 2 and closes with 4004 at a stop",
-                       result = shellAnswered(opened(scheme, dialed, port), path, host, origin))]
+           run = fn() = answered(moved(), host, "301 \{canonical}")),
+     Check(name = "\{pages}/ for \{site.redirectHost} answers 301 to \{canonical}",
+           run = fn() = answered(page(), site.redirectHost, "301 \{canonical}")),
+     Check(name = "\{pages}/ for elsewhere answers 421",
+           run = fn() = answered(page(), "elsewhere", "421"))]
+        <> match site.shell {
+            Some(shell) ->
+                [Check(name = "\{pages}\{shell.client} answers 200 as \{javascript}",
+                       run = fn() = clientAnswered(page(), shell.client, host)),
+                 Check(name = "\{pages}\{shell.path} runs 1 + 2 and closes with 4004 at a stop",
+                       run = fn() = shellAnswered(page(), shell, host))]
           | None ->
                 []
         }
@@ -248,18 +277,12 @@ export fn checks(scheme : String,
 // The client's content type, which a module's import requires.
 let javascript : String = "text/javascript; charset=utf-8"
 
-// A connection to the host's port: over TLS, the far end's certificate
-// verified against the bundle, for https, and plain for http; another
-// scheme is refused.
-fn opened(scheme : String, host : String, port : Int) : Either(String, Address(Tcp.SocketMsg)) =
-    match scheme {
-        "https" ->
-            Either.mapLeft(Tcp.connectTls(host, port, Tcp.Verified(bundle), socketMs), Io.errorText)
-      | "http" ->
-            Either.mapLeft(Tcp.connect(host, port, socketMs), Io.errorText)
-      | _ ->
-            Left("the scheme \{scheme} is neither https nor http")
-    }
+// A connection to the host's port over the scheme.
+fn opened(scheme : Scheme, host : String, port : Int) : Either(String, Address(Tcp.SocketMsg)) =
+    Either.mapLeft(match scheme {
+        Https -> Tcp.connectTls(host, port, Tcp.Verified(bundle), socketMs)
+      | PlainHttp -> Tcp.connect(host, port, socketMs)
+    }, Io.errorText)
 
 // What a GET of / naming the host answers over the connection, which is
 // then closed, compared with what is wanted: its status, and its Location
@@ -298,30 +321,52 @@ fn shown(#(response, _) : #(Http.Response, Bytes)) : String =
       | None -> Int.toString(response.status)
     }
 
-// The shell's check at the path over the connection, which is then
-// closed.
+// The shell's check over the connection, which is then closed.
 fn shellAnswered(connection : Either(String, Address(Tcp.SocketMsg)),
-                 path : String,
-                 host : String,
-                 origin : String) : Either(String, Unit) = {
+                 shell : Paths,
+                 host : String) : Either(String, Unit) = {
     let socket <- connection;
-    let result = shellOver(socket, path, host, origin);
+    let result = shellOver(socket, shell, host);
     Tcp.close(socket);
     result
 }
 
-// The shell's path upgraded from the origin, answered 101; the terminal
-// resized to 24 by 80 and `1 + 2` and a line feed typed, answered within
-// answerMs by the attach of a new session and output that holds `3 : Int`;
-// and a stop, answered by a close of 4004, the output before it passed
-// over.
+// The shell's path upgraded from the origin, answered 101; a new session
+// attached and its answer read; and the stop, sent whatever came before it,
+// so that a check that fails leaves no session on the site, and answered by
+// a close of 4004, the output before it passed over. A check that failed
+// before the stop reads on until the shell has closed, since a close with
+// bytes unread resets the connection, and the shell may then lose the stop
+// (Appendix E.18).
 fn shellOver(socket : Address(Tcp.SocketMsg),
-             path : String,
-             host : String,
-             origin : String) : Either(String, Unit) = {
+             shell : Paths,
+             host : String) : Either(String, Unit) = {
     let #(response, carried) <-
-        Either.mapLeft(upgrade(socket, path, host, origin, socketMs), Io.errorText);
+        Either.mapLeft(upgrade(socket, shell.path, host, shell.origin, socketMs), Io.errorText);
     let _ <- if response.status == 101 then Right(Unit) else Left(shown(#(response, <<>>)));
+    let answer = newSession(socket, carried);
+    let stopped =
+        Either.mapLeft(Tcp.write(socket, masked(WebSocket.Text("{\"stop\": true}")), socketMs),
+                       Io.errorText);
+    let time = Clock.monotonic() + closeMs;
+    match answer {
+        Right(decoder) -> {
+            let _ <- stopped;
+            let code <- closeCode(socket, decoder, <<>>, time);
+            if code == 4004 then Right(Unit) else Left("Close(\{code})")
+        }
+      | Left(came) -> {
+            readToTheClose(socket, time);
+            Left(came)
+        }
+    }
+}
+
+// The terminal resized to 24 by 80 and `1 + 2` and a line feed typed,
+// answered within answerMs by the attach of a new session and output that
+// holds `3 : Int`: the decoder after them.
+fn newSession(socket : Address(Tcp.SocketMsg),
+              carried : Bytes) : Either(String, WebSocket.Decoder) = {
     let typed =
         masked(WebSocket.Text("{\"resize\": [24, 80]}"))
             <> masked(WebSocket.Binary(String.toUtf8("1 + 2\n")));
@@ -330,13 +375,22 @@ fn shellOver(socket : Address(Tcp.SocketMsg),
     // most 1 MiB
     let decoder = WebSocket.decoder(WebSocket.FromServer, 1048576);
     let #(attached, _, decoder) <- readOutput(socket, decoder, carried, holdsTheAnswer, answerMs);
-    let _ <- if attached == "new" then Right(Unit) else Left("attached \{attached}, not new");
-    let _ <-
-        Either.mapLeft(Tcp.write(socket, masked(WebSocket.Text("{\"stop\": true}")), socketMs),
-                       Io.errorText);
-    let code <- closeCode(socket, decoder, <<>>);
-    if code == 4004 then Right(Unit) else Left("Close(\{code})")
+    if attached == "new" then Right(decoder) else Left("attached \{attached}, not new")
 }
+
+// What the socket carries read and dropped until the connection closes, a
+// read fails or the time, a monotonic one, comes.
+fn readToTheClose(socket : Address(Tcp.SocketMsg), time : Int) : Unit =
+    match Tcp.read(socket, left(time)) {
+        Right(_) -> readToTheClose(socket, time)
+      | Left(_) -> Unit
+    }
+
+// The milliseconds left until the time, a monotonic one, and 0 once it has
+// come, which a read answers with Left(Timeout) though something waits to be
+// read (Appendix E.0): so one that never stops writing is not read past it.
+fn left(time : Int) : Int =
+    Int.max(0, time - Clock.monotonic())
 
 // Whether the output holds `3 : Int` as the shell writes it at a terminal,
 // its type dimmed, or plain where the environment's NO_COLOR is set.
@@ -344,12 +398,14 @@ fn holdsTheAnswer(output : Bytes) : Bool =
     List.any(["3" <> Ansi.styled(" : Int", Ansi.Dim), "3 : Int"],
              fn(text) = Bytes.contains(output, String.toUtf8(text)))
 
-// The code of the next close the socket carries, the bytes carried first
-// and the binary messages before it passed over; what came instead where
-// another message, an error or the connection's end comes first.
+// The code of the next close the socket carries before the time, a
+// monotonic one, the bytes carried first and the binary messages before it
+// passed over; what came instead where another message, an error, the time or
+// the connection's end comes first.
 fn closeCode(socket : Address(Tcp.SocketMsg),
              decoder : WebSocket.Decoder,
-             carried : Bytes) : Either(String, Int) = {
+             carried : Bytes,
+             time : Int) : Either(String, Int) = {
     let #(messages, decoder) <- Either.mapLeft(WebSocket.decode(decoder, carried), Io.show);
     match List.filter(messages, fn(message) = !isBinary(message)) {
         WebSocket.Close(code = Some(code)) :: _ ->
@@ -357,8 +413,8 @@ fn closeCode(socket : Address(Tcp.SocketMsg),
       | message :: _ ->
             Left(Io.show(message))
       | [] ->
-            match Tcp.read(socket, socketMs) {
-                Right(bytes) -> closeCode(socket, decoder, bytes)
+            match Tcp.read(socket, left(time)) {
+                Right(bytes) -> closeCode(socket, decoder, bytes, time)
               | Left(Io.Closed) -> Left("closed")
               | Left(error) -> Left(Io.errorText(error))
             }
@@ -451,14 +507,11 @@ fn outputUntil(socket : Address(Tcp.SocketMsg),
         Either.mapLeft(WebSocket.decode(decoder, carried),
                        fn(error) = following(acc, Io.show(error)));
     let #(word, output) <- List.tryFold(messages, #(attached, acc), taken);
-    let left = time - Clock.monotonic();
     match word {
         Some(said) when test(output) ->
             Right(#(said, output, decoder))
-      | _ when left <= 0 ->
-            Left(following(output, "nothing more within the time"))
       | _ ->
-            match Tcp.read(socket, left) {
+            match Tcp.read(socket, left(time)) {
                 Right(bytes) -> outputUntil(socket, decoder, bytes, test, word, output, time)
               | Left(Io.Timeout) -> Left(following(output, "nothing more within the time"))
               | Left(error) -> Left(following(output, Io.errorText(error)))
@@ -512,8 +565,12 @@ fn requested(target : String, headers : List(Http.Header)) : Http.Request =
 // written as `Other`.
 fn ioError(error : Http.SocketError) : Io.Error =
     match error {
-        Http.Socket(socketError) -> socketError
-      | Http.Protocol(httpError) -> Io.Other("the response is " <> Http.errorText(httpError))
+        Http.Socket(socketError) ->
+            socketError
+      | Http.Protocol(httpError) -> {
+            let errorText = Http.errorText(httpError);
+            Io.Other("the response is \{errorText}")
+        }
     }
 
 //
@@ -523,26 +580,32 @@ fn ioError(error : Http.SocketError) : Io.Error =
 /// The server started by its launcher, `bin/ernest_httpd` from the
 /// repository's root, on the configuration at the path, whose listeners,
 /// of the kinds in their order, `plain`, `tls` or `redirect`, are on
-/// `127.0.0.1`, each line read within 30000 milliseconds. Where `limit`
-/// holds a number, `sh` sets the limit of open files to it by `ulimit -n`
-/// and runs the launcher in its place, so that the server runs under it
-/// (report §12). It answers the running program, for `terminate`, and the
-/// port each listener says it listens on, in the configuration's order,
-/// one for each kind. A line that is not `listening on 127.0.0.1:`, a
-/// port, ` (`, its listener's kind and `)` answers `Other` naming it, lines
-/// past the kinds `Other` naming the lines, and a program that exits first
-/// `Other` with its status and what it said.
+/// `127.0.0.1`. Where `limit` holds a number, `sh` sets the limit of open
+/// files to it by `ulimit -n` and runs the launcher in its place, so that the
+/// server runs under it (report §12).
+///
+/// It answers the running program, for `terminate`, and the port each
+/// listener says it listens on, in the configuration's order, one for each
+/// kind, once the server has said them all, within the milliseconds. A line
+/// that is not `listening on 127.0.0.1:`, a port, ` (`, its listener's kind
+/// and `)` answers `Other` naming it, lines past the kinds `Other` naming the
+/// lines, and a program that exits first `Other` with its status and what it
+/// said, on standard output and then on standard error, where the server says
+/// why it does not start.
 export fn launch(path : String,
                  kinds : List(String),
-                 limit : Option(Int)) : Either(Io.Error, #(Address(Os.ProgramMsg), List(Int))) = {
+                 limit : Option(Int),
+                 ms : Int) : Either(Io.Error, #(Address(Os.ProgramMsg), List(Int))) = {
+    let time = Clock.monotonic() + ms;
     let program <- Os.start(launcher(path, limit));
-    let out <- said(program, "", <<>>, List.size(kinds));
-    let lines = String.lines(out);
+    let lines <- said(program, List.size(kinds), time, <<>>, <<>>);
     let ports <- List.tryMap(List.zip(lines, kinds), fn(#(line, kind)) = portSaid(line, kind));
     if List.size(lines) == List.size(kinds) then
         Right(#(program, ports))
-    else
-        Left(Io.Other("said " <> Io.show(lines)))
+    else {
+        let shownLines = Io.show(lines);
+        Left(Io.Other("said \{shownLines}"))
+    }
 }
 
 // The launcher's command on the configuration at the path, under the limit
@@ -557,27 +620,31 @@ fn launcher(path : String, limit : Option(Int)) : Os.Command =
             Os.command("bin/ernest_httpd", [path])
     }
 
-// What the running program writes to standard output until its lines are
-// the count, each piece read as a piece of a stream, the bytes of a
-// character it ends inside put before the next.
+// The lines the running program writes to standard output, once they are at
+// least the count and whole, before the time, a monotonic one: `out` and
+// `errors` hold what it has written to standard output and to standard error.
 fn said(program : Address(Os.ProgramMsg),
-        acc : String,
-        tail : Bytes,
-        count : Int) : Either(Io.Error, String) =
-    if List.size(String.lines(acc)) >= count && String.endsWith(acc, "\n") then
-        Right(acc)
-    else match Os.read(program, 30000) {
-        Right(Os.Stdout(bytes)) -> {
-            let #(text, cut) = String.fromUtf8Piece(tail <> bytes);
-            said(program, acc <> text, cut, count)
+        count : Int,
+        time : Int,
+        out : Bytes,
+        errors : Bytes) : Either(Io.Error, List(String)) = {
+    let text = String.fromUtf8Lossy(out);
+    let lines = String.lines(text);
+    if List.size(lines) >= count && String.endsWith(text, "\n") then
+        Right(lines)
+    else match Os.read(program, left(time)) {
+        Right(Os.Stdout(bytes)) ->
+            said(program, count, time, out <> bytes, errors)
+      | Right(Os.Stderr(bytes)) ->
+            said(program, count, time, out, errors <> bytes)
+      | Right(Os.Exited(status)) -> {
+            let errorsText = String.fromUtf8Lossy(errors);
+            Left(Io.Other("exited with \{status} after \{text}\{errorsText}"))
         }
-      | Right(Os.Stderr(_)) ->
-            said(program, acc, tail, count)
-      | Right(Os.Exited(status)) ->
-            Left(Io.Other("exited with \{status} after \{acc}"))
       | Left(error) ->
             Left(error)
     }
+}
 
 // The port of a line `listening on 127.0.0.1:`, the port, ` (`, the kind
 // and `)`, as the launcher says it and nothing else (design §2).
@@ -588,26 +655,33 @@ fn portSaid(line : String, kind : String) : Either(Io.Error, Int) = {
         Option.andThen(String.stripPrefix(line, prefix),
                        fn(rest) = String.stripSuffix(rest, suffix));
     match Option.andThen(digits, String.toInt) {
-        Some(port) when prefix <> Int.toString(port) <> suffix == line -> Right(port)
-      | _ -> Left(Io.Other("said " <> Io.show(line)))
+        Some(port) when prefix <> Int.toString(port) <> suffix == line ->
+            Right(port)
+      | _ -> {
+            let shownLine = Io.show(line);
+            Left(Io.Other("said \{shownLine}"))
+        }
     }
 }
 
 /// The server `launch` started told to end by the termination signal, and
-/// its status once it has exited, read within 30000 milliseconds, what it
-/// writes before left unread; a server that exited before it was told
-/// answers its status the same way.
-export fn terminate(program : Address(Os.ProgramMsg)) : Either(Io.Error, Int) =
+/// its status once it has exited, within the milliseconds, what it writes
+/// before dropped; a server that exited before it was told answers its
+/// status the same way.
+export fn terminate(program : Address(Os.ProgramMsg), ms : Int) : Either(Io.Error, Int) = {
+    let time = Clock.monotonic() + ms;
     match Os.signal(program, Os.Termination) {
-        Right(Unit) or Left(Io.Closed) -> exited(program)
+        Right(Unit) or Left(Io.Closed) -> exited(program, time)
       | Left(error) -> Left(error)
     }
+}
 
-// The running program's status once it has exited.
-fn exited(program : Address(Os.ProgramMsg)) : Either(Io.Error, Int) =
-    match Os.read(program, 30000) {
+// The running program's status once it has exited, before the time, a
+// monotonic one.
+fn exited(program : Address(Os.ProgramMsg), time : Int) : Either(Io.Error, Int) =
+    match Os.read(program, left(time)) {
         Right(Os.Exited(status)) -> Right(status)
-      | Right(_) -> exited(program)
+      | Right(_) -> exited(program, time)
       | Left(error) -> Left(error)
     }
 
@@ -623,38 +697,22 @@ fn exited(program : Address(Os.ProgramMsg)) : Either(Io.Error, Int) =
 /// which read the standard error of a server they launched on a pipe,
 /// where Ernest's own lines carry the time.
 export fn untimed(text : String) : String =
-    String.fromList(untimedFrom(String.toList(text)))
+    Regex.replace(text, logTime, "")
 
-// The characters from a line's start on, the time dropped from the start of
-// that line and of each after it.
-fn untimedFrom(chars : List(Char)) : List(Char) = {
-    let #(line, rest) = List.splitWhile(timeDropped(chars), fn(char) = char != '\n');
-    match rest {
-        lineFeed :: next -> line <> (lineFeed :: untimedFrom(next))
-      | [] -> line
+// The time Io.log writes before a line, at the start of each.
+let logTime : Regex.Pattern =
+    match Regex.compile("(?m)^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z ") {
+        Right(pattern) -> pattern
+      | Left(error) -> fault(error.message)
     }
-}
-
-// The characters without the time Io.log writes where they begin with one.
-fn timeDropped(chars : List(Char)) : List(Char) = {
-    let count = List.size(timeForm);
-    let head = List.take(chars, count);
-    if List.size(head) == count && List.all(List.zip(head, timeForm), fitsTheForm) then
-        List.drop(chars, count)
-    else
-        chars
-}
-
-// The time Io.log writes before a line, a digit at each `0` and each other
-// character as it stands.
-let timeForm : List(Char) = String.toList("0000-00-00T00:00:00.000Z ")
-
-fn fitsTheForm(#(char, mark) : #(Char, Char)) : Bool =
-    if mark == '0' then Char.isAsciiDigit(char) else char == mark
 
 //
 // Tests
 //
+
+// What a test's process takes: what the check answered that a test runs in a
+// process of its own.
+type Seen = Ran(Either(String, Unit))
 
 // The scratch directory the tests write their site and configuration
 // under, from the repository's root, where make test runs them.
@@ -697,124 +755,89 @@ fn written() : Either(Io.Error, String) = {
     Right(path)
 }
 
+// The scratch site on the two ports, as a configuration's Deployed.
+fn scratchSite(port : Int, redirectPort : Int) : Deployed =
+    Deployed(scheme = PlainHttp,
+             host = "localhost",
+             =port,
+             =redirectPort,
+             canonicalHost = "localhost",
+             redirectHost = "www.localhost",
+             shell = Some(Paths(path = "/shell/session",
+                                client = "/shell/client.js",
+                                origin = "http://localhost")))
+
+// The site's checks run in their order, each one's line.
+fn ran(site : Deployed) : List(String) =
+    List.map(checks(site), fn(check) = line(check.name, check.run()))
+
+// The scratch server started on the configuration at the path, and its plain
+// and its redirect listener's ports.
+fn launched(path : String) : Either(Io.Error, #(Address(Os.ProgramMsg), Int, Int)) = {
+    let #(program, ports) <- launch(path, ["plain", "redirect"], None, 30000);
+    match ports {
+        [port, redirectPort] -> Right(#(program, port, redirectPort))
+      | _ -> fault("launch answers a port for each kind")
+    }
+}
+
+// A port nothing listens on: the host picks none below 1024 for port 0, so
+// that no test that runs beside takes it.
+let closedPort : Int = 1
+
 // design §13: the checks against a site, the scratch site served by the
 // launcher over plain HTTP: every check passes and says `: ok` against the
 // site whose host, redirect host, listeners and shell they check, the
 // client answered as JavaScript, the shell's stand-in answering the keys
-// typed and the stop closing with 4004; given no shell's paths, the four
-// checks of the rest alone pass; against the same site from an origin it
-// does not take, the shell's check fails and says what came, the 403,
-// while the rest pass, the client's among them; given a redirect
-// host the site does not have, its check fails with the 421, the check
-// asking for the host it is given; and against a port where nothing
-// listens every check fails and says `connection refused`, each in a
-// connection of its own. get, upgrade, masked and readOutput are the
-// requests they run with, and launch and terminate start and end the server
-// they run against.
+// typed and the stop closing with 4004; given no shell, the four checks of
+// the rest alone pass; against the same site from an origin it does not
+// take, the shell's check fails and says what came, the 403, while the rest
+// pass, the client's among them; given a redirect host the site does not
+// have, its check fails with the 421, the check asking for the host it is
+// given; and against a port where nothing listens every check fails and
+// says `connection refused`, each in a connection of its own. get, upgrade,
+// masked and readOutput are the requests they run with, and launch and
+// terminate start and end the server they run against.
 let checksASite = Test.Case(name = "checks a site and says what came", run = fn() = {
     let result = {
         let path <- written();
-        let #(program, ports) <- launch(path, ["plain", "redirect"], None);
-        let #(plainPort, redirectPort) = match ports {
-            [one, two] -> #(one, two)
-          | _ -> fault("launch answers a port for each kind")
-        };
-        let shell = Some(#("/shell/session", "/shell/client.js"));
-        let redirectHost = "www.localhost";
-        let passing =
-            checks("http",
-                   "localhost",
-                   "localhost",
-                   plainPort,
-                   redirectPort,
-                   redirectHost,
-                   shell,
-                   "http://localhost");
-        let withoutShell =
-            checks("http",
-                   "localhost",
-                   "localhost",
-                   plainPort,
-                   redirectPort,
-                   redirectHost,
-                   None,
-                   "http://localhost");
-        let refused =
-            checks("http",
-                   "localhost",
-                   "localhost",
-                   plainPort,
-                   redirectPort,
-                   redirectHost,
-                   shell,
-                   "http://elsewhere");
+        let #(program, port, redirectPort) <- launched(path);
+        let site = scratchSite(port, redirectPort);
         let elsewhere =
-            checks("http",
-                   "localhost",
-                   "localhost",
-                   plainPort,
-                   redirectPort,
-                   "elsewhere",
-                   None,
-                   "http://localhost");
-        let closed <- Tcp.listen("127.0.0.1", 0);
-        let nothing <- Tcp.port(closed);
-        Tcp.closeListener(closed);
-        let unanswered =
-            checks("http",
-                   "localhost",
-                   "localhost",
-                   nothing,
-                   nothing,
-                   redirectHost,
-                   shell,
-                   "http://localhost");
-        let status <- terminate(program);
-        Right(#(List.map(passing, line),
-                List.map(withoutShell, line),
-                List.map(refused, line),
-                List.map(elsewhere, line),
-                List.map(unanswered, line),
-                status,
-                plainPort,
-                redirectPort,
-                nothing))
+            Option.map(site.shell, fn(shell) = Paths(..shell, origin = "http://elsewhere"));
+        let lines =
+            [ran(site),
+             ran(Deployed(..site, shell = None)),
+             ran(Deployed(..site, shell = elsewhere)),
+             ran(Deployed(..site, redirectHost = "elsewhere", shell = None)),
+             ran(scratchSite(closedPort, closedPort))];
+        let status <- terminate(program, 30000);
+        Right(#(lines, status, port, redirectPort))
     };
     match result {
-        Right(#(passing,
-                withoutShell,
-                refused,
-                elsewhere,
-                unanswered,
-                status,
-                plainPort,
-                redirectPort,
-                nothing)) -> {
+        Right(#(lines, status, port, redirectPort)) -> {
             let named = fn(port : Int, redirect : Int) = {
-                let site = "http://localhost:\{port}";
-                ["\{site}/ answers 200",
+                let pages = "http://localhost:\{port}";
+                ["\{pages}/ answers 200",
                  "http://localhost:\{redirect}/ answers 301 to https://localhost/",
-                 "\{site}/ for www.localhost answers 301 to https://localhost/",
-                 "\{site}/ for elsewhere answers 421",
-                 "\{site}/shell/client.js answers 200 as text/javascript; charset=utf-8",
-                 "\{site}/shell/session runs 1 + 2 and closes with 4004 at a stop"]
+                 "\{pages}/ for www.localhost answers 301 to https://localhost/",
+                 "\{pages}/ for elsewhere answers 421",
+                 "\{pages}/shell/client.js answers 200 as text/javascript; charset=utf-8",
+                 "\{pages}/shell/session runs 1 + 2 and closes with 4004 at a stop"]
             };
-            let ok = List.map(named(plainPort, redirectPort), fn(name) = "\{name}: ok");
-            let shellName =
-                "http://localhost:\{plainPort}/shell/session runs 1 + 2 and closes with 4004 at a "
-                    <> "stop";
-            let site = "http://localhost:\{plainPort}";
+            let ok = List.map(named(port, redirectPort), fn(name) = "\{name}: ok");
+            let pages = "http://localhost:\{port}";
+            let refused =
+                "\{pages}/shell/session runs 1 + 2 and closes with 4004 at a stop: failed: 403";
             let misdirected =
-                List.take(ok, 2)
-                    <> ["\{site}/ for elsewhere answers 301 to https://localhost/: failed: 421"]
-                    <> List.take(List.drop(ok, 3), 1);
-            Test.equal(#(passing, withoutShell, refused, elsewhere, unanswered, status),
-                       #(ok,
-                         List.take(ok, 4),
-                         List.take(ok, 5) <> ["\{shellName}: failed: 403"],
-                         misdirected,
-                         List.map(named(nothing, nothing),
-                                  fn(name) = "\{name}: failed: connection refused"),
+                "\{pages}/ for elsewhere answers 301 to https://localhost/: failed: 421";
+            Test.equal(#(lines, status),
+                       #([ok,
+                          List.take(ok, 4),
+                          List.take(ok, 5) <> [refused],
+                          List.take(ok, 2) <> [misdirected] <> List.take(List.drop(ok, 3), 1),
+                          List.map(named(closedPort, closedPort),
+                                   fn(name) = "\{name}: failed: connection refused")],
                          143))
         }
       | Left(error) ->
@@ -840,34 +863,23 @@ let checksACanonicalHostWithAPort =
                                                       "\"canonical-host\": \"localhost\"",
                                                       "\"canonical-host\": \"localhost:8443\"")),
                          5000);
-            let #(program, ports) <- launch(moved, ["plain", "redirect"], None);
-            let #(plainPort, redirectPort) = match ports {
-                [one, two] -> #(one, two)
-              | _ -> fault("launch answers a port for each kind")
-            };
-            let checked =
-                fn(host) =
-                    checks("http",
-                           host,
-                           "localhost:8443",
-                           plainPort,
-                           redirectPort,
-                           "www.localhost",
-                           None,
-                           "http://localhost")
-                        |> List.map(line);
-            let lines = #(checked("localhost"), checked("localhost:8443"));
-            let status <- terminate(program);
-            Right(#(lines, status, plainPort, redirectPort))
+            let #(program, port, redirectPort) <- launched(moved);
+            let site =
+                Deployed(..scratchSite(port, redirectPort),
+                         canonicalHost = "localhost:8443",
+                         shell = None);
+            let lines = #(ran(site), ran(Deployed(..site, host = "localhost:8443")));
+            let status <- terminate(program, 30000);
+            Right(#(lines, status, port, redirectPort))
         };
         match result {
-            Right(#(lines, status, plainPort, redirectPort)) -> {
-                let site = "http://localhost:\{plainPort}";
+            Right(#(lines, status, port, redirectPort)) -> {
+                let pages = "http://localhost:\{port}";
                 let ok =
-                    ["\{site}/ answers 200: ok",
+                    ["\{pages}/ answers 200: ok",
                      "http://localhost:\{redirectPort}/ answers 301 to https://localhost:8443/: ok",
-                     "\{site}/ for www.localhost answers 301 to https://localhost:8443/: ok",
-                     "\{site}/ for elsewhere answers 421: ok"];
+                     "\{pages}/ for www.localhost answers 301 to https://localhost:8443/: ok",
+                     "\{pages}/ for elsewhere answers 421: ok"];
                 Test.equal(#(lines, status), #(#(ok, ok), 143))
             }
           | Left(error) ->
@@ -875,22 +887,238 @@ let checksACanonicalHostWithAPort =
         }
     })
 
+// The check of the scratch site whose name ends so, run in a process of its
+// own against the test's process, which stands in for the site: it takes the
+// one connection the check opens and its request, answers as `respond` does,
+// given the socket, the request and the bytes after its head, and closes.
+// What the check answered, and what `respond` did.
+fn against(suffix : String,
+           respond : (Address(Tcp.SocketMsg), Http.Request, Bytes) -> Either(Io.Error, a))
+    : Either(Io.Error, #(Either(String, Unit), a)) receiving Seen = {
+    let listener <- Tcp.listen("127.0.0.1", 0);
+    let port <- Tcp.port(listener);
+    let check =
+        match List.filter(checks(scratchSite(port, port)),
+                          fn(check) = String.endsWith(check.name, suffix)) {
+            [one] -> one
+          | _ -> fault("one check's name ends in \{suffix}")
+        };
+    let me = self();
+    let _ = spawn(fn() = send(me, Ran(check.run())));
+    let socket <- Tcp.accept(listener, 5000);
+    let #(request, carried) <-
+        Either.mapLeft(Http.readRequest(socket, <<>>, Http.defaultLimits, 5000), ioError);
+    let responded = respond(socket, request, carried);
+    Tcp.close(socket);
+    Tcp.closeListener(listener);
+    let done <- responded;
+    receive {
+        Ran(result) -> Right(#(result, done))
+      | after 20000 -> Left(Io.Timeout)
+    }
+}
+
+// design §13: the client's check fails where the client is answered with 200
+// as another type than JavaScript, which a browser's import refuses, and
+// says the status and the type that came.
+let refusesAnotherType =
+    Test.Case(name = "refuses a client answered as another type", run = fn() = {
+        let result = against("as text/javascript; charset=utf-8", fn(socket, request, _) = {
+            let response =
+                Http.Response(version = Http.http11,
+                              status = 200,
+                              headers = [Http.Header(name = "Content-Type", value = "text/plain")]);
+            let module = String.toUtf8("export {};\n");
+            let _ <- Either.mapLeft(Http.writeResponse(socket, response, module, 5000), ioError);
+            Right(request.target)
+        });
+        Test.equal(result, Right(#(Left("200 text/plain"), "/shell/client.js")))
+    })
+
+// The shell's check against a stand-in for a site's shell, which answers the
+// upgrade 101 and writes the first messages once it has the resize and the
+// keys, and the last ones once it has the stop: what the check answered, and
+// each message it sent, as Io.show writes it.
+fn againstAShell(first : List(WebSocket.Message),
+                 last : List(WebSocket.Message))
+    : Either(Io.Error, #(Either(String, Unit), List(String))) receiving Seen = {
+    let written =
+        fn(socket, messages) =
+            Tcp.write(socket, Bytes.join(List.map(messages, WebSocket.encode), <<>>), 10000);
+    against("closes with 4004 at a stop", fn(socket, _, carried) = {
+        let switching =
+            Http.Response(version = Http.http11,
+                          status = 101,
+                          headers = [Http.Header(name = "Upgrade", value = "websocket"),
+                                     Http.Header(name = "Connection", value = "Upgrade")]);
+        let _ <- Either.mapLeft(Http.writeResponse(socket, switching, <<>>, 5000), ioError);
+        let decoder = WebSocket.decoder(WebSocket.FromClient, 1024);
+        let #(typed, decoder) <- messagesOf(socket, decoder, carried, [], 2);
+        let _ <- written(socket, first);
+        let #(sent, _) <- messagesOf(socket, decoder, <<>>, typed, 3);
+        let _ <- written(socket, last);
+        Right(List.map(sent, Io.show))
+    })
+}
+
+// The messages the socket carries after those there are, the bytes carried
+// first, read until they are the count, and the decoder after them.
+fn messagesOf(socket : Address(Tcp.SocketMsg),
+              decoder : WebSocket.Decoder,
+              carried : Bytes,
+              before : List(WebSocket.Message),
+              count : Int) : Either(Io.Error, #(List(WebSocket.Message), WebSocket.Decoder)) = {
+    let #(more, decoder) <-
+        Either.mapLeft(WebSocket.decode(decoder, carried), fn(error) = Io.Other(Io.show(error)));
+    let messages = before <> more;
+    if List.size(messages) >= count then
+        Right(#(messages, decoder))
+    else {
+        let bytes <- Tcp.read(socket, 10000);
+        messagesOf(socket, decoder, bytes, messages, count)
+    }
+}
+
+// design §13: the shell's check against stand-ins for a shell, each sent the
+// resize, the keys and then the stop, whatever it answered before the stop:
+// one that attaches a new session, answers `3 : Int` and closes with 4004 at
+// the stop passes. One that joins a session fails, though it then writes 32
+// MiB, more than the host holds for the check, before it reads the stop: the
+// check reads on after its stop, since a close with bytes unread would reset
+// the connection and lose the stop. One that closes with another code of the
+// shell's, 4000, one that sends a text before its close, and one that sends
+// another text in place of the attach fail too, each saying what came.
+let checksAShell =
+    Test.Case(name = "checks a shell and stops its session whatever came", run = fn() = {
+        let attached = fn(word : String) = WebSocket.Text("{\"attached\": \"\{word}\"}");
+        let answer = WebSocket.Binary(String.toUtf8("3 : Int\r\n"));
+        let flood = List.repeat(WebSocket.Binary(Bytes.repeat(<<120>>, 1048576)), 32);
+        let close = fn(code) = WebSocket.Close(code = Some(code), reason = "");
+        let other = WebSocket.Text("other");
+        let results =
+            [againstAShell([attached("new"), answer], [close(4004)]),
+             againstAShell([attached("joined"), answer] <> flood, [close(4004)]),
+             againstAShell([attached("new"), answer], [close(4000)]),
+             againstAShell([attached("new"), answer], [other, close(4004)]),
+             againstAShell([other], [close(4004)])];
+        let sent =
+            List.map([WebSocket.Text("{\"resize\": [24, 80]}"),
+                      WebSocket.Binary(String.toUtf8("1 + 2\n")),
+                      WebSocket.Text("{\"stop\": true}")],
+                     Io.show);
+        let shownOther = Io.show(other);
+        Test.equal(results,
+                   List.map([Right(Unit),
+                             Left("attached joined, not new"),
+                             Left("Close(4000)"),
+                             Left(shownOther),
+                             Left("output \"\" then \{shownOther}")],
+                            fn(answered) = Right(#(answered, sent))))
+    })
+
+// design §13: the wait for a close's code, and the read to the close after a
+// check that failed, end at their time though the shell never stops writing,
+// each read bringing more well before it: a writer of a message at a time
+// that would go on for 10 seconds stands in for the shell, and its
+// connection is still open after both.
+let endsAWaitAtItsTime = Test.Case(name = "waits for a close within one deadline", run = fn() = {
+    let result = {
+        let listener <- Tcp.listen("127.0.0.1", 0);
+        let port <- Tcp.port(listener);
+        let _ = spawn(fn() = match Tcp.accept(listener, 5000) {
+            Right(socket) -> writing(socket, Clock.monotonic() + 10000)
+          | Left(_) -> Unit
+        });
+        let socket <- Tcp.connect("127.0.0.1", port, 5000);
+        let decoder = WebSocket.decoder(WebSocket.FromServer, 1024);
+        let code = closeCode(socket, decoder, <<>>, Clock.monotonic() + 200);
+        readToTheClose(socket, Clock.monotonic() + 200);
+        let still = Either.map(Tcp.read(socket, 5000), fn(_) = "open");
+        Tcp.close(socket);
+        Tcp.closeListener(listener);
+        Right(#(code, still))
+    };
+    Test.equal(result, Right(#(Left("timed out"), Right("open"))))
+})
+
+// A message written to the socket and another after it, until the time, a
+// monotonic one, or a write fails.
+fn writing(socket : Address(Tcp.SocketMsg), time : Int) : Unit =
+    if left(time) == 0 then
+        Unit
+    else match Tcp.write(socket, WebSocket.encode(WebSocket.Binary(<<120>>)), 5000) {
+        Right(Unit) -> writing(socket, time)
+      | Left(_) -> Unit
+    }
+
+// design §13: a server that does not start answers launch with its status
+// and what it said on standard error, the reason: the scratch site's plain
+// listener on a port the test listens on. And a server is waited on for the
+// milliseconds given and no longer: one that has 1 answers Left(Timeout),
+// since no program of Ernest's starts within one.
+let saysWhyAServerDoesNotStart = Test.Case(name = "says why a server does not start", run = fn() = {
+    let taken = "\{scratch}/taken.json";
+    let result = {
+        let path <- written();
+        let listener <- Tcp.listen("127.0.0.1", 0);
+        let port <- Tcp.port(listener);
+        let plain = "\"kind\": \"plain\", \"address\": \"127.0.0.1\", \"port\": ";
+        let text = String.replace(configuration, "\{plain}0", "\{plain}\{port}");
+        let _ <- Fs.write(Path(taken), String.toUtf8(text), 5000);
+        let kinds = ["plain", "redirect"];
+        let started = match launch(taken, kinds, None, 30000) {
+            Left(Io.Other(came)) ->
+                // the line after the status, without the time Io.log writes
+                Option.map(String.stripPrefix(came, "exited with 1 after "), untimed)
+          | _ ->
+                None
+        };
+        let hurried = Either.map(launch(path, kinds, None, 1), fn(_) = "started");
+        Tcp.closeListener(listener);
+        Right(#(started, hurried, port))
+    };
+    match result {
+        Right(#(started, hurried, port)) -> {
+            let reason = "cannot listen on 127.0.0.1:\{port}: address already in use";
+            Test.equal(#(started, hurried), #(Some("\{reason}\n"), Left(Io.Timeout)))
+        }
+      | Left(error) ->
+            Test.Failed(Io.errorText(error))
+    }
+})
+
+// design §13: a program that writes a line each tenth of a second, 100 of
+// them, is waited on for one deadline, 300 milliseconds, and not for one
+// anew at each line: for the lines it says, and for its end once it is told
+// to, which it ignores.
+let waitsOnAProgramWithinOneDeadline =
+    Test.Case(name = "waits on a program within one deadline", run = fn() = {
+        let loop = "i=0; while [ $i -lt 100 ]; do echo line; i=$((i + 1)); sleep 0.1; done";
+        let result = {
+            let program <- Os.start(Os.command("sh", ["-c", "trap '' TERM; echo ready; \{loop}"]));
+            let _ <- said(program, 1, Clock.monotonic() + 30000, <<>>, <<>>);
+            let lines = said(program, 1000, Clock.monotonic() + 300, <<>>, <<>>);
+            let status = terminate(program, 300);
+            kill(Process.fromAddress(program));
+            Right(#(lines, status))
+        };
+        Test.equal(result, Right(#(Left(Io.Timeout), Left(Io.Timeout))))
+    })
+
 // design §13: the origin the shell's check sends is `https://`, the
 // canonical host's host as Config.host reads it, without a port it names,
-// in ASCII lower case, a letter beyond ASCII as written, and an IPv6
-// address in its brackets, and `:` and the tls port where that is not 443.
+// in ASCII lower case and an IPv6 address in its brackets, and `:` and the
+// tls port where that is not 443.
 let takesTheOriginOfTheCanonicalHost =
     Test.Case(name = "takes the origin of the canonical host",
               run = fn() =
                   Test.equal([origin("ernest-lang.org", 443),
                               origin("Ernest-Lang.org:8443", 443),
                               origin("LOCALHOST:18150", 18150),
-                              origin("Ärnest.ORG", 443),
                               origin("[::1]:8443", 8443)],
                              ["https://ernest-lang.org",
                               "https://ernest-lang.org",
                               "https://localhost:18150",
-                              "https://Ärnest.org",
                               "https://[::1]:8443"]))
 
 // design §13: the shell's answer is held where the output holds `3 : Int`
@@ -915,8 +1143,8 @@ let answersAnEndedProgram =
     Test.Case(name = "answers the status of a program ended first", run = fn() = {
         let result = {
             let program <- Os.start(Os.command("sh", ["-c", "exit 3"]));
-            let first <- exited(program);
-            let status <- terminate(program);
+            let first <- exited(program, Clock.monotonic() + 30000);
+            let status <- terminate(program, 30000);
             Right(#(first, status))
         };
         Test.equal(result, Right(#(3, 3)))
@@ -957,40 +1185,109 @@ let dropsTheTimes = Test.Case(name = "drops the time Io.log writes before each l
                 mixedUntimed])
 })
 
-// design §13: the checks run on the ports of the configuration's first tls
-// listener and its first redirect listener, 443 and 80 for the fixture,
-// `smoke_config.json`, and 8443 and 8080 for the fixture moved there, its
-// first redirect host the fixture's in both; and the shell's from the origin
-// a page on the tls port sends, the port written where it is not 443. A
-// regression test, written after `main` had run the checks on 443 and 80
-// whatever the configuration's listeners: it does not run the checks
-// themselves over TLS, which a certificate the host's bundle verifies
-// needs.
-let takesThePortsOfTheConfiguration =
-    Test.Case(name = "takes the ports of the configuration", run = fn() = {
+// design §13: the site `main` checks as the configuration names it, over
+// TLS on the port of its first tls listener, and its first redirect
+// listener's, 443 and 80 for the fixture, `smoke_config.json`, and 8443 and
+// 8080 for the fixture moved there; its canonical host and its first redirect
+// host; and its shell at its path and its client's, from the origin a page on
+// the tls port sends, the port written where it is not 443.
+let takesTheSiteOfTheConfiguration =
+    Test.Case(name = "takes the site of the configuration", run = fn() = {
         let directory = "build/scratch/smoke-ports";
         let moved = "\{directory}/moved.json";
-        let deployed = text("src/ernest_httpd/smoke_config.json");
-        let movedText =
-            String.replace(String.replace(deployed, "\"port\": 443", "\"port\": 8443"),
-                           "\"port\": 80",
-                           "\"port\": 8080");
-        let ports =
-            fn(path) =
-                Either.map(configured(path),
-                           fn(#(_, redirectHost, port, redirectPort)) =
-                               #(redirectHost, port, redirectPort));
         let result = {
             let _ <- Fs.makeDir(Path(directory), 5000);
-            let _ <- Fs.write(Path(moved), String.toUtf8(movedText), 5000);
-            Right(#(ports("src/ernest_httpd/smoke_config.json"), ports(moved)))
+            let _ <- Fs.write(Path(moved), String.toUtf8(fixtureOn(8443, 8080)), 5000);
+            Right(#(deployed("ernest-lang.org", "src/ernest_httpd/smoke_config.json"),
+                    deployed("ernest-lang.org", moved)))
         };
-        Test.equal(#(result, origin("ernest-lang.org", 443), origin("ernest-lang.org", 8443)),
-                   #(Right(#(Right(#("www.ernest-lang.org", 443, 80)),
-                             Right(#("www.ernest-lang.org", 8443, 8080)))),
-                     "https://ernest-lang.org",
-                     "https://ernest-lang.org:8443"))
+        let paths =
+            Paths(path = "/shell/session",
+                  client = "/shell/client.js",
+                  origin = "https://ernest-lang.org");
+        let site =
+            Deployed(scheme = Https,
+                     host = "ernest-lang.org",
+                     port = 443,
+                     redirectPort = 80,
+                     canonicalHost = "ernest-lang.org",
+                     redirectHost = "www.ernest-lang.org",
+                     shell = Some(paths));
+        let movedSite =
+            Deployed(..site,
+                     port = 8443,
+                     redirectPort = 8080,
+                     shell = Some(Paths(..paths, origin = "https://ernest-lang.org:8443")));
+        Test.equal(result, Right(#(Right(site), Right(movedSite))))
     })
+
+// The fixture's text with its tls listeners on the first port and its
+// redirect listeners on the second.
+fn fixtureOn(port : Int, redirectPort : Int) : String =
+    text("src/ernest_httpd/smoke_config.json")
+        |> String.replace("\"port\": 443", "\"port\": \{port}")
+        |> String.replace("\"port\": 80", "\"port\": \{redirectPort}")
+
+// design §13: the program run on a configuration whose tls port nothing
+// listens on and whose redirect listener the test stands in for: the first
+// check's line is written before the second check is answered, which waits
+// for the test; then the rest come, the second's `: ok`, the shell's two
+// among them, and since five failed it exits with 1.
+let printsEachLineAsItsCheckEnds =
+    Test.Case(name = "prints each check's line as it ends", run = fn() = {
+        let directory = "build/scratch/smoke-lines";
+        let path = "\{directory}/config.json";
+        let result = {
+            let _ <- Fs.makeDir(Path(directory), 5000);
+            let listener <- Tcp.listen("127.0.0.1", 0);
+            let port <- Tcp.port(listener);
+            let _ <- Fs.write(Path(path), String.toUtf8(fixtureOn(closedPort, port)), 5000);
+            let program <-
+                Os.start(Os.command("ern",
+                                    ["run", "build/ernest_httpd/smoke.erc", "127.0.0.1", path]));
+            let first <- said(program, 1, Clock.monotonic() + 30000, <<>>, <<>>);
+            let socket <- Tcp.accept(listener, 5000);
+            let _ <-
+                Either.mapLeft(Http.readRequest(socket, <<>>, Http.defaultLimits, 5000), ioError);
+            let moved =
+                Http.Response(version = Http.http11,
+                              status = 301,
+                              headers = [Http.Header(name = "Location",
+                                                     value = "https://ernest-lang.org/")]);
+            let _ <- Either.mapLeft(Http.writeResponse(socket, moved, <<>>, 5000), ioError);
+            let #(rest, status) <- toItsEnd(program, <<>>);
+            Tcp.closeListener(listener);
+            Right(#(first, String.lines(rest), status, port))
+        };
+        match result {
+            Right(#(first, rest, status, port)) -> {
+                let pages = "https://127.0.0.1:1";
+                let redirected = "answers 301 to https://ernest-lang.org/";
+                let refused = ": failed: connection refused";
+                Test.equal(#(first, rest, status),
+                           #(["\{pages}/ answers 200\{refused}"],
+                             ["http://127.0.0.1:\{port}/ \{redirected}: ok",
+                              "\{pages}/ for www.ernest-lang.org \{redirected}\{refused}",
+                              "\{pages}/ for elsewhere answers 421\{refused}",
+                              "\{pages}/shell/client.js answers 200 as \{javascript}\{refused}",
+                              "\{pages}/shell/session runs 1 + 2 and closes with 4004 at a stop"
+                                  <> refused],
+                             1))
+            }
+          | Left(error) ->
+                Test.Failed(Io.errorText(error))
+        }
+    })
+
+// What the running program writes to standard output until it exits, after
+// the output there is, and its status.
+fn toItsEnd(program : Address(Os.ProgramMsg), out : Bytes) : Either(Io.Error, #(String, Int)) =
+    match Os.read(program, 30000) {
+        Right(Os.Stdout(bytes)) -> toItsEnd(program, out <> bytes)
+      | Right(Os.Stderr(_)) -> toItsEnd(program, out)
+      | Right(Os.Exited(status)) -> Right(#(String.fromUtf8Lossy(out), status))
+      | Left(error) -> Left(error)
+    }
 
 // design §13: the program refuses a command line of another count of
 // arguments than two, none, one and three, with the usage on standard
@@ -1006,16 +1303,14 @@ let refusesTheCommandLine = Test.Case(name = "refuses a command line it cannot t
     let missing = "\{directory}/missing.json";
     let empty = "\{directory}/empty.json";
     let unredirected = "\{directory}/unredirected.json";
-    let deployed = text("src/ernest_httpd/smoke_config.json");
+    let fixture = text("src/ernest_httpd/smoke_config.json");
     let hosts = "[\"www.ernest-lang.org\", \"ernest-lang.se\", \"www.ernest-lang.se\"]";
     let result = {
         let _ <- Fs.makeDir(Path(directory), 5000);
         let _ <- Fs.write(Path(empty), String.toUtf8("{}\n"), 5000);
         let _ <-
-            Fs.write(Path(unredirected),
-                     String.toUtf8(String.replace(deployed, hosts, "[]")),
-                     5000);
-        Right(#(String.contains(deployed, hosts),
+            Fs.write(Path(unredirected), String.toUtf8(String.replace(fixture, hosts, "[]")), 5000);
+        Right(#(String.contains(fixture, hosts),
                 ranSmoke([[],
                           ["ernest-lang.org"],
                           ["ernest-lang.org",

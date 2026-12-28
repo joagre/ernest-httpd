@@ -18,7 +18,7 @@ The configuration, the site and the entry:
 - C-a12, the design is silent where the access log's or the sessions' process ends early: build, the server ends as it does for a listener, §2.
 - C-a13, K2, an IPv6 address stands without brackets before its port: build, §2.
 - C-a18 to C-a22, C-a25 to C-a27, shorter code: build.
-- C-a23, C-b21, names: build, each word searched first.
+- C-a23, names: build, each word searched first.
 - C-a24, a type named for its module: dropped, since the glossary and every page name `Config.Config`.
 - K8, a refusal of an origin does not say what one is: build.
 - K13, refusals whose field reads oddly: build.
@@ -26,19 +26,9 @@ The configuration, the site and the entry:
 
 The connection, the listener and the smoke test:
 
-- C-b1, no test holds that a cookie reaches the sessions: build, first.
-- C-b2, a listener whose socket has ended neither recovers nor ends: build, §7.
-- C-b3, C-b4, C-b11, what no test holds: build.
 - C-b5, a refusal that leaves a body unread resets the connection: dropped, weighed on 2026-11-17 and 2026-11-21 and left, `curl` having its answer each time.
-- C-b6, a failed check of the shell leaves its session running: build.
-- C-b7, the 426 carries no `Connection: Upgrade`: build, §6 and §11.
-- C-b8, `Smoke.launch` drops the reason a server did not start: build.
-- C-b9, an empty line after a request turns an idle connection into a 408: build, §6.
-- C-b10, a 1.0 request that lists both `close` and `keep-alive` is kept: build, §6.
-- C-b12, C-b13, comments and docs that do not hold: build.
 - C-b14, a socket given as the acceptor is killed: dropped, since the listener's end closes it.
-- C-b15 to C-b18, C-b20, C-b22, C-b23, shorter code: build.
-- C-b19, `Smoke.checks` takes eight arguments by position: build, §13.
+- C-b20, the test certificate and `lists` written more than once: dropped, since sharing them takes an exported helper or a module that §3 lacks. Its other half is done.
 - S5, a download cut near its end leaves no line in the log: dropped, since §6 states it and standard error says a cut of the server's own making.
 
 The shell, the sessions and the client:

@@ -3,14 +3,18 @@
 //! at the program's end (design §7).
 //!
 //! `serve` is the listener's whole life, in a process of its own. It
-//! spawns an acceptor, which alone calls `Tcp.accept`, one connection each
-//! time the listener asks, and gives it each socket; the listener itself
+//! spawns an acceptor, which alone calls `Tcp.acceptForever`, one connection
+//! each time the listener asks, and gives it each socket; the listener itself
 //! waits on its mailbox alone, so that a `Stop` is taken at once. It
 //! counts its connections from their start to their end: in all, where at
 //! the cap it asks for no accept until one ends, and by counted address,
 //! `Remote.counted`, where a socket past the cap is closed at once. Each
 //! connection is given its socket and the listener's address, adapted to
 //! `Told`, by which it tells the listener that it has become a shell.
+//!
+//! An accept that fails, as at the limit of open files, is asked again a
+//! second later. A listening socket that has ended takes no connection again,
+//! and ends the listener.
 //!
 //! A socket whose remote address the host cannot tell, its connection
 //! closed already, is given to a connection all the same, counted in all
@@ -69,47 +73,47 @@ type Asking = Asked | Retrying | AtCap
 /// through an acceptor within the caps of `server`'s configuration, each in
 /// a process of its own, until a `Stop`; then the acceptor ended, the socket
 /// closed and every connection ended in order, and it returns. An acceptor
-/// that ends before the stop ends the listener, which closes the socket and
-/// returns.
+/// that ends before the stop, as it does where the socket has ended, ends the
+/// listener, which closes the socket and returns.
 export fn serve(socket : Address(Tcp.ListenerMsg),
                 server : Connection.Server) : Unit receiving ListenerMsg = {
     let me = self();
-    let idle = server.config.timeouts.idle;
-    let acceptor = spawnMonitored(fn() = accepting(socket, me, idle), AcceptorEnded);
+    let acceptor = spawnMonitored(fn() = accepting(socket, me), AcceptorEnded);
     send(acceptor, Accept);
     waiting(Listening(=socket, =server, told = adapted(me, Told), =acceptor), Map.empty, Asked)
 }
 
-// The acceptor: one connection accepted for each Accept, in rounds of the
-// idle deadline until one comes or the accept fails otherwise, its socket
-// given to the listener, and the outcome told it.
+// The acceptor: one connection accepted for each Accept, its socket given
+// to the listener, and the outcome told it. An accept that fails is said
+// here, by the process that met it. Where the listening socket has ended the
+// acceptor returns, and its end ends the listener.
 fn accepting(socket : Address(Tcp.ListenerMsg),
-             listener : Address(ListenerMsg),
-             idle : Int) : Unit receiving AcceptorMsg =
+             listener : Address(ListenerMsg)) : Unit receiving AcceptorMsg =
     receive {
-        Accept -> {
-            send(listener, Accepted(accepted(socket, listener, idle)));
-            accepting(socket, listener, idle)
-        }
+        Accept ->
+            match Tcp.acceptForever(socket) {
+                Right(connection) -> {
+                    Tcp.give(connection, Process.fromAddress(listener));
+                    send(listener, Accepted(Right(connection)));
+                    accepting(socket, listener)
+                }
+              | Left(error) -> {
+                    let errorText = Io.errorText(error);
+                    Io.log("cannot accept: \{errorText}");
+                    if error == Io.Closed then
+                        Unit
+                    else {
+                        send(listener, Accepted(Left(error)));
+                        accepting(socket, listener)
+                    }
+                }
+            }
     }
 
-// An accept that fails is said here, by the process that met it.
-fn accepted(socket : Address(Tcp.ListenerMsg),
-            listener : Address(ListenerMsg),
-            idle : Int) : Either(Io.Error, Address(Tcp.SocketMsg)) =
-    match Tcp.accept(socket, idle) {
-        Right(connection) -> {
-            Tcp.give(connection, Process.fromAddress(listener));
-            Right(connection)
-        }
-      | Left(Io.Timeout) ->
-            accepted(socket, listener, idle)
-      | Left(error) -> {
-            let errorText = Io.errorText(error);
-            Io.log("cannot accept: \{errorText}");
-            Left(error)
-        }
-    }
+// The milliseconds after a failed accept at which the next is asked for. No
+// message says that the host takes files again: those of another listener's
+// connections count too.
+let retryMs : Int = 1000
 
 // The listener waiting on its mailbox: each message taken as it comes.
 fn waiting(listening : Listening,
@@ -119,7 +123,7 @@ fn waiting(listening : Listening,
         Accepted(Right(socket)) ->
             asked(listening, admitted(listening, connections, socket))
       | Accepted(Left(_)) -> {
-            let _ = Clock.alarm(listening.server.config.timeouts.idle, Retry);
+            let _ = Clock.alarm(retryMs, Retry);
             waiting(listening, connections, Retrying)
         }
       | Retry(_) ->
@@ -213,7 +217,7 @@ fn ending(listening : Listening, connections : Map(Process, Open)) : Unit receiv
         None -> kill(process)
       | Some(shell) -> closingShell(shell)
     });
-    closing(current)
+    allEnded(current)
 }
 
 // A shell told to close with 1001, as a session tells its shell at the
@@ -225,13 +229,13 @@ fn closingShell(shell : Address(Shell.ShellMsg)) : Unit =
 fn acceptorEnded(connections : Map(Process, Open)) : Map(Process, Open) receiving ListenerMsg =
     receive {
         AcceptorEnded(_) -> connections
-      | message -> acceptorEnded(ended(connections, message))
+      | message -> acceptorEnded(messageTaken(connections, message))
     }
 
 // What has come taken, while any waits.
 fn taken(connections : Map(Process, Open)) : Map(Process, Open) receiving ListenerMsg =
     receive {
-        message -> taken(ended(connections, message))
+        message -> taken(messageTaken(connections, message))
       | after 0 -> connections
     }
 
@@ -239,16 +243,16 @@ fn taken(connections : Map(Process, Open)) : Map(Process, Open) receiving Listen
 // nothing: a connection tells it once, and one that had not told it by the
 // time the end took what had come was ended then, so that it is a killed
 // connection's word, which its end follows.
-fn closing(connections : Map(Process, Open)) : Unit receiving ListenerMsg =
+fn allEnded(connections : Map(Process, Open)) : Unit receiving ListenerMsg =
     if Map.isEmpty(connections) then
         Unit
     else receive {
-        message -> closing(ended(connections, message))
+        message -> allEnded(messageTaken(connections, message))
     }
 
 // A message taken at the end: what a connection told and its end
 // recorded, a socket the acceptor gave closed, and the rest dropped.
-fn ended(connections : Map(Process, Open), message : ListenerMsg) : Map(Process, Open) =
+fn messageTaken(connections : Map(Process, Open), message : ListenerMsg) : Map(Process, Open) =
     match message {
         Told(told) ->
             recorded(connections, told)
@@ -297,6 +301,15 @@ fn configuration(idle : Int, connections : Int, perAddress : Int) : String =
         <> " \"content-types\": {}, \"headers\": {},\n"
         <> " \"access-log\": \"\{scratch}/access.log\"}\n"
 
+// The server of the configuration on a listener that is not the redirect
+// listener, without sessions; the test's process is its log.
+fn serverOf(config : Config.Config) : Connection.Server receiving Seen =
+    Connection.Server(=config,
+                      site = Static.site(config.root, config.contentTypes),
+                      challenge = None,
+                      log = adapted(self(), Logged),
+                      sessions = None)
+
 // A listener serving on a port of the loopback with the idle deadline and
 // the caps given, monitored by the test's process, which is its log; its
 // address and its port.
@@ -324,12 +337,7 @@ fn listeningBy(config : Config.Config,
         let errorText = Io.errorText(error);
         "cannot prepare \{scratch}: \{errorText}"
     });
-    let server =
-        Connection.Server(=config,
-                          site = Static.site(config.root, config.contentTypes),
-                          challenge = None,
-                          log = adapted(self(), Logged),
-                          sessions = None);
+    let server = serverOf(config);
     Either.mapLeft({
         let socket <- listen();
         let port <- Tcp.port(socket);
@@ -375,7 +383,7 @@ fn response(socket : Address(Tcp.SocketMsg), ms : Int) : Either(String, #(Int, I
     Right(#(response.status, Bytes.size(body)))
 }
 
-let close : Http.Header = Http.Header(name = "Connection", value = "close")
+let closing : Http.Header = Http.Header(name = "Connection", value = "close")
 
 // What the socket answers next: `closed` where the connection closed, and
 // otherwise what came.
@@ -411,7 +419,7 @@ let capsAddresses = Test.Case(name = "closes a connection past an address's cap"
         let one <- got(first, "/a.txt", [], 5000);
         let second <- client(port);
         let refused = next(second);
-        let two <- got(first, "/a.txt", [close], 5000);
+        let two <- got(first, "/a.txt", [closing], 5000);
         let closed = next(first);
         Right(#(one, refused, two, closed, prompt(stopped(listener))))
     };
@@ -453,9 +461,9 @@ let capsConnections =
                              5000);
             let second <- client(port);
             let _ <- requestWritten(second, "/a.txt", []);
-            let two <- got(first, "/a.txt", [close], 5000);
+            let two <- got(first, "/a.txt", [closing], 5000);
             let three <- response(second, 5000);
-            let four <- got(second, "/a.txt", [close], 5000);
+            let four <- got(second, "/a.txt", [closing], 5000);
             Right(#(one, atCap, two, three, four, prompt(stopped(listener))))
         };
         Test.equal(result,
@@ -474,7 +482,7 @@ fn servingBeside(socket : Address(Tcp.ListenerMsg),
                  remote : String) : Unit receiving ListenerMsg = {
     let standIn = Process.fromAddress(spawnMonitored(standing, ConnectionEnded));
     let me = self();
-    let acceptor = spawnMonitored(fn() = accepting(socket, me, 60000), AcceptorEnded);
+    let acceptor = spawnMonitored(fn() = accepting(socket, me), AcceptorEnded);
     send(acceptor, Accept);
     waiting(Listening(=socket, =server, told = adapted(me, Told), =acceptor),
             Map.fromList([#(standIn, Open(counted = Some(Remote.counted(remote)), shell = None))]),
@@ -492,12 +500,7 @@ let capsA64 = Test.Case(name = "counts the addresses of one /64 together", run =
         let config <- Either.mapLeft(Config.parse(configuration(60000, 4, 2)), Config.errorText);
         let socket <- Either.mapLeft(Tcp.listen("::1", 0), Io.errorText);
         let port <- Either.mapLeft(Tcp.port(socket), Io.errorText);
-        let server =
-            Connection.Server(=config,
-                              site = Static.site(config.root, config.contentTypes),
-                              challenge = None,
-                              log = adapted(self(), Logged),
-                              sessions = None);
+        let server = serverOf(config);
         let listener = spawnMonitored(fn() = servingBeside(socket, server, "::2"), Ended);
         let first <- Either.mapLeft(Tcp.connect("::1", port, 5000), Io.errorText);
         let one <- got(first, "/a.txt", [], 5000);
@@ -578,7 +581,7 @@ let saysItsOwnFile =
             let served <-
                 Either.mapLeft(Tcp.connectTls("127.0.0.1", port, Tcp.Unverified, 5000),
                                Io.errorText);
-            let answer <- got(served, "/a.txt", [close], 5000);
+            let answer <- got(served, "/a.txt", [closing], 5000);
             Right(#(answers, answer, prompt(stopped(listener)), logged([])))
         });
         Test.equal(#(result, String.fromUtf8(captured.stderr)),
@@ -606,9 +609,11 @@ fn logged(acc : List(String)) : List(String) receiving Seen =
 // socket and ends each connection, the one that has served a request and
 // the one that has sent nothing, at once, though the idle deadline is a
 // minute; it returns once both have ended, the served one's entry told,
-// and nothing is taken on the port after.
+// and nothing is taken on the port after. Nothing is said: the socket is
+// closed only once the acceptor has ended, whose accept would otherwise fail
+// and be said, `cannot accept: closed`.
 let endsInOrder = Test.Case(name = "ends its connections when told to stop", run = fn() = {
-    let result = {
+    let #(result, captured) = Test.capture(fn() = {
         let #(listener, port) <- listening(60000, 4, 4);
         let silent <- client(port);
         let served <- client(port);
@@ -621,14 +626,15 @@ let endsInOrder = Test.Case(name = "ends its connections when told to stop", run
           | Right(_) -> "connected"
         };
         Right(#(one, end, silentEnd, servedEnd, refused, logged([])))
-    };
-    Test.equal(result,
-               Right(#(#(200, 5),
-                       #("Returned", true),
-                       "closed",
-                       "closed",
-                       "connection refused",
-                       ["GET /a.txt HTTP/1.1 200 5"])))
+    });
+    Test.equal(#(result, String.fromUtf8(captured.stderr)),
+               #(Right(#(#(200, 5),
+                         #("Returned", true),
+                         "closed",
+                         "closed",
+                         "connection refused",
+                         ["GET /a.txt HTTP/1.1 200 5"])),
+                 Some("")))
 })
 
 // The size of the scratch site's long file, 12 MiB, past what both ends'
@@ -782,12 +788,7 @@ let endsWithItsAcceptor = Test.Case(name = "ends when its acceptor ends", run = 
         let _ <- Either.mapLeft(prepared(), Io.errorText);
         let config <- Either.mapLeft(Config.parse(configuration(200, 4, 4)), Config.errorText);
         let socket <- Either.mapLeft(Tcp.listen("127.0.0.1", 0), Io.errorText);
-        let server =
-            Connection.Server(=config,
-                              site = Static.site(config.root, config.contentTypes),
-                              challenge = None,
-                              log = adapted(self(), Logged),
-                              sessions = None);
+        let server = serverOf(config);
         let listener = spawnMonitored(fn() = serve(socket, server), Ended);
         let spawned =
             Test.reaches([Process.fromAddress(listener)],
@@ -814,6 +815,28 @@ let endsWithItsAcceptor = Test.Case(name = "ends when its acceptor ends", run = 
     });
     Test.equal(#(result, String.fromUtf8(captured.stderr)),
                #(Right(#(Test.Passed, "Killed", "Returned", false, Left(Io.Closed))), Some("")))
+})
+
+// design §7: an acceptor whose listening socket has ended says that it
+// cannot accept, once, and returns, and its end ends the listener, though
+// the idle deadline is a minute: the socket is killed, as nothing but a kill
+// or a fault ends it before the listener closes it.
+let endsWithItsSocket = Test.Case(name = "ends when its listening socket ends", run = fn() = {
+    let #(result, captured) = Test.capture(fn() = {
+        let _ <- Either.mapLeft(prepared(), Io.errorText);
+        let config <- Either.mapLeft(Config.parse(configuration(60000, 4, 4)), Config.errorText);
+        let socket <- Either.mapLeft(Tcp.listen("127.0.0.1", 0), Io.errorText);
+        let server = serverOf(config);
+        let _ = spawnMonitored(fn() = serve(socket, server), Ended);
+        kill(Process.fromAddress(socket));
+        let end = receive {
+            Ended(down) -> Io.show(down.reason)
+          | after 5000 -> "the listener lives"
+        };
+        Right(end)
+    });
+    Test.equal(#(result, String.fromUtf8(captured.stderr)),
+               #(Right("Returned"), Some("cannot accept: closed\n")))
 })
 
 // The tests' configuration with the idle deadline and the caps given,
@@ -844,24 +867,22 @@ fn errorLine(program : Address(Os.ProgramMsg), acc : String) : Either(Io.Error, 
 
 // design §2, §7: at the limit of open files an accept fails whether or not a
 // connection waits, the acceptor says so on standard error by Io.log, its
-// time first, standard error being a pipe, and the listener asks again an
-// idle deadline later, a connection that comes meanwhile waiting in the
-// host's backlog. The server runs under a limit of 64 open files (report
-// §12), and as many connections are opened, more than it can hold; once the
-// line is read one more is opened and the 64 are closed, and that one is
-// answered at the retry, no sooner than an idle deadline after the first was
-// opened, where a listener that asked again at once would answer it as soon
-// as they closed and one wedged at the limit never. A regression test,
-// written after the code: it does not cover a retry that fails again, an
-// accept that fails otherwise, nor a stop while the alarm is set.
+// time first, standard error being a pipe, and the listener asks again a
+// second later, a connection that comes meanwhile waiting in the host's
+// backlog. The server runs under a limit of 64 open files (report §12), and
+// as many connections are opened, more than it can hold; once the line is
+// read one more is opened and the 64 are closed, and that one is answered at
+// the retry, no sooner than a second after the first was opened, where a
+// listener that asked again at once would answer it as soon as they closed,
+// and one that waited out the idle deadline ten minutes later. It does not
+// cover a retry that fails again, nor a stop while the alarm is set.
 let retriesAtTheLimit =
-    Test.Case(name = "accepts again an idle deadline after an accept fails", run = fn() = {
-        let idle = 1000;
+    Test.Case(name = "accepts again a second after an accept fails", run = fn() = {
         let limit = 64;
         let result = {
-            let path <- Either.mapLeft(configured(idle, 2 * limit, 2 * limit), Io.errorText);
+            let path <- Either.mapLeft(configured(600000, 2 * limit, 2 * limit), Io.errorText);
             let #(program, ports) <-
-                Either.mapLeft(Smoke.launch(path, ["plain"], Some(limit)), Io.errorText);
+                Either.mapLeft(Smoke.launch(path, ["plain"], Some(limit), 30000), Io.errorText);
             let port = match ports {
                 [one] -> one
               | _ -> fault("Smoke.launch answers a port for each kind")
@@ -871,9 +892,9 @@ let retriesAtTheLimit =
             let line <- Either.mapLeft(errorLine(program, ""), Io.errorText);
             let waiting <- client(port);
             List.forEach(held, Tcp.close);
-            let answer = got(waiting, "/a.txt", [close], idle + 5000);
-            let waited = Clock.monotonic() - since >= idle;
-            let status <- Either.mapLeft(Smoke.terminate(program), Io.errorText);
+            let answer = got(waiting, "/a.txt", [closing], 30000);
+            let waited = Clock.monotonic() - since >= retryMs;
+            let status <- Either.mapLeft(Smoke.terminate(program, 30000), Io.errorText);
             let said = Smoke.untimed(line);
             Right(#(said, said != line, answer, waited, status))
         };
@@ -911,7 +932,7 @@ fn endingWithAShell(me : Address(Seen),
                     server : Connection.Server) : Unit receiving ListenerMsg = {
     let shell = spawnMonitored(fn() = shellStandIn(me), ConnectionEnded);
     let listener = self();
-    let acceptor = spawnMonitored(fn() = accepting(socket, listener, 60000), AcceptorEnded);
+    let acceptor = spawnMonitored(fn() = accepting(socket, listener), AcceptorEnded);
     send(me, ShellSpawned(shell));
     ending(Listening(=socket, =server, told = adapted(listener, Told), =acceptor),
            Map.fromList([#(Process.fromAddress(shell),
@@ -927,12 +948,7 @@ let endsAShell = Test.Case(name = "closes a shell at its end", run = fn() = {
         let _ <- Either.mapLeft(prepared(), Io.errorText);
         let config <- Either.mapLeft(Config.parse(configuration(5000, 4, 4)), Config.errorText);
         let socket <- Either.mapLeft(Tcp.listen("127.0.0.1", 0), Io.errorText);
-        let server =
-            Connection.Server(=config,
-                              site = Static.site(config.root, config.contentTypes),
-                              challenge = None,
-                              log = adapted(me, Logged),
-                              sessions = None);
+        let server = serverOf(config);
         let listener = spawnMonitored(fn() = endingWithAShell(me, socket, server), Ended);
         receive {
             ShellSpawned(shell) -> {
@@ -961,6 +977,58 @@ let endsAShell = Test.Case(name = "closes a shell at its end", run = fn() = {
     Test.equal(result, Right(#("Ended(1001)", true, "Returned", "Returned")))
 })
 
+// A listener at its end whose connection, a stand-in for a shell it tells
+// the test's process of, tells Upgraded only once the acceptor's end stands
+// in the mailbox, as one does that upgrades while the socket is closed.
+fn endingAsOneUpgrades(me : Address(Seen),
+                       socket : Address(Tcp.ListenerMsg),
+                       server : Connection.Server) : Unit receiving ListenerMsg = {
+    let shell = spawnMonitored(fn() = shellStandIn(me), ConnectionEnded);
+    let listener = self();
+    let acceptor = spawnMonitored(fn() = accepting(socket, listener), AcceptorEnded);
+    kill(Process.fromAddress(acceptor));
+    match Test.ends(Process.fromAddress(acceptor), 5000) {
+        Test.Passed -> Unit
+      | Test.Failed(text) -> fault(text)
+    };
+    send(listener, Told(Connection.Upgraded(shell)));
+    send(me, ShellSpawned(shell));
+    ending(Listening(=socket, =server, told = adapted(listener, Told), =acceptor),
+           Map.fromList([#(Process.fromAddress(shell),
+                           Open(counted = Some("192.0.2.7"), shell = None))]))
+}
+
+// design §7: a connection that told Upgraded before the listener ends its
+// connections is a shell, closed with 1001 and not ended, though its word
+// still waited in the mailbox once the acceptor had ended.
+let closesAShellJustUpgraded =
+    Test.Case(name = "closes a shell that upgrades as the end begins", run = fn() = {
+        let me = self();
+        let result = {
+            let _ <- Either.mapLeft(prepared(), Io.errorText);
+            let config <- Either.mapLeft(Config.parse(configuration(5000, 4, 4)), Config.errorText);
+            let socket <- Either.mapLeft(Tcp.listen("127.0.0.1", 0), Io.errorText);
+            let server = serverOf(config);
+            let _ = spawnMonitored(fn() = endingAsOneUpgrades(me, socket, server), Ended);
+            let shell <- receive {
+                ShellSpawned(shell) -> Right(shell)
+              | after 5000 -> Left("no shell")
+            };
+            let told = receive {
+                ShellTold(Session.Ended(code)) -> "Ended(\{code})"
+              | ShellTold(_) -> "told another"
+              | after 5000 -> "told nothing"
+            };
+            send(shell, Shell.Closed);
+            let end = receive {
+                Ended(down) -> Io.show(down.reason)
+              | after 5000 -> "no end"
+            };
+            Right(#(told, end))
+        };
+        Test.equal(result, Right(#("Ended(1001)", "Returned")))
+    })
+
 // A listener at its stop with an acceptor asked for nothing and a stand-in
 // for a connection that has told Upgraded, which it tells the test's
 // process of; it takes its Stop before anything else in its mailbox, so
@@ -970,7 +1038,7 @@ fn stoppingFirst(me : Address(Seen),
                  server : Connection.Server) : Unit receiving ListenerMsg = {
     let shell = spawnMonitored(fn() = shellStandIn(me), ConnectionEnded);
     let listener = self();
-    let acceptor = spawnMonitored(fn() = accepting(socket, listener, 60000), AcceptorEnded);
+    let acceptor = spawnMonitored(fn() = accepting(socket, listener), AcceptorEnded);
     send(me, ShellSpawned(shell));
     receive {
         Stop ->
@@ -1003,12 +1071,7 @@ let closesAnUnplacedSocket =
             let _ <- Either.mapLeft(prepared(), Io.errorText);
             let config <- Either.mapLeft(Config.parse(configuration(5000, 4, 4)), Config.errorText);
             let socket <- Either.mapLeft(Tcp.listen("127.0.0.1", 0), Io.errorText);
-            let server =
-                Connection.Server(=config,
-                                  site = Static.site(config.root, config.contentTypes),
-                                  challenge = None,
-                                  log = adapted(me, Logged),
-                                  sessions = None);
+            let server = serverOf(config);
             let listener = spawnMonitored(fn() = stoppingFirst(me, socket, server), Ended);
             let shell <- receive {
                 ShellSpawned(shell) -> Right(shell)

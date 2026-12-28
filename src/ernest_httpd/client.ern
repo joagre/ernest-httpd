@@ -529,7 +529,8 @@ fn walked() : Either(String, List(String)) receiving Heard = {
         let errorText = Io.errorText(error);
         "cannot write \{scratch}: \{errorText}"
     });
-    let #(server, ports) <- Either.mapLeft(Smoke.launch(path, ["plain"], None), Io.errorText);
+    let #(server, ports) <-
+        Either.mapLeft(Smoke.launch(path, ["plain"], None, 30000), Io.errorText);
     let port = match ports {
         [one] -> one
       | _ -> fault("Smoke.launch answers a port for each kind")
@@ -553,7 +554,7 @@ fn written() : Either(Io.Error, String) = {
 }
 
 fn terminated(server : Address(Os.ProgramMsg)) : Unit = {
-    let _ = Smoke.terminate(server);
+    let _ = Smoke.terminate(server, 30000);
     Unit
 }
 

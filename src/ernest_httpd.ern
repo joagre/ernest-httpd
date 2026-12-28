@@ -620,7 +620,7 @@ let servesAndEnds = Test.Case(name = "serves the site and ends in order", run = 
         let path <-
             written("serving.json", withShell("\{plainListener}, \{tlsListener}, \{redirect}"));
         let _ <- removed(Path("\{scratch}/access.log"));
-        let #(program, ports) <- Smoke.launch(path, ["plain", "tls", "redirect"], None);
+        let #(program, ports) <- Smoke.launch(path, ["plain", "tls", "redirect"], None, 30000);
         let #(plainPort, tlsPort, redirectPort) = match ports {
             [one, two, three] -> #(one, two, three)
           | _ -> fault("Smoke.launch answers a port for each kind")
@@ -630,7 +630,7 @@ let servesAndEnds = Test.Case(name = "serves the site and ends in order", run = 
             shellClient(plainPort);
         let #(_, _, unattached) <- upgraded(plainPort, "/shell", "http://localhost");
         let since = Clock.monotonic();
-        let status <- Smoke.terminate(program);
+        let status <- Smoke.terminate(program, 30000);
         let took = Clock.monotonic() - since;
         let shellEnd = closing(shellSocket, decoder);
         let unattachedEnd = closing(unattached, WebSocket.decoder(WebSocket.FromServer, 65536));
@@ -669,6 +669,45 @@ let servesAndEnds = Test.Case(name = "serves the site and ends in order", run = 
                                "\"GET /shell HTTP/1.1\" 101 -",
                                "\"GET /shell HTTP/1.1\" 101 -"],
                               true)))))
+})
+
+// design §13: the smoke test's checks over TLS verify the site's certificate
+// against the host's bundle: run against the program's own tls listener,
+// whose certificate signs itself, each of them fails, and says that it was
+// the certificate, the shell's and its client's among them, while the
+// redirect listener's, over plain HTTP, passes.
+let verifiesTheCertificate = Test.Case(name = "verifies a site's certificate", run = fn() = {
+    let result = {
+        let tlsListener = tls("certificate.pem", "key.pem");
+        let path <- written("verified.json", withShell("\{tlsListener}, \{redirect}"));
+        let #(program, ports) <- Smoke.launch(path, ["tls", "redirect"], None, 30000);
+        let #(port, redirectPort) = match ports {
+            [one, two] -> #(one, two)
+          | _ -> fault("Smoke.launch answers a port for each kind")
+        };
+        let checks =
+            Smoke.checks(Smoke.Deployed(scheme = Smoke.Https,
+                                        host = "localhost",
+                                        =port,
+                                        =redirectPort,
+                                        canonicalHost = "localhost",
+                                        redirectHost = "www.localhost",
+                                        shell = Some(Smoke.Paths(path = "/shell",
+                                                                 client = "/shell/client.js",
+                                                                 origin = "https://localhost"))));
+        let came = List.map(checks, fn(check) = match check.run() {
+            Right(Unit) ->
+                "ok"
+          | Left(text) when String.contains(String.toAsciiLower(text), "certificate") ->
+                "the certificate"
+          | Left(text) ->
+                text
+        });
+        let status <- Smoke.terminate(program, 30000);
+        Right(#(came, status))
+    };
+    Test.equal(result,
+               Right(#(["the certificate", "ok"] <> List.repeat("the certificate", 4), 143)))
 })
 
 // The file at the path removed, where there is one.
@@ -754,7 +793,7 @@ let servesTheExample = Test.Case(name = "serves the example site", run = fn() = 
         let config <-
             Either.mapLeft(Config.read(Path(path), 5000),
                            fn(error) = Io.Other(Config.errorText(error)));
-        let #(program, ports) <- Smoke.launch(path, ["plain", "redirect"], None);
+        let #(program, ports) <- Smoke.launch(path, ["plain", "redirect"], None, 30000);
         let #(plainPort, redirectPort) = match ports {
             [one, two] -> #(one, two)
           | _ -> fault("Smoke.launch answers a port for each kind")
@@ -779,17 +818,24 @@ let servesTheExample = Test.Case(name = "serves the example site", run = fn() = 
         let redirectHost <-
             Either.fromOption(List.get(config.redirectHosts, 0),
                               Io.Other("the example has no redirect host"));
-        let failed =
-            Smoke.checks("http",
-                         "localhost",
-                         config.canonicalHost,
-                         plainPort,
-                         redirectPort,
-                         redirectHost,
-                         Option.map(config.shell, fn(shell) = #(shell.path, shell.client)),
-                         "http://localhost:8080")
-                |> List.filter(fn(check) = check.result != Right(Unit));
-        let status <- Smoke.terminate(program);
+        let deployed =
+            Smoke.Deployed(scheme = Smoke.PlainHttp,
+                           host = "localhost",
+                           port = plainPort,
+                           =redirectPort,
+                           canonicalHost = config.canonicalHost,
+                           =redirectHost,
+                           shell = Option.map(config.shell,
+                                              fn(shell) =
+                                                  Smoke.Paths(path = shell.path,
+                                                              client = shell.client,
+                                                              origin = "http://localhost:8080")));
+        // each check that does not pass, its name and what came
+        let failed = List.filterMap(Smoke.checks(deployed), fn(check) = match check.run() {
+            Right(Unit) -> None
+          | Left(came) -> Some(#(check.name, came))
+        });
+        let status <- Smoke.terminate(program, 30000);
         let shellEnd = closing(shell, WebSocket.decoder(WebSocket.FromServer, 65536));
         let index <- example("root/index.html");
         let style <- example("root/style.css");
