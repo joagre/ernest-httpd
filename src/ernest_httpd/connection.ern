@@ -277,11 +277,11 @@ fn responded(connection : Connection,
     match sent(connection, Http.Response(..response, =headers), body) {
         Some(size) -> {
             send(connection.server.log,
-                 AccessLog.Entry(remote = connection.remote,
-                                 =time,
-                                 request = Option.map(request, requestLine),
-                                 status = response.status,
-                                 =size));
+                 AccessLog.Append(AccessLog.Entry(remote = connection.remote,
+                                                  =time,
+                                                  request = Option.map(request, requestLine),
+                                                  status = response.status,
+                                                  =size)));
             match next {
                 ReadNext(rest) ->
                     nextRequest(connection, rest)
@@ -732,7 +732,7 @@ fn told(count : Int) : List(String) receiving Seen = {
 // request or `-`, its status and its size.
 fn shownEntry(message : AccessLog.LogMsg) : String =
     match message {
-        AccessLog.Entry(=remote, =request, =status, =size) -> {
+        AccessLog.Append(AccessLog.Entry(=remote, =request, =status, =size)) -> {
             let requestText = Option.withDefault(request, "-");
             "\{remote} \{requestText} \{status} \{size}"
         }
@@ -792,7 +792,7 @@ let tellsTheTimeAndTheAddress =
                 Either.mapLeft(Http.readResponse(client, <<>>, Http.defaultLimits, 5000),
                                Http.socketErrorText);
             let #(time, remote) <- receive {
-                Logged(AccessLog.Entry(=time, =remote)) -> Right(#(time, remote))
+                Logged(AccessLog.Append(AccessLog.Entry(=time, =remote))) -> Right(#(time, remote))
               | after 5000 -> Left("no entry")
             };
             let isPresent = time >= before && time <= Clock.now();

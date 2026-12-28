@@ -3,25 +3,26 @@
 //!
 //! `main` takes the configuration's path, the one argument, and reads the
 //! file; a file that breaks a rule is refused with the field, the rule and
-//! the value named, before anything listens. It then starts the access log and, where the
-//! configuration has a `shell`, the sessions, and for each listener of the
-//! configuration listens, over TLS with the certificate and the key for a
-//! `tls` listener, says the port it got, and spawns the listener's process,
-//! whose connections share the configuration, the site, the access log,
-//! the sessions where there are any and, for the `redirect` listener, the
-//! ACME challenge's site. At the program's end, a termination signal, it
-//! stops the sessions first, which closes every shell with 1001 and ends
-//! every session, and waits for them; then it tells each listener to stop,
-//! waits for each to end its connections in order, has the access log
-//! write what it holds, and lets the end go on.
+//! the value named, before anything listens. It then starts the access log
+//! and, where the configuration has a `shell`, the sessions, and for each
+//! listener of the configuration listens, over TLS with the certificate and
+//! the key for a `tls` listener, says the port it got, and spawns the
+//! listener's process, whose connections share the configuration, the site,
+//! the access log, the sessions where there are any and, for the `redirect`
+//! listener, the ACME challenge's site. At the program's end, a termination
+//! signal, it stops the sessions first, which closes every shell with 1001
+//! and ends every session, and waits for them; then it tells each listener
+//! to stop, waits for each to end its connections in order, has the access
+//! log write what it holds, and lets the end go on.
 //!
 //! The exit statuses are 2 for a command line of another count of
 //! arguments, an empty word, or a word that begins with `-`, 1 for a
 //! configuration refused and a listen that fails, a port below 1024 denied
 //! naming the capability it needs, and the signal's at the end. A
-//! listener's process that ends before the end is a failure: the entry
-//! process stops the sessions and the other listeners, as at the end, says
-//! so on standard error, and exits with the status 1.
+//! listener's process, the access log's or the sessions' that ends before
+//! the end is a failure: the entry process, which monitors each, stops the
+//! others, as at the end, says which ended and why on standard error, and
+//! exits with the status 1.
 //!
 //! ## Examples
 //!
@@ -36,8 +37,13 @@
 //
 
 /// What the entry process takes: the program's end, with the reply the end
-/// waits for, and a listener's process ending.
-export type MainMsg = Terminated(Reply(Unit)) | ListenerEnded(Down)
+/// waits for, and the end of a listener's process, of the access log's and
+/// of the sessions'.
+export type MainMsg =
+    Terminated(Reply(Unit))
+  | ListenerEnded(Down)
+  | LogEnded(Down)
+  | SessionsEnded(Down)
 
 //
 // Program
@@ -48,7 +54,7 @@ export type MainMsg = Terminated(Reply(Unit)) | ListenerEnded(Down)
 export fn main() : Unit receiving MainMsg =
     match Os.arguments {
         [path] when path != "" && !String.startsWith(path, "-") ->
-            started(path)
+            start(path)
       | _ -> {
             Io.printlnError("usage: ernest_httpd [--config-dir dir] config.json");
             Os.exit(2)
@@ -56,25 +62,40 @@ export fn main() : Unit receiving MainMsg =
     }
 
 // The configuration read within 5000 milliseconds and refused with the
-// path where it breaks a rule.
-fn started(path : String) : Unit receiving MainMsg =
+// path where it breaks a rule, and otherwise the server started, and then
+// the wait for the program's end.
+fn start(path : String) : Unit receiving MainMsg =
     match Config.read(Path(path), 5000) {
-        Left(error) -> refused(path, Config.errorText(error))
-      | Right(config) -> serving(config)
+        Left(error) ->
+            refuse(path, Config.errorText(error))
+      | Right(config) -> {
+            let started = startServer(config);
+            Os.subscribeTermination(Terminated);
+            waiting(started)
+        }
     }
 
-fn refused(path : String, errorText : String) : Unit = {
+fn refuse(path : String, errorText : String) : Unit = {
     Io.printlnError("\{path}: \{errorText}");
     Os.exit(1)
 }
 
+// What the entry process started, monitors, and stops at the end: the
+// listeners, the access log, and the sessions where there are any.
+type Started =
+    Started(listeners : List(Address(Listener.ListenerMsg)),
+            log : Address(AccessLog.LogMsg),
+            sessions : Option(Sessions.Sessions))
+
 // The site made, the access log started, the sessions started where the
-// configuration has a shell, and each listener serving with its server,
-// and then the wait for the program's end.
-fn serving(config : Config.Config) : Unit receiving MainMsg = {
+// configuration has a shell, and each listener serving with its server.
+fn startServer(config : Config.Config) : Started receiving MainMsg = {
     let site = Static.site(config.root, config.contentTypes);
     let log = AccessLog.start(config.accessLog, config.timeouts.file);
+    monitor(Process.fromAddress(log), LogEnded);
     let sessions = Option.map(config.shell, fn(shell) = Sessions.start(shell, config.timeouts));
+    Option.forEach(sessions,
+                   fn(sessions) = monitor(Process.fromAddress(sessions.address), SessionsEnded));
     let listeners = List.map(config.listeners, fn(listener) = {
         let server =
             Connection.Server(=config,
@@ -82,18 +103,10 @@ fn serving(config : Config.Config) : Unit receiving MainMsg = {
                               challenge = challenge(config, listener),
                               =log,
                               =sessions);
-        listening(listener, server)
+        startListener(listener, server)
     });
-    Os.subscribeTermination(Terminated);
-    waiting(Started(=listeners, =log, =sessions))
+    Started(=listeners, =log, =sessions)
 }
-
-// What the entry process started and stops at the end: the listeners, the
-// access log, and the sessions where there are any.
-type Started =
-    Started(listeners : List(Address(Listener.ListenerMsg)),
-            log : Address(AccessLog.LogMsg),
-            sessions : Option(Sessions.Sessions))
 
 // The challenge site of a redirect listener: its directory's
 // .well-known/acme-challenge, with the configuration's content types
@@ -110,17 +123,18 @@ fn challenge(config : Config.Config, listener : Config.Listener) : Option(Static
 // A listener of the configuration listening, its address, its port and its
 // kind said on standard output, and its process spawned and monitored; a
 // listen that fails is said on standard error and ends the program.
-fn listening(listener : Config.Listener,
-             server : Connection.Server) : Address(Listener.ListenerMsg) receiving MainMsg = {
+fn startListener(listener : Config.Listener,
+                 server : Connection.Server) : Address(Listener.ListenerMsg) receiving MainMsg = {
     let opened = {
-        let socket <- listened(listener);
+        let socket <- listen(listener);
         let port <- Tcp.port(socket);
         Right(#(socket, port))
     };
     match opened {
         Right(#(socket, port)) -> {
+            let endpoint = endpointText(listener.address, port);
             let kind = kindName(listener.kind);
-            Io.println("listening on \{listener.address}:\{port} (\{kind})");
+            Io.println("listening on \{endpoint} (\{kind})");
             spawnMonitored(fn() = Listener.serve(socket, server), ListenerEnded)
         }
       | Left(error) -> {
@@ -129,6 +143,11 @@ fn listening(listener : Config.Listener,
         }
     }
 }
+
+// The address and its port, as the lines of a listener say them: an address
+// that holds `:`, an IPv6 one, in brackets, so that its port stands apart.
+fn endpointText(address : String, port : Int) : String =
+    if String.contains(address, ":") then "[\{address}]:\{port}" else "\{address}:\{port}"
 
 // The listener's kind as the configuration spells it (design §4).
 fn kindName(kind : Config.Kind) : String =
@@ -143,7 +162,8 @@ fn kindName(kind : Config.Kind) : String =
 // that binds one.
 fn listenFailure(listener : Config.Listener, error : Io.Error) : String = {
     let errorText = Io.errorText(error);
-    let said = "cannot listen on \{listener.address}:\{listener.port}: \{errorText}";
+    let endpoint = endpointText(listener.address, listener.port);
+    let said = "cannot listen on \{endpoint}: \{errorText}";
     match error {
         Io.Denied when listener.port < 1024 ->
             "\{said}: a port below 1024 needs CAP_NET_BIND_SERVICE"
@@ -154,7 +174,7 @@ fn listenFailure(listener : Config.Listener, error : Io.Error) : String = {
 
 // The listening socket of the listener's kind: over TLS, with its
 // certificate and its key, for a tls listener, and plain for another.
-fn listened(listener : Config.Listener) : Either(Io.Error, Address(Tcp.ListenerMsg)) =
+fn listen(listener : Config.Listener) : Either(Io.Error, Address(Tcp.ListenerMsg)) =
     match listener.kind {
         Config.Tls(=certificate, =key) ->
             Tcp.listenTls(listener.address, listener.port, certificate, key)
@@ -163,40 +183,61 @@ fn listened(listener : Config.Listener) : Either(Io.Error, Address(Tcp.ListenerM
     }
 
 // The wait for the program's end, which is taken in order before its
-// reply is answered. A listener that ends before is a failure of the
-// program: the sessions and the others are stopped and the log written as
-// at the end, the listener's reason said on standard error, and the program
-// ends with the status 1.
-fn waiting(started : Started) : Unit receiving MainMsg =
+// reply is answered. A part that ends before it, a listener, the access log
+// or the sessions, is a failure of the program.
+fn waiting(started : Started) : Unit receiving MainMsg = {
+    let listeners = List.size(started.listeners);
     receive {
         Terminated(reply) -> {
-            stopped(started, List.size(started.listeners));
+            stop(started, listeners);
             answer(reply, Unit)
         }
-      | ListenerEnded(down) -> {
-            stopped(started, List.size(started.listeners) - 1);
-            Io.log("a listener ended: " <> Io.show(down.reason));
-            Os.exit(1)
-        }
+      | ListenerEnded(down) ->
+            fail(started, listeners - 1, "a listener", down)
+      | LogEnded(down) ->
+            fail(started, listeners, "the access log", down)
+      | SessionsEnded(down) ->
+            fail(started, listeners, "the sessions", down)
     }
+}
+
+// The end of a program one of whose parts ended before it was told to, the
+// count of listeners that live given: the others stopped as at the end,
+// then the part and its reason said on standard error, and the status 1.
+fn fail(started : Started, count : Int, part : String, down : Down) : Unit receiving MainMsg = {
+    stop(started, count);
+    let reason = Io.show(down.reason);
+    Io.log("\{part} ended: \{reason}");
+    Os.exit(1)
+}
 
 // The sessions stopped where there are any, and waited for; then each
 // listener told to stop, the count of them that live waited for to end,
-// and the access log flushed.
-fn stopped(started : Started, count : Int) : Unit receiving MainMsg = {
-    Option.forEach(started.sessions,
-                   fn(sessions) = Address.callForever(sessions.address, Sessions.Stop));
+// and the access log flushed. The sessions or the log may have ended, the
+// part that failed or another since, and is then not waited for.
+fn stop(started : Started, count : Int) : Unit receiving MainMsg = {
+    Option.forEach(started.sessions, fn(sessions) = askLiving(sessions.address, Sessions.Stop));
     List.forEach(started.listeners, fn(listener) = send(listener, Listener.Stop));
-    ended(count);
-    Address.callForever(started.log, AccessLog.Flush)
+    waitForListeners(count);
+    askLiving(started.log, AccessLog.Flush)
+}
+
+// The request asked of the process and its answer waited for, however long
+// it takes, but no longer than the process lives. Address.callForever would
+// fault where the process has ended, and the line that says why the program
+// ends be lost; so it is Address.call, which then returns at once (report
+// §6.6), with a time no program lives, some 30000 years.
+fn askLiving(address : Address(m), request : (Reply(Unit)) -> m) : Unit = {
+    let _ = Address.call(address, request, 1_000_000_000_000_000);
+    Unit
 }
 
 // Each of the count of listeners waited for to end.
-fn ended(count : Int) : Unit receiving MainMsg =
+fn waitForListeners(count : Int) : Unit receiving MainMsg =
     if count == 0 then
         Unit
     else receive {
-        ListenerEnded(_) -> ended(count - 1)
+        ListenerEnded(_) -> waitForListeners(count - 1)
     }
 
 //
@@ -270,7 +311,7 @@ let otherKey : String =
 // its path; beside it the site, the test's certificate and key, the other
 // key, each key the user's alone, an empty file the host refuses as either,
 // also the user's alone, and the challenge's directory with a token's file.
-fn written(name : String, text : String) : Either(Io.Error, String) = {
+fn writeConfiguration(name : String, text : String) : Either(Io.Error, String) = {
     let path = "\{scratch}/\{name}";
     let challenges = "\{scratch}/acme/.well-known/acme-challenge";
     let _ <- Fs.makeDir(Path("\{scratch}/site"), 5000);
@@ -330,11 +371,13 @@ let refusesStarts = Test.Case(name = "refuses what it cannot serve", run = fn() 
     let result = {
         let taken <- Tcp.listen("127.0.0.1", 0);
         let port <- Tcp.port(taken);
-        let bad <- written("bad.json", "{}");
-        let busy <- written("taken.json", configuration(plain(port)));
-        let refusedCertificate <- written("tls.json", configuration(tls("empty.pem", "empty.pem")));
+        let bad <- writeConfiguration("bad.json", "{}");
+        let busy <- writeConfiguration("taken.json", configuration(plain(port)));
+        let refusedCertificate <-
+            writeConfiguration("tls.json", configuration(tls("empty.pem", "empty.pem")));
         let mismatchedKey <-
-            written("other-key.json", configuration(tls("certificate.pem", "other-key.pem")));
+            writeConfiguration("other-key.json",
+                               configuration(tls("certificate.pem", "other-key.pem")));
         let outcomes =
             ran(List.map([[],
                           ["a.json", "b.json"],
@@ -451,22 +494,269 @@ let launchesThroughItsPath = Test.Case(name = "launches through its own path", r
 })
 
 // design §2: a listen that fails says that it cannot listen, the address,
-// the port and the error, and Denied on a port below 1024 the capability it
-// needs, which another error and Denied on a port above say nothing of. A
-// regression test, written after the code: it holds the line, not the
-// host's Denied, which a test that runs as root or with the capability
-// cannot make.
+// one that holds `:` in brackets, the port and the error, and Denied on a
+// port below 1024 the capability it needs, which another error and Denied
+// on a port above say nothing of. A regression test, written after the
+// code: it holds the line, not the host's Denied, which a test that runs as
+// root or with the capability cannot make.
 let saysListenFailures = Test.Case(name = "says what a listen that fails needs", run = fn() = {
-    let listenerOn = fn(port) = Config.Listener(kind = Config.Plain, address = "0.0.0.0", =port);
+    let listenerOn = fn(address, port) = Config.Listener(kind = Config.Plain, =address, =port);
     let needs = ": a port below 1024 needs CAP_NET_BIND_SERVICE";
-    Test.equal([listenFailure(listenerOn(80), Io.Denied),
-                listenFailure(listenerOn(1023), Io.Denied),
-                listenFailure(listenerOn(1024), Io.Denied),
-                listenFailure(listenerOn(443), Io.Other("address already in use"))],
+    Test.equal([listenFailure(listenerOn("0.0.0.0", 80), Io.Denied),
+                listenFailure(listenerOn("0.0.0.0", 1023), Io.Denied),
+                listenFailure(listenerOn("0.0.0.0", 1024), Io.Denied),
+                listenFailure(listenerOn("0.0.0.0", 443), Io.Other("address already in use")),
+                listenFailure(listenerOn("::", 443), Io.Other("address already in use"))],
                ["cannot listen on 0.0.0.0:80: permission denied\{needs}",
                 "cannot listen on 0.0.0.0:1023: permission denied\{needs}",
                 "cannot listen on 0.0.0.0:1024: permission denied",
-                "cannot listen on 0.0.0.0:443: address already in use"])
+                "cannot listen on 0.0.0.0:443: address already in use",
+                "cannot listen on [::]:443: address already in use"])
+})
+
+// What stands in a test for the parts the entry process stops, all of them
+// one process, the test's, which so takes what they are told in the order
+// they are told it; and what it learns of that entry process: its address,
+// what the end's reply brought, and whether it exited with the status 1.
+type Part =
+    SessionsTold(Sessions.SessionsMsg)
+  | ListenerTold(Listener.ListenerMsg)
+  | LogTold(AccessLog.LogMsg)
+  | EntryStarted(Address(MainMsg))
+  | EndAnswered(Option(Unit))
+  | EntryEnded(Test.Result)
+
+// What the parts are told until the entry process waits, the first of it
+// waited for; a step told before the one ahead of it was answered shows as
+// a message more.
+fn told(entry : Address(MainMsg)) : List(Part) receiving Part = {
+    let first = receive {
+        part -> [part]
+      | after 5000 -> []
+    };
+    first <> toldBesides(entry)
+}
+
+// What else the parts were told by the time that the entry process waits
+// with nothing in its mailbox, for a message or for an answer.
+fn toldBesides(entry : Address(MainMsg)) : List(Part) receiving Part = {
+    let _ =
+        Test.reaches([Process.fromAddress(entry)],
+                     fn(statuses) = match statuses {
+                         [Process.Status(queued = 0, activity = Process.Receiving)] -> true
+                       | [Process.Status(activity = Process.Calling())] -> true
+                       | _ -> false
+                     },
+                     5000);
+    partsWaiting([])
+}
+
+fn partsWaiting(acc : List(Part)) : List(Part) receiving Part =
+    receive {
+        part -> partsWaiting(acc <> [part])
+      | after 0 -> acc
+    }
+
+// The parts' messages as the test compares them, each request among them
+// answered.
+fn taken(parts : List(Part)) : List(String) =
+    List.map(parts, fn(part) = match part {
+        SessionsTold(Sessions.Stop(reply)) -> {
+            answer(reply, Unit);
+            "the sessions' stop"
+        }
+      | ListenerTold(Listener.Stop) ->
+            "a listener's stop"
+      | LogTold(AccessLog.Flush(reply)) -> {
+            answer(reply, Unit);
+            "the log's flush"
+        }
+      | EndAnswered(answered) ->
+            "the end's reply " <> Io.show(answered)
+      | EntryEnded(Test.Passed) ->
+            "the status 1"
+      | EntryEnded(Test.Failed(_)) ->
+            "no status 1"
+      | SessionsTold(_) or ListenerTold(_) or LogTold(_) or EntryStarted(_) ->
+            "another message"
+    })
+
+// How an entry process waiting is brought to stop its parts: the end told
+// it, or a part's end.
+type Cause = EndTold | PartEnded((Down) -> MainMsg)
+
+// What the parts of a server of two listeners are told, step by step, once
+// the entry process waits and meets the cause: `living` listeners are then
+// ended by hand, one after the other, and the last step is how the entry
+// process ends, and the end's reply where it was told the end.
+fn steps(cause : Cause, living : Int) : Either(String, List(List(String))) receiving Part = {
+    let config <- Either.mapLeft(Config.parse(withShell(plain(0))), Config.errorText);
+    let shell <- Either.fromOption(config.shell, "no shell");
+    let me = self();
+    let started =
+        Started(listeners = List.repeat(adapted(me, ListenerTold), 2),
+                log = adapted(me, LogTold),
+                sessions = Some(Sessions.Sessions(=shell, address = adapted(me, SessionsTold))));
+    let run = fn() = {
+        send(me, EntryStarted(self()));
+        waiting(started)
+    };
+    let _ = spawn(fn() = send(me, EntryEnded(Test.faults(run, "exited with status 1"))));
+    let entry <- receive {
+        EntryStarted(entry) -> Right(entry)
+      | after 5000 -> Left("no entry process")
+    };
+    let ended = Down(process = Process.current(), reason = Returned, site = "");
+    let last = match cause {
+        EndTold -> {
+            let _ = spawn(fn() = send(me, EndAnswered(Address.call(entry, Terminated, 30000))));
+            2
+        }
+      | PartEnded(wrap) -> {
+            send(entry, wrap(ended));
+            1
+        }
+    };
+    let first = taken(told(entry));
+    let second = taken(told(entry));
+    let early = List.flatMap(List.range(2, living), fn(_) = {
+        send(entry, ListenerEnded(ended));
+        taken(toldBesides(entry))
+    });
+    send(entry, ListenerEnded(ended));
+    let third = taken(told(entry));
+    // two processes send these, in no order between them
+    let ends = List.flatMap(List.range(1, last), fn(_) = receive {
+        part -> taken([part])
+      | after 5000 -> []
+    });
+    Right([first, second, early, third, List.sort(ends)])
+}
+
+// design §2, *The end*: told of the end, the entry process stops the
+// sessions and waits for their reply, then tells every listener to stop and
+// waits for each that lives to end, then has the log write what it holds,
+// and then answers the end's reply; and where a part ends before the end was
+// told, it does the same, no reply answered, and exits with the status 1.
+// Each step is told once the one before it is answered, and not before:
+// nothing else is told by the time the entry process waits.
+let stopsInOrder = Test.Case(name = "stops its parts in order", run = fn() = {
+    let stopped =
+        [["the sessions' stop"],
+         ["a listener's stop", "a listener's stop"],
+         [],
+         ["the log's flush"]];
+    let #(came, captured) =
+        Test.capture(fn() =
+                         [steps(EndTold, 2),
+                          steps(PartEnded(ListenerEnded), 1),
+                          steps(PartEnded(LogEnded), 2),
+                          steps(PartEnded(SessionsEnded), 2)]);
+    Test.equal(#(came, String.fromUtf8(captured.stderr)),
+               #([Right(stopped <> [["no status 1", "the end's reply Some(Unit)"]]),
+                  Right(stopped <> [["the status 1"]]),
+                  Right(stopped <> [["the status 1"]]),
+                  Right(stopped <> [["the status 1"]])],
+                 Some("a listener ended: Returned\nthe access log ended: Returned\n"
+                          <> "the sessions ended: Returned\n")))
+})
+
+// What a server that a test started tells the test: what it started, and
+// how it ended.
+type Failing = ServerStarted(Started) | ServerEnded(Test.Result)
+
+// The server of two listeners and a shell started in a process of its own,
+// which then ends the parts chosen and waits as the entry process does:
+// whether it exits with the status 1, whether each listener has ended, and
+// what was written on standard error.
+fn failed(end : (Started) -> Unit)
+    : #(Test.Result, List(Test.Result), Option(String)) receiving Failing = {
+    let me = self();
+    let listener = plain(0);
+    let serve = fn() = match Config.parse(withShell("\{listener}, \{listener}")) {
+        Right(config) -> {
+            let started = startServer(config);
+            send(me, ServerStarted(started));
+            end(started);
+            waiting(started)
+        }
+      | Left(error) ->
+            fault(Config.errorText(error))
+    };
+    let #(#(exit, listenersEnded), captured) = Test.capture(fn() = {
+        let _ = spawn(fn() = send(me, ServerEnded(Test.faults(serve, "exited with status 1"))));
+        let exit = receive {
+            ServerEnded(result) -> result
+          | after 10000 -> Test.Failed("no exit")
+        };
+        let listenersEnded = receive {
+            ServerStarted(started) -> {
+                endProcess(Process.fromAddress(started.log));
+                List.map(started.listeners,
+                         fn(listener) = Test.ends(Process.fromAddress(listener), 5000))
+            }
+          | after 0 ->
+                []
+        };
+        #(exit, listenersEnded)
+    });
+    #(exit, listenersEnded, String.fromUtf8(captured.stderr))
+}
+
+// The process killed, its end told to whoever monitors it once this
+// returns, so that of two so ended the first is told first.
+fn endProcess(process : Process) : Unit = {
+    kill(process);
+    let _ = Test.ends(process, 5000);
+    Unit
+}
+
+fn endSessions(started : Started) : Unit =
+    Option.forEach(started.sessions,
+                   fn(sessions) = endProcess(Process.fromAddress(sessions.address)))
+
+// design §2, *The end*: a listener, here by the end of its listening socket,
+// the access log or the sessions that ends before the end was told is a
+// failure of the program: the listeners are stopped, and say no socket
+// closed under them, the line says which part ended and why, and the status
+// is 1; and so it is where another part ends too, of which nothing is said.
+let endsWithAPart = Test.Case(name = "ends when a part of it ends", run = fn() = {
+    let endLog = fn(started : Started) = endProcess(Process.fromAddress(started.log));
+    let endSocket =
+        fn(_) = List.forEach(List.take(Process.owned(Process.current()), 1), endProcess);
+    let stopped = [Test.Passed, Test.Passed];
+    Test.equal([failed(endSocket), failed(endLog), failed(endSessions), failed(fn(started) = {
+                   endLog(started);
+                   endSessions(started)
+               })],
+               [#(Test.Passed,
+                  stopped,
+                  Some("cannot accept: closed\na listener ended: Returned\n")),
+                #(Test.Passed, stopped, Some("the access log ended: Killed\n")),
+                #(Test.Passed, stopped, Some("the sessions ended: Killed\n")),
+                #(Test.Passed, stopped, Some("the access log ended: Killed\n"))])
+})
+
+// design §2: the line of a listener that listens has its address, one that
+// holds `:` in brackets, the port it got and its kind.
+let saysItsAddress = Test.Case(name = "says the address it listens on", run = fn() = {
+    let lineOf = fn(address : String) = {
+        let listener = String.replace(plain(0), "127.0.0.1", address);
+        let #(result, captured) = Test.capture(fn() = {
+            let config <- Config.parse(configuration(listener));
+            let started = startServer(config);
+            stop(started, 1);
+            endProcess(Process.fromAddress(started.log));
+            Right(Unit)
+        });
+        #(result, String.fromUtf8Lossy(captured.stdout))
+    };
+    let afterPort =
+        fn(#(result, line), start) =
+            #(result, Option.map(String.stripPrefix(line, start), afterDigits));
+    Test.equal([afterPort(lineOf("127.0.0.1"), "listening on 127.0.0.1:"),
+                afterPort(lineOf("::1"), "listening on [::1]:")],
+               [#(Right(Unit), Some(" (plain)\n")), #(Right(Unit), Some(" (plain)\n"))])
 })
 
 // The response to a GET of the target naming the host, written to the
@@ -606,19 +896,19 @@ fn closing(socket : Address(Tcp.SocketMsg), decoder : WebSocket.Decoder) : Strin
 // canonical host and serves the ACME challenge on the redirect listener,
 // upgrades a request on the shell's path, setting its cookie, tells it
 // `{"attached": "new"}`, and carries the keys typed to `cat` under a
-// terminal and its output back, and tells
-// each response to the access log; at the termination signal it stops the
-// sessions first, which closes the attached shell with 1001, then its
-// listeners at once, which close the shell no session is attached to with
-// 1001 and end the connections kept alive though the idle deadline is a
-// minute, writes the log and ends by the signal, after which nothing is
-// taken on the ports.
+// terminal and its output back, and tells each response to the access log;
+// at the termination signal it closes the attached shell and the shell no
+// session is attached to with 1001, and ends the connections kept alive
+// though the idle deadline is a minute, writes the log and ends by the
+// signal, after which nothing is taken on the ports. The order of these
+// steps is `stopsInOrder`'s.
 let servesAndEnds = Test.Case(name = "serves the site and ends in order", run = fn() = {
     let result = {
         let plainListener = plain(0);
         let tlsListener = tls("certificate.pem", "key.pem");
         let path <-
-            written("serving.json", withShell("\{plainListener}, \{tlsListener}, \{redirect}"));
+            writeConfiguration("serving.json",
+                               withShell("\{plainListener}, \{tlsListener}, \{redirect}"));
         let _ <- removed(Path("\{scratch}/access.log"));
         let #(program, ports) <- Smoke.launch(path, ["plain", "tls", "redirect"], None, 30000);
         let #(plainPort, tlsPort, redirectPort) = match ports {
@@ -679,7 +969,7 @@ let servesAndEnds = Test.Case(name = "serves the site and ends in order", run = 
 let verifiesTheCertificate = Test.Case(name = "verifies a site's certificate", run = fn() = {
     let result = {
         let tlsListener = tls("certificate.pem", "key.pem");
-        let path <- written("verified.json", withShell("\{tlsListener}, \{redirect}"));
+        let path <- writeConfiguration("verified.json", withShell("\{tlsListener}, \{redirect}"));
         let #(program, ports) <- Smoke.launch(path, ["tls", "redirect"], None, 30000);
         let #(port, redirectPort) = match ports {
             [one, two] -> #(one, two)
@@ -787,7 +1077,9 @@ let servesTheExample = Test.Case(name = "serves the example site", run = fn() = 
     let result = {
         let log = "\{scratch}/example-access.log";
         let text <- example("config.json");
-        let path <- written("example.json", logMoved(portsZeroed(String.fromUtf8Lossy(text)), log));
+        let path <-
+            writeConfiguration("example.json",
+                               logMoved(portsZeroed(String.fromUtf8Lossy(text)), log));
         let _ <- removed(Path(log));
         // the rule the configuration breaks named where it breaks one
         let config <-

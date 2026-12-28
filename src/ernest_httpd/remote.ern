@@ -25,7 +25,13 @@
 /// The address the remote address `host`, as `Tcp.remote` writes it, is
 /// counted under, the host read by `Tcp.ipAddress`: an IPv4 address as
 /// written, and an IPv6 address its first four groups in lower-case
-/// hexadecimal without leading zeros, then `::/64`. Any other text faults.
+/// hexadecimal without leading zeros, then `::/64`.
+///
+/// ### Errors
+///
+/// A text that `Tcp.ipAddress` reads as no address faults, an address with
+/// a zone among them, since `Tcp.remote` writes none: `Tcp.remote writes an
+/// IPv4 or an IPv6 address, not "localhost"`.
 export fn counted(host : String) : String =
     match Tcp.ipAddress(host) {
         Some(<<_:size(4)-bytes>>) ->

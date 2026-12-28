@@ -115,7 +115,7 @@ export fn read(path : Path, ms : Int) : Either(Error, Config) = {
     let bytes <- Either.mapLeft(Fs.read(path, ms), Unreadable);
     let text <- Either.fromOption(String.fromUtf8(bytes), Unreadable(Io.NotUtf8(bytes)));
     let config <- parse(text);
-    let _ <- files(config, ms);
+    let _ <- fileRules(config, ms);
     Right(config)
 }
 
@@ -124,12 +124,10 @@ export fn read(path : Path, ms : Int) : Either(Error, Config) = {
 export fn parse(text : String) : Either(Error, Config) = {
     let value <- Either.mapLeft(Json.parse(text), NotJson);
     let top <- objectValue("the configuration", value);
-    let _ <- members(top, "", "the configuration", fields);
-    let listeners <- elements(top, "", "listeners", listener);
-    let _ <- notEmptyArray("listeners", listeners);
+    let _ <- onlyFields(top, "", "the configuration", fields);
+    let listeners <- nonEmptyElements(top, "", "listeners", listener);
     let root <- path(top, "", "root");
-    let canonicalHost <- string(top, "", "canonical-host");
-    let _ <- notEmptyText("canonical-host", canonicalHost);
+    let canonicalHost <- nonEmptyString(top, "", "canonical-host");
     let canonicalName <- configuredHost("canonical-host", canonicalHost);
     let redirectHosts <-
         elements(top,
@@ -140,9 +138,7 @@ export fn parse(text : String) : Either(Error, Config) = {
     let limits <- limits(top);
     let contentTypes <- contentTypes(top);
     let headers <- headers(top);
-    let accessLog <- string(top, "", "access-log");
-    let _ <- notEmptyText("access-log", accessLog);
-    let accessLog = Path(accessLog);
+    let accessLog <- nonEmptyString(top, "", "access-log");
     let shell <- shell(top);
     Right(Config(=listeners,
                  =root,
@@ -152,7 +148,7 @@ export fn parse(text : String) : Either(Error, Config) = {
                  =limits,
                  =contentTypes,
                  =headers,
-                 =accessLog,
+                 accessLog = Path(accessLog),
                  =shell))
 }
 
@@ -219,47 +215,42 @@ let fields : List(String) =
 fn listener(field : String, value : Json.Value) : Either(Error, Listener) = {
     let object <- objectValue(field, value);
     let kindName <- string(object, field, "kind");
-    let #(name, own) <- match kindName {
+    // what the kind is called in a refusal, the fields it alone has, and their
+    // reading, which comes after the port's
+    let #(name, own, readKind) <- match kindName {
         "plain" ->
-            Right(#("a plain listener", []))
+            Right(#("a plain listener", [], fn() = Right(Plain)))
       | "tls" ->
-            Right(#("a tls listener", ["certificate", "key"]))
+            Right(#("a tls listener", ["certificate", "key"], fn() = {
+                      let certificate <- path(object, field, "certificate");
+                      let key <- path(object, field, "key");
+                      Right(Tls(=certificate, =key))
+                  }))
       | "redirect" ->
-            Right(#("a redirect listener", ["acme-challenge"]))
+            Right(#("a redirect listener", ["acme-challenge"], fn() = {
+                      let acmeChallenge <- path(object, field, "acme-challenge");
+                      Right(Redirect(=acmeChallenge))
+                  }))
       | _ ->
             Left(invalid(member(field, "kind"),
                          "be one of plain, tls and redirect",
                          Json.Text(kindName)))
     };
-    let _ <- members(object, field, name, ["kind", "address", "port"] <> own);
-    let address <- string(object, field, "address");
-    let _ <- notEmptyText(member(field, "address"), address);
+    let _ <- onlyFields(object, field, name, ["kind", "address", "port"] <> own);
+    let address <- nonEmptyString(object, field, "address");
     let port <- integer(object, field, "port");
-    let _ <- if port >= 0 && port <= 65535 then
-        Right(Unit)
-    else
-        Left(invalid(member(field, "port"), "be 0 to 65535", Json.Integer(port)));
-    let kind <- match kindName {
-        "tls" -> {
-            let certificate <- path(object, field, "certificate");
-            let key <- path(object, field, "key");
-            Right(Tls(=certificate, =key))
-        }
-      | "redirect" -> {
-            let acmeChallenge <- path(object, field, "acme-challenge");
-            Right(Redirect(=acmeChallenge))
-        }
-      | "plain" ->
-            Right(Plain)
-      | _ ->
-            fault("the kind was read as plain, tls or redirect above")
-    };
+    let _ <-
+        rule(port >= 0 && port <= 65535,
+             member(field, "port"),
+             "be 0 to 65535",
+             Json.Integer(port));
+    let kind <- readKind();
     Right(Listener(=kind, =address, =port))
 }
 
 fn timeouts(top : Map(String, Json.Value)) : Either(Error, Timeouts) = {
     let object <- objectField(top, "", "timeouts");
-    let _ <- members(object, "timeouts", "timeouts", ["head", "idle", "write", "file"]);
+    let _ <- onlyFields(object, "timeouts", "timeouts", ["head", "idle", "write", "file"]);
     let head <- positive(object, "timeouts", "head");
     let idle <- positive(object, "timeouts", "idle");
     let write <- positive(object, "timeouts", "write");
@@ -270,10 +261,10 @@ fn timeouts(top : Map(String, Json.Value)) : Either(Error, Timeouts) = {
 fn limits(top : Map(String, Json.Value)) : Either(Error, Limits) = {
     let object <- objectField(top, "", "limits");
     let _ <-
-        members(object,
-                "limits",
-                "limits",
-                ["request-line", "headers", "connections", "connections-per-address"]);
+        onlyFields(object,
+                   "limits",
+                   "limits",
+                   ["request-line", "headers", "connections", "connections-per-address"]);
     let requestLine <- positive(object, "limits", "request-line");
     let headers <- positive(object, "limits", "headers");
     let connections <- positive(object, "limits", "connections");
@@ -281,43 +272,61 @@ fn limits(top : Map(String, Json.Value)) : Either(Error, Limits) = {
     Right(Limits(=requestLine, =headers, =connections, =connectionsPerAddress))
 }
 
+// The content types by extension, each name a dot and an extension, in ASCII
+// lower case, as `Static` looks a file's up, and none named twice.
 fn contentTypes(top : Map(String, Json.Value)) : Either(Error, Map(String, String)) = {
     let members <- objectField(top, "", "content-types");
     let pairs <- strings(members, "content-types", fn(field, name, value) = {
-        let _ <- if beginsWith(name, '.') then
-            Right(Unit)
-        else
-            Left(invalid(field, "begin with a dot", Json.Text(name)));
-        let text <- stringValue(field, value);
-        let _ <- notEmptyText(field, text);
-        Right(#(name, text))
+        let _ <- rule(isExtension(name), field, "be a dot and an extension", Json.Text(name));
+        let _ <-
+            rule(!isRepeated(members, name),
+                 field,
+                 "not name an extension twice, whatever its case",
+                 Json.Text(name));
+        let contentType <- nonEmptyStringValue(field, value);
+        Right(#(String.toAsciiLower(name), contentType))
     });
     Right(Map.fromList(pairs))
 }
 
+// Whether the name is a dot and an extension as `Path.extension` reads one
+// of a file's name, after its last dot, and so with no other dot and no `/`;
+// each is read by its code points, a combining mark after it or not (report
+// Appendix E.14).
+fn isExtension(name : String) : Bool =
+    match String.toList(name) {
+        '.' :: extension ->
+            !List.isEmpty(extension)
+                && !List.contains(extension, '.')
+                && !List.contains(extension, '/')
+      | _ ->
+            false
+    }
+
+// Whether a member before the name, by the names' code points, has the name
+// in another case: of `X-A` and `x-a`, `x-a` is repeated, wherever the file
+// has it.
+fn isRepeated(members : Map(String, Json.Value), name : String) : Bool = {
+    let lower = String.toAsciiLower(name);
+    List.any(Map.keys(members), fn(other) = other < name && String.toAsciiLower(other) == lower)
+}
+
 // The headers, each name a token, none the server writes itself, and none
-// another's in ASCII case. Both of two names alike so break `be no other
-// header's name`, and the first by its name's code points is answered, as
-// the members are read: of `X-A` and `x-a`, `X-A`, wherever the file has it.
+// named twice in ASCII case.
 fn headers(top : Map(String, Json.Value)) : Either(Error, List(Http.Header)) = {
     let members <- objectField(top, "", "headers");
-    let names = Map.keys(members);
     strings(members, "headers", fn(field, name, value) = {
-        let lower = String.toAsciiLower(name);
-        let _ <- if !String.isEmpty(name) && List.all(String.toList(name), isTokenChar) then
-            Right(Unit)
-        else
-            Left(invalid(field, "be a token", Json.Text(name)));
-        let _ <- if List.contains(written, lower) then
-            Left(invalid(field, writtenRule, Json.Text(name)))
-        else
-            Right(Unit);
+        let _ <- rule(isToken(name), field, "be a token", Json.Text(name));
         let _ <-
-            if List.any(names,
-                        fn(other) = other != name && String.toAsciiLower(other) == lower) then
-                Left(invalid(field, "be no other header's name", Json.Text(name)))
-            else
-                Right(Unit);
+            rule(!List.contains(serverHeaders, String.toAsciiLower(name)),
+                 field,
+                 serverHeadersRule,
+                 Json.Text(name));
+        let _ <-
+            rule(!isRepeated(members, name),
+                 field,
+                 "not name a header twice, whatever its case",
+                 Json.Text(name));
         let text <- stringValue(field, value);
         Right(Http.Header(=name, value = text))
     })
@@ -326,7 +335,7 @@ fn headers(top : Map(String, Json.Value)) : Either(Error, List(Http.Header)) = {
 // The headers the server writes itself, a response's of design §5, §6, §9,
 // §11 and §14, which the configuration's may not name, in lower case, and
 // the rule that says so.
-let written : List(String) =
+let serverHeaders : List(String) =
     ["allow",
      "cache-control",
      "connection",
@@ -341,10 +350,13 @@ let written : List(String) =
      "transfer-encoding",
      "upgrade"]
 
-let writtenRule : String =
+let serverHeadersRule : String =
     "be none of Allow, Cache-Control, Connection, Content-Length, Content-Type, Date, "
         <> "Last-Modified, Location, Sec-WebSocket-Accept, Sec-WebSocket-Version, Set-Cookie, "
         <> "Transfer-Encoding and Upgrade"
+
+fn isToken(name : String) : Bool =
+    !String.isEmpty(name) && List.all(String.toList(name), isTokenChar)
 
 // A character of a token, RFC 9110's: a letter, a digit, or one of
 // !#$%&'*+-.^_`|~.
@@ -360,46 +372,41 @@ fn shell(top : Map(String, Json.Value)) : Either(Error, Option(Shell)) =
       | Some(value) -> {
             let object <- objectValue("shell", value);
             let _ <-
-                members(object,
-                        "shell",
-                        "shell",
-                        ["path",
-                         "client",
-                         "origins",
-                         "command",
-                         "most-at-once",
-                         "per-address",
-                         "starts",
-                         "lifetime",
-                         "warning",
-                         "message-limit",
-                         "hangup"]);
+                onlyFields(object,
+                           "shell",
+                           "shell",
+                           ["path",
+                            "client",
+                            "origins",
+                            "command",
+                            "most-at-once",
+                            "per-address",
+                            "starts",
+                            "lifetime",
+                            "warning",
+                            "message-limit",
+                            "hangup"]);
             let path <- shellPath(object, "path");
             let client <- shellPath(object, "client");
-            let _ <- if client == path then
-                Left(invalid("shell.client", "not be shell.path", Json.Text(client)))
-            else
-                Right(Unit);
-            let origins <- elements(object, "shell", "origins", origin);
-            let _ <- notEmptyArray("shell.origins", origins);
-            let command <- elements(object, "shell", "command", commandString);
-            let _ <- notEmptyArray("shell.command", command);
+            let _ <- rule(client != path, "shell.client", "not be shell.path", Json.Text(client));
+            let origins <- nonEmptyElements(object, "shell", "origins", origin);
+            let command <- nonEmptyElements(object, "shell", "command", commandString);
             let mostAtOnce <- positive(object, "shell", "most-at-once");
             let perAddress <- positive(object, "shell", "per-address");
             let starts <- starts(object);
             let lifetime <- positive(object, "shell", "lifetime");
             let warning <- positive(object, "shell", "warning");
             let messageLimit <- positive(object, "shell", "message-limit");
-            let _ <- if warning % 1000 == 0 then
-                Right(Unit)
-            else
-                Left(invalid("shell.warning", "be a multiple of 1000", Json.Integer(warning)));
-            let _ <- if warning * 2 <= lifetime then
-                Right(Unit)
-            else
-                Left(invalid("shell.warning",
-                             "be at most half the lifetime",
-                             Json.Integer(warning)));
+            let _ <-
+                rule(warning % 1000 == 0,
+                     "shell.warning",
+                     "be a multiple of 1000",
+                     Json.Integer(warning));
+            let _ <-
+                rule(warning * 2 <= lifetime,
+                     "shell.warning",
+                     "be at most half the lifetime",
+                     Json.Integer(warning));
             let hangup <- positive(object, "shell", "hangup");
             Right(Some(Shell(=path,
                              =client,
@@ -420,33 +427,31 @@ fn shell(top : Map(String, Json.Value)) : Either(Error, Option(Shell)) =
 // their order.
 fn commandString(field : String, value : Json.Value) : Either(Error, String) =
     if field == element("shell.command", 0) then
-        nonEmptyString(field, value)
+        nonEmptyStringValue(field, value)
     else
         stringValue(field, value)
 
 fn starts(shell : Map(String, Json.Value)) : Either(Error, Starts) = {
     let object <- objectField(shell, "shell", "starts");
-    let _ <- members(object, "shell.starts", "shell.starts", ["count", "within"]);
+    let _ <- onlyFields(object, "shell.starts", "shell.starts", ["count", "within"]);
     let count <- positive(object, "shell.starts", "count");
     let within <- positive(object, "shell.starts", "within");
     Right(Starts(=count, =within))
 }
 
-// A path of the shell's: a string that begins with / and holds only the
-// characters design §4's rule names.
+// A path of the shell's: a string that begins with /, by its first code
+// point, and holds only the characters design §4's rule names.
 fn shellPath(shell : Map(String, Json.Value), name : String) : Either(Error, String) = {
     let field = member("shell", name);
     let text <- string(shell, "shell", name);
-    let _ <- if beginsWith(text, '/') then
-        Right(Unit)
-    else
-        Left(invalid(field, "begin with /", Json.Text(text)));
-    if List.all(String.toList(text), isPathChar) then
-        Right(text)
-    else
-        Left(invalid(field,
-                     "hold only ASCII letters, digits and - . _ ~ ! $ & ' ( ) * + , ; = : @ /",
-                     Json.Text(text)))
+    let chars = String.toList(text);
+    let _ <- rule(List.get(chars, 0) == Some('/'), field, "begin with /", Json.Text(text));
+    let _ <-
+        rule(List.all(chars, isPathChar),
+             field,
+             "hold only ASCII letters, digits and - . _ ~ ! $ & ' ( ) * + , ; = : @ /",
+             Json.Text(text));
+    Right(text)
 }
 
 fn isPathChar(char : Char) : Bool =
@@ -457,7 +462,13 @@ fn isPathChar(char : Char) : Bool =
 // An origin of the shell's, a string that is an origin.
 fn origin(field : String, value : Json.Value) : Either(Error, String) = {
     let text <- stringValue(field, value);
-    if isOrigin(text) then Right(text) else Left(invalid(field, "be an origin", value))
+    let _ <-
+        rule(isOrigin(text),
+             field,
+             "be an origin as a browser writes it, http:// or https://, a host in lower case, a "
+                 <> "port where it is not the scheme's own, and nothing after",
+             value);
+    Right(text)
 }
 
 // Whether the text is an origin as a browser writes `Origin`: `http://` or
@@ -470,8 +481,8 @@ fn isOrigin(text : String) : Bool =
     }
 
 // Whether the authority is an origin's, its scheme's own port given: a host
-// `host` reads, not empty and in lower case, with no port or one of 1 to
-// 65535 that is not the scheme's own, and nothing after it; so the
+// `host` reads, not empty, in lower case and with no `%`, with no port or one
+// of 1 to 65535 that is not the scheme's own, and nothing after it; so the
 // authority is what its host and its port write, an IPv6 address in its
 // brackets and the port in digits with no leading zero, as a browser
 // writes them.
@@ -483,17 +494,22 @@ fn isOriginAuthority(authority : String, own : Int) : Bool =
                 Some(number) -> ":\{number}"
               | None -> ""
             };
-            let isOriginPort = match port {
-                Some(number) -> number >= 1 && number <= 65535 && number != own
-              | None -> true
-            };
             !String.isEmpty(host)
                 && host == String.toAsciiLower(host)
-                && isOriginPort
+                && !String.contains(host, "%")
+                && isPort(port)
+                && port != Some(own)
                 && authority == bracketed <> portText
         }
       | _ ->
             false
+    }
+
+// Whether an authority's port is one a browser connects to, or none.
+fn isPort(port : Option(Int)) : Bool =
+    match port {
+        Some(number) -> number >= 1 && number <= 65535
+      | None -> true
     }
 
 //
@@ -502,8 +518,8 @@ fn isOriginAuthority(authority : String, own : Int) : Bool =
 
 // The rules of the file system's, in the table's order: each listener's
 // files, the root, and the access log's directory and the log itself.
-fn files(config : Config, ms : Int) : Either(Error, Unit) = {
-    let _ <- List.tryFold(List.indexed(config.listeners), Unit, fn(_, #(index, listener)) = {
+fn fileRules(config : Config, ms : Int) : Either(Error, Unit) = {
+    let _ <- List.tryForEach(List.indexed(config.listeners), fn(#(index, listener)) = {
         let field = element("listeners", index);
         match listener.kind {
             Plain ->
@@ -512,35 +528,31 @@ fn files(config : Config, ms : Int) : Either(Error, Unit) = {
                 let _ <- regularFile(member(field, "certificate"), certificate, ms);
                 let _ <- readable(member(field, "certificate"), certificate, ms);
                 let entry <- regularFile(member(field, "key"), key, ms);
-                if entry.user == Os.user
-                    && Int.bitAnd(entry.mode, 0o400) != 0
-                    && Int.bitAnd(entry.mode, 0o077) == 0 then
-                    Right(Unit)
-                else
-                    Left(invalid(member(field, "key"),
-                                 "be readable by the program's user alone",
-                                 pathValue(key)))
+                let _ <-
+                    rule(isUsersAlone(entry),
+                         member(field, "key"),
+                         "be readable by the program's user alone",
+                         pathValue(key));
+                outsideRoot(member(field, "key"), key, config.root)
             }
           | Redirect(=acmeChallenge) ->
                 directory(member(field, "acme-challenge"), acmeChallenge, ms)
         }
     });
     let _ <- directory("root", config.root, ms);
-    let parent = Option.withDefault(Path.parent(config.accessLog), Path("."));
-    let _ <- match Fs.stat(parent, ms) {
-        Right(Fs.Entry(kind = Fs.Directory)) ->
-            Right(Unit)
-      | _ ->
-            Left(invalid("access-log",
-                         "stand in a directory that exists",
-                         pathValue(config.accessLog)))
-    };
-    match Fs.stat(config.accessLog, ms) {
-        Right(Fs.Entry(kind = Fs.Directory)) ->
-            Left(invalid("access-log", "name no directory", pathValue(config.accessLog)))
-      | _ ->
-            Right(Unit)
-    }
+    let log = config.accessLog;
+    let parent = Option.withDefault(Path.parent(log), Path("."));
+    let _ <-
+        rule(isDirectory(parent, ms),
+             "access-log",
+             "stand in a directory that exists",
+             pathValue(log));
+    let _ <-
+        rule(!endsInSeparator(log) && !isDirectory(log, ms),
+             "access-log",
+             "name no directory",
+             pathValue(log));
+    outsideRoot("access-log", log, config.root)
 }
 
 fn regularFile(field : String, path : Path, ms : Int) : Either(Error, Fs.Entry) =
@@ -552,16 +564,53 @@ fn regularFile(field : String, path : Path, ms : Int) : Either(Error, Fs.Entry) 
 // A file the program can read, read whole within the milliseconds; any
 // error of the read breaks the rule.
 fn readable(field : String, path : Path, ms : Int) : Either(Error, Unit) =
-    match Fs.read(path, ms) {
-        Right(_) -> Right(Unit)
-      | Left(_) -> Left(invalid(field, "be readable", pathValue(path)))
-    }
+    rule(Either.isRight(Fs.read(path, ms)), field, "be readable", pathValue(path))
+
+// Whether the file is the program's user's, who may read it, and no other
+// user may do anything with it.
+fn isUsersAlone(entry : Fs.Entry) : Bool =
+    entry.user == Os.user
+        && Int.bitAnd(entry.mode, 0o400) != 0
+        && Int.bitAnd(entry.mode, 0o077) == 0
 
 fn directory(field : String, path : Path, ms : Int) : Either(Error, Unit) =
+    rule(isDirectory(path, ms), field, "name a directory", pathValue(path))
+
+fn isDirectory(path : Path, ms : Int) : Bool =
     match Fs.stat(path, ms) {
-        Right(Fs.Entry(kind = Fs.Directory)) -> Right(Unit)
-      | _ -> Left(invalid(field, "name a directory", pathValue(path)))
+        Right(Fs.Entry(kind = Fs.Directory)) -> true
+      | _ -> false
     }
+
+// Whether the path ends in `/`, by its last code point, as `Path` reads it:
+// it names a directory, there or not, and no file is appended to by it
+// (report Appendix E.17).
+fn endsInSeparator(path : Path) : Bool =
+    List.last(String.toList(Path.toString(path))) == Some('/')
+
+// A path that does not stand under the root, whose files the site serves.
+fn outsideRoot(field : String, path : Path, root : Path) : Either(Error, Unit) =
+    rule(!isUnder(path, root), field, "not stand under root", pathValue(path))
+
+// Whether the path stands under the root, the two compared as text, their
+// links not followed.
+fn isUnder(path : Path, root : Path) : Bool =
+    Option.isSome(Path.from(resolved(path), resolved(root)))
+
+// The path made absolute from the working directory, each `.` dropped and
+// each `..` with the segment before it, where there is one after `/`, whose
+// own parent is itself.
+fn resolved(path : Path) : Path = {
+    let segments =
+        List.foldLeft(Path.split(Os.workingDirectory <> path),
+                      [],
+                      fn(acc, segment) = match segment {
+                          ".." when List.size(acc) > 1 -> List.drop(acc, 1)
+                        | "." or ".." -> acc
+                        | _ -> segment :: acc
+                      });
+    Path.join(List.reverse(segments))
+}
 
 // A path of the file as JSON writes it, the string the file gave.
 fn pathValue(path : Path) : Json.Value =
@@ -580,20 +629,25 @@ fn member(prefix : String, name : String) : String =
 fn element(field : String, index : Int) : String =
     "\{field}[\{index}]"
 
-// The object's members of no field, the first in the order of their
-// names' code points, as the rule `is no field of` the object's name.
-fn members(object : Map(String, Json.Value),
-           prefix : String,
-           name : String,
-           known : List(String)) : Either(Error, Unit) =
-    match List.filter(List.sort(Map.keys(object)), fn(key) = !List.contains(known, key)) {
-        [] ->
+// The object's members of no field refused, the first in the order of their
+// names' code points, by the rule `is no field of` the object's name.
+fn onlyFields(object : Map(String, Json.Value),
+              prefix : String,
+              name : String,
+              known : List(String)) : Either(Error, Unit) =
+    match List.find(List.sort(Map.keys(object)), fn(key) = !List.contains(known, key)) {
+        None ->
             Right(Unit)
-      | key :: _ ->
+      | Some(key) ->
             Left(Invalid(field = member(prefix, key),
                          rule = "is no field of \{name}",
                          value = None))
     }
+
+// The field's rule, which its value keeps where `isKept`, and otherwise
+// breaks, refused with it.
+fn rule(isKept : Bool, field : String, text : String, value : Json.Value) : Either(Error, Unit) =
+    if isKept then Right(Unit) else Left(invalid(field, text, value))
 
 // The field breaking the rule with the value refused, as the refusal
 // writes it, `shown`.
@@ -639,22 +693,16 @@ fn objectField(object : Map(String, Json.Value),
 // A string of the file, which holds no control character.
 fn stringValue(field : String, value : Json.Value) : Either(Error, String) =
     match value {
-        Json.Text(text) ->
-            if List.any(String.toList(text), isControl) then
-                Left(invalid(field, "hold no control character", value))
-            else
-                Right(text)
+        Json.Text(text) -> {
+            let _ <-
+                rule(!List.any(String.toList(text), isControl),
+                     field,
+                     "hold no control character",
+                     value);
+            Right(text)
+        }
       | _ ->
             Left(invalid(field, "be a string", value))
-    }
-
-// Whether the text's first code point is the character, a combining mark
-// after it or not, as a path and an extension are read (report Appendix
-// E.14).
-fn beginsWith(text : String, char : Char) : Bool =
-    match String.toList(text) {
-        first :: _ -> first == char
-      | [] -> false
     }
 
 fn isControl(char : Char) : Bool = {
@@ -662,9 +710,9 @@ fn isControl(char : Char) : Bool = {
     codePoint < 32 || codePoint == 127
 }
 
-fn nonEmptyString(field : String, value : Json.Value) : Either(Error, String) = {
+fn nonEmptyStringValue(field : String, value : Json.Value) : Either(Error, String) = {
     let text <- stringValue(field, value);
-    let _ <- notEmptyText(field, text);
+    let _ <- rule(!String.isEmpty(text), field, "not be empty", value);
     Right(text)
 }
 
@@ -674,18 +722,24 @@ fn nonEmptyString(field : String, value : Json.Value) : Either(Error, String) = 
 fn redirectHost(field : String,
                 value : Json.Value,
                 canonicalName : String) : Either(Error, String) = {
-    let text <- nonEmptyString(field, value);
+    let text <- nonEmptyStringValue(field, value);
     let name <- configuredHost(field, text);
-    if String.toAsciiLower(name) == String.toAsciiLower(canonicalName) then
-        Left(invalid(field, "not be the canonical host", value))
-    else
-        Right(text)
+    let _ <-
+        rule(String.toAsciiLower(name) != String.toAsciiLower(canonicalName),
+             field,
+             "not be the canonical host",
+             value);
+    Right(text)
 }
 
-// The host a host of the file names, `host`'s, which is not empty.
+// The host a host of the file names, `host`'s, which a browser can ask for:
+// it is not empty and holds no `%`, which a browser would have decoded, and
+// its port is one a browser connects to, or none.
 fn configuredHost(field : String, text : String) : Either(Error, String) =
-    match host(text) {
-        Some(name) when !String.isEmpty(name) -> Right(name)
+    match Uri.parseAuthority(text) {
+        Some(Uri.Authority(userinfo = None, =host, =port)) when !String.isEmpty(host)
+            && !String.contains(host, "%")
+            && isPort(port) -> Right(host)
       | _ -> Left(invalid(field, "be a host, with or without a port", Json.Text(text)))
     }
 
@@ -694,6 +748,13 @@ fn string(object : Map(String, Json.Value),
           name : String) : Either(Error, String) = {
     let value <- required(object, prefix, name);
     stringValue(member(prefix, name), value)
+}
+
+fn nonEmptyString(object : Map(String, Json.Value),
+                  prefix : String,
+                  name : String) : Either(Error, String) = {
+    let value <- required(object, prefix, name);
+    nonEmptyStringValue(member(prefix, name), value)
 }
 
 fn path(object : Map(String, Json.Value), prefix : String, name : String) : Either(Error, Path) = {
@@ -716,20 +777,9 @@ fn positive(object : Map(String, Json.Value),
             prefix : String,
             name : String) : Either(Error, Int) = {
     let int <- integer(object, prefix, name);
-    if int > 0 then
-        Right(int)
-    else
-        Left(invalid(member(prefix, name), "be above 0", Json.Integer(int)))
+    let _ <- rule(int > 0, member(prefix, name), "be above 0", Json.Integer(int));
+    Right(int)
 }
-
-fn notEmptyText(field : String, text : String) : Either(Error, Unit) =
-    if String.isEmpty(text) then
-        Left(invalid(field, "not be empty", Json.Text(text)))
-    else
-        Right(Unit)
-
-fn notEmptyArray(field : String, list : List(a)) : Either(Error, Unit) =
-    if List.isEmpty(list) then Left(invalid(field, "not be empty", Json.Array([]))) else Right(Unit)
 
 // An array's elements, each read by `read` under its element's name.
 fn elements(object : Map(String, Json.Value),
@@ -747,15 +797,28 @@ fn elements(object : Map(String, Json.Value),
     }
 }
 
+// An array's elements as `elements` reads them, at least one.
+fn nonEmptyElements(object : Map(String, Json.Value),
+                    prefix : String,
+                    name : String,
+                    read : (String, Json.Value) -> Either(Error, a)) : Either(Error, List(a)) = {
+    let list <- elements(object, prefix, name, read);
+    let _ <- rule(!List.isEmpty(list), member(prefix, name), "not be empty", Json.Array([]));
+    Right(list)
+}
+
 // An object of strings at the top, the field `name`, its members read by
-// `step` in the order of their names' code points, after `objectValue` has
-// checked every name's control characters; `step` checks the name's rule,
-// then the value's.
+// `step` in the order of their names' code points, each named from the
+// file's top by its name as JSON writes it, `headers["X-A"]`, after
+// `objectValue` has checked every name's control characters; `step` checks
+// the name's rules, then the value's.
 fn strings(members : Map(String, Json.Value),
            name : String,
            step : (String, String, Json.Value) -> Either(Error, a)) : Either(Error, List(a)) =
-    List.tryMap(List.sortBy(Map.toList(members), fn(#(key, _)) = key),
-                fn(#(key, value)) = step(member(name, key), key, value))
+    List.tryMap(List.sortBy(Map.toList(members), fn(#(key, _)) = key), fn(#(key, value)) = {
+        let keyText = shown(Json.Text(key));
+        step("\{name}[\{keyText}]", key, value)
+    })
 
 //
 // Tests
@@ -881,272 +944,405 @@ let refusesNoJson =
                              #(Left(NotJson(Json.UnexpectedEnd)),
                                Some(#("the configuration", "be an object", Some("[]"))))))
 
-// design §4: a member of no field is answered before the fields, the
-// configuration's and a listener's by its kind, the first by its name's
-// code points, and an absent field is required.
-let refusesMembers =
-    Test.Case(name = "refuses a member of no field",
-              run = fn() =
-                  Test.equal([broken(edited("\"root\":", "\"roots\":")),
-                              broken(edited("\"port\": 8080 }",
-                                            "\"port\": 8080, \"key\": \"k\" }")),
-                              broken(edited("\"head\": 10000,",
-                                            "\"head\": 10000, \"body\": 1, \"arms\": 2,")),
-                              broken(edited("\"kind\": \"plain\", ", "")),
-                              broken("{}")],
-                             [Some(#("roots", "is no field of the configuration", None)),
-                              Some(#("listeners[2].key", "is no field of a plain listener", None)),
-                              Some(#("timeouts.arms", "is no field of timeouts", None)),
-                              Some(#("listeners[2].kind", "is required", None)),
-                              Some(#("listeners", "is required", None))]))
+// A row of a table of rules: the changes made to a configuration, each the
+// JSON put at a place, named as a refusal names a field, or None where what
+// stands there is taken away, and the error it is refused with, or None
+// where it is taken.
+type Row = Row(changes : List(#(String, Option(String))), refused : Option(Error))
 
-// design §4: a value of another type than the table's breaks the rule
-// naming the type, an array's element under its index, the value refused
-// as Json.encode writes it, on one line where it is long.
-let refusesTypes =
-    Test.Case(name = "refuses a value of another type",
-              run = fn() =
-                  Test.equal([broken(edited("\"port\": 443", "\"port\": \"443\"")),
-                              broken(edited("\"port\": 443", "\"port\": 443.0")),
-                              broken(edited("\"root\": \"/home/httpd/ernest-httpd/site\"",
-                                            "\"root\": 1")),
-                              broken(edited("\"redirect-hosts\": [\"www.ernest-lang.org\", "
-                                                <> "\"ernest-lang.se\"]",
-                                            "\"redirect-hosts\": [\"www.ernest-lang.org\", 2]")),
-                              broken(edited("\"timeouts\": { \"head\": 10000, \"idle\": 60000, "
-                                                <> "\"write\": 30000, \"file\": 5000 }",
-                                            "\"timeouts\": 5")),
-                              broken(edited("\"application/wasm\"", "[]")),
-                              broken("{\"listeners\": {}}"),
-                              broken("{\"listeners\": {\"kind\": \"plain\", \"address\": "
-                                         <> "\"127.0.0.1\", \"port\": 8080, \"comment\": \"the one "
-                                         <> "listener of the site\"}}")],
-                             [Some(#("listeners[0].port", "be an integer", Some("\"443\""))),
-                              Some(#("listeners[0].port", "be an integer", Some("443.0"))),
-                              Some(#("root", "be a string", Some("1"))),
-                              Some(#("redirect-hosts[1]", "be a string", Some("2"))),
-                              Some(#("timeouts", "be an object", Some("5"))),
-                              Some(#("content-types..wasm", "be a string", Some("[]"))),
-                              Some(#("listeners", "be an array", Some("{}"))),
-                              Some(#("listeners",
-                                     "be an array",
-                                     Some("{\"address\":\"127.0.0.1\",\"comment\":\"the one "
-                                              <> "listener of the "
-                                              <> "site\",\"kind\":\"plain\",\"port\":8080}")))]))
+// The JSON at the field, refused by the field's name with the JSON.
+fn breaks(field : String, json : String, rule : String) : Row =
+    breaksAt(field, json, field, rule, json)
 
-// design §4: the rules on values: a kind, a port, a count, an empty string
-// and an empty array, an empty redirect host, a host that names userinfo,
-// an empty host or a port that is not digits, a redirect host that is the
-// canonical host, its port dropped and in ASCII case, a control character,
-// a content type's dot, a header's token and a header the server writes
-// itself, in ASCII case, a framing header's, a response's own and an
-// upgrade's, an empty access log, the shell's path, the client's path,
-// which begins with / and is not the shell's, and is required, the
-// warning, and the hangup, a value and one that is absent. The cases of a
-// host that is none are a regression test's, written after the code: they
-// do not cover every text Config.host reads as none, which readsHosts
-// holds more of.
-let refusesValues =
-    Test.Case(name = "refuses a value that breaks a rule",
-              run = fn() =
-                  Test.equal([broken(edited("\"kind\": \"plain\"", "\"kind\": \"quic\"")),
-                              broken(edited("\"port\": 8080", "\"port\": 65536")),
-                              broken(edited("\"port\": 8080", "\"port\": -1")),
-                              broken(edited("\"idle\": 60000", "\"idle\": 0")),
-                              broken(edited("\"file\": 5000", "\"file\": -5")),
-                              broken(edited("\"canonical-host\": \"ernest-lang.org\"",
-                                            "\"canonical-host\": \"\"")),
-                              broken(edited("\"listeners\": [",
-                                            "\"listeners\": [], \"unused\": [")),
-                              broken(edited("\"ernest-lang.se\"]", "\"\"]")),
-                              broken(edited("\"ernest-lang.se\"]", "\"Ernest-Lang.ORG:443\"]")),
-                              broken(edited("\"www.ernest-lang.org\"", "\"ernest-lang.org:\"")),
-                              broken(edited("\"canonical-host\": \"ernest-lang.org\"",
-                                            "\"canonical-host\": \"user@ernest-lang.org\"")),
-                              broken(edited("\"canonical-host\": \"ernest-lang.org\"",
-                                            "\"canonical-host\": \":443\"")),
-                              broken(edited("\"ernest-lang.se\"]", "\"ernest-lang.se:abc\"]")),
-                              broken(edited("\"command\": [\"podman\", \"run\", \"-it\", \"--rm\", "
-                                                <> "\"ernest-shell\"]",
-                                            "\"command\": []")),
-                              broken(edited("\"canonical-host\": \"ernest-lang.org\"",
-                                            "\"canonical-host\": \"ernest\\u0000lang.org\"")),
-                              broken(edited("\"canonical-host\": \"ernest-lang.org\"",
-                                            "\"canonical-host\": \"ernest\\u007flang.org\"")),
-                              broken(edited("\".wasm\"", "\"wasm\"")),
-                              broken(edited("\".wasm\": \"application/wasm\"", "\".wasm\": \"\"")),
-                              broken(edited("\"X-Content-Type-Options\"", "\"X Content\"")),
-                              broken(edited("\"X-Content-Type-Options\"", "\"\"")),
-                              broken(edited("\"X-Content-Type-Options\"", "\"date\"")),
-                              broken(edited("\"X-Content-Type-Options\"", "\"Transfer-ENCODING\"")),
-                              broken(edited("\"X-Content-Type-Options\"", "\"content-TYPE\"")),
-                              broken(edited("\"X-Content-Type-Options\"", "\"Set-Cookie\"")),
-                              broken(edited("\"X-Content-Type-Options\"",
-                                            "\"sec-websocket-accept\"")),
-                              broken(edited("\"/home/httpd/ernest-httpd/log/access.log\"", "\"\"")),
-                              broken(edited("\"path\": \"/shell/session\"", "\"path\": \"shell\"")),
-                              broken(edited("\"/shell/client.js\"", "\"shell/client.js\"")),
-                              broken(edited("\"/shell/client.js\"", "\"/shell/session\"")),
-                              broken(edited(" \"client\": \"/shell/client.js\",", "")),
-                              broken(edited("\"warning\": 60000", "\"warning\": 151000")),
-                              broken(edited("\"hangup\": 5000", "\"hangup\": 0")),
-                              broken(edited(", \"hangup\": 5000", ""))],
-                             [Some(#("listeners[2].kind",
-                                     "be one of plain, tls and redirect",
-                                     Some("\"quic\""))),
-                              Some(#("listeners[2].port", "be 0 to 65535", Some("65536"))),
-                              Some(#("listeners[2].port", "be 0 to 65535", Some("-1"))),
-                              Some(#("timeouts.idle", "be above 0", Some("0"))),
-                              Some(#("timeouts.file", "be above 0", Some("-5"))),
-                              Some(#("canonical-host", "not be empty", Some("\"\""))),
-                              Some(#("unused", "is no field of the configuration", None)),
-                              Some(#("redirect-hosts[1]", "not be empty", Some("\"\""))),
-                              Some(#("redirect-hosts[1]",
-                                     "not be the canonical host",
-                                     Some("\"Ernest-Lang.ORG:443\""))),
-                              Some(#("redirect-hosts[0]",
-                                     "not be the canonical host",
-                                     Some("\"ernest-lang.org:\""))),
-                              Some(#("canonical-host", hostRule, Some("\"user@ernest-lang.org\""))),
-                              Some(#("canonical-host", hostRule, Some("\":443\""))),
-                              Some(#("redirect-hosts[1]",
-                                     hostRule,
-                                     Some("\"ernest-lang.se:abc\""))),
-                              Some(#("shell.command", "not be empty", Some("[]"))),
-                              Some(#("canonical-host",
-                                     "hold no control character",
-                                     Some("\"ernest\\u0000lang.org\""))),
-                              Some(#("canonical-host",
-                                     "hold no control character",
-                                     Some("\"ernest\\u007flang.org\""))),
-                              Some(#("content-types.wasm", "begin with a dot", Some("\"wasm\""))),
-                              Some(#("content-types..wasm", "not be empty", Some("\"\""))),
-                              Some(#("headers.X Content", "be a token", Some("\"X Content\""))),
-                              Some(#("headers.", "be a token", Some("\"\""))),
-                              Some(#("headers.date", writtenByTheServer, Some("\"date\""))),
-                              Some(#("headers.Transfer-ENCODING",
-                                     writtenByTheServer,
-                                     Some("\"Transfer-ENCODING\""))),
-                              Some(#("headers.content-TYPE",
-                                     writtenByTheServer,
-                                     Some("\"content-TYPE\""))),
-                              Some(#("headers.Set-Cookie",
-                                     writtenByTheServer,
-                                     Some("\"Set-Cookie\""))),
-                              Some(#("headers.sec-websocket-accept",
-                                     writtenByTheServer,
-                                     Some("\"sec-websocket-accept\""))),
-                              Some(#("access-log", "not be empty", Some("\"\""))),
-                              Some(#("shell.path", "begin with /", Some("\"shell\""))),
-                              Some(#("shell.client", "begin with /", Some("\"shell/client.js\""))),
-                              Some(#("shell.client",
-                                     "not be shell.path",
-                                     Some("\"/shell/session\""))),
-                              Some(#("shell.client", "is required", None)),
-                              Some(#("shell.warning",
-                                     "be at most half the lifetime",
-                                     Some("151000"))),
-                              Some(#("shell.hangup", "be above 0", Some("0"))),
-                              Some(#("shell.hangup", "is required", None))]))
+// The JSON at the place, refused by the name of a field in it, with a value
+// of its own.
+fn breaksAt(place : String, json : String, field : String, rule : String, value : String) : Row =
+    Row(changes = [#(place, Some(json))],
+        refused = Some(Invalid(=field, =rule, value = Some(value))))
 
-// design §4: `shell.per-address` is a count above 0 and required, as every
-// field of the shell is, checked in the table's order, after
-// `shell.most-at-once` and before `shell.starts`.
-let refusesPerAddress =
-    Test.Case(name = "refuses a shell's per-address cap that breaks a rule",
-              run = fn() =
-                  Test.equal([broken(edited("\"per-address\": 2", "\"per-address\": 0")),
-                              broken(edited(", \"per-address\": 2", "")),
-                              broken(String.replace(edited("\"per-address\": 2",
-                                                           "\"per-address\": 0"),
-                                                    "\"most-at-once\": 10",
-                                                    "\"most-at-once\": 0")),
-                              broken(String.replace(edited("\"per-address\": 2",
-                                                           "\"per-address\": 0"),
-                                                    "\"count\": 10",
-                                                    "\"count\": 0"))],
-                             [Some(#("shell.per-address", "be above 0", Some("0"))),
-                              Some(#("shell.per-address", "is required", None)),
-                              Some(#("shell.most-at-once", "be above 0", Some("0"))),
-                              Some(#("shell.per-address", "be above 0", Some("0")))]))
+// The JSON at the place, taken.
+fn keeps(place : String, json : String) : Row =
+    Row(changes = [#(place, Some(json))], refused = None)
 
-// design §4, §11, §14: `headers` refuses Cache-Control and
-// Sec-WebSocket-Version too, in ASCII case, which the server writes itself.
-let refusesWrittenHeaders =
-    Test.Case(name = "refuses a header the server writes itself",
-              run = fn() =
-                  Test.equal([broken(edited("\"X-Content-Type-Options\"", "\"cache-control\"")),
-                              broken(edited("\"X-Content-Type-Options\"",
-                                            "\"Sec-WebSocket-VERSION\""))],
-                             [Some(#("headers.cache-control",
-                                     writtenByTheServer,
-                                     Some("\"cache-control\""))),
-                              Some(#("headers.Sec-WebSocket-VERSION",
-                                     writtenByTheServer,
-                                     Some("\"Sec-WebSocket-VERSION\"")))]))
+fn absent(field : String) : Row =
+    Row(changes = [#(field, None)],
+        refused = Some(Invalid(=field, rule = "is required", value = None)))
 
-// The example with its headers' members the JSON text given.
-fn withHeaders(text : String) : String =
-    edited("\"X-Content-Type-Options\": \"nosniff\"", text)
+// A member of no field, by the name of the object it stands in.
+fn unknown(field : String, object : String) : Row =
+    Row(changes = [#(field, Some("1"))],
+        refused = Some(Invalid(=field, rule = "is no field of \{object}", value = None)))
 
-// design §4: a header's name is no other header's name, compared in ASCII
-// case, after `be a token` and the server's own and before the value. Both
-// of two names alike break it, and the first by the names' code points is
-// answered, as the members are read, wherever the file has it; an earlier
-// member's value is answered first, and names unlike in more than case are
-// read.
-let refusesRepeatedHeaders =
-    Test.Case(name = "refuses a header named twice in ASCII case",
-              run = fn() =
-                  Test.equal(List.map(["\"X-A\": \"1\", \"x-a\": \"2\"",
-                                       "\"x-a\": \"2\", \"X-A\": \"1\"",
-                                       "\"X-Content-Type-Options\": \"nosniff\", "
-                                           <> "\"x-content-type-OPTIONS\": \"nosniff\"",
-                                       "\"X-A\": \"\\u0001\", \"x-a\": \"2\"",
-                                       "\"X-A\": \"1\", \"x-a\": \"2\", \"y\": \"\\u0001\"",
-                                       "\"A\": \"\\u0001\", \"X-A\": \"1\", \"x-a\": \"2\"",
-                                       "\"Date\": \"1\", \"date\": \"2\"",
-                                       "\"x a\": \"1\", \"X A\": \"2\"",
-                                       "\"X-A\": \"1\", \"X-A-B\": \"2\""],
-                                      fn(text) = broken(withHeaders(text))),
-                             [Some(#("headers.X-A", "be no other header's name", Some("\"X-A\""))),
-                              Some(#("headers.X-A", "be no other header's name", Some("\"X-A\""))),
-                              Some(#("headers.X-Content-Type-Options",
-                                     "be no other header's name",
-                                     Some("\"X-Content-Type-Options\""))),
-                              Some(#("headers.X-A", "be no other header's name", Some("\"X-A\""))),
-                              Some(#("headers.X-A", "be no other header's name", Some("\"X-A\""))),
-                              Some(#("headers.A",
-                                     "hold no control character",
-                                     Some("\"\\u0001\""))),
-                              Some(#("headers.Date", writtenByTheServer, Some("\"Date\""))),
-                              Some(#("headers.X A", "be a token", Some("\"X A\""))),
-                              None]))
+// The rows of an object's own rules, but for its presence: its type, a
+// member's name that holds a control character, and a member of no field,
+// here the first of two by its name's code points.
+fn objectRows(field : String) : List(Row) =
+    [breaks(field, `5`, "be an object"),
+     breaksAt("\{field}.b\u{1}", `1`, field, "hold no control character", `"b\u0001"`),
+     Row(changes = [#("\{field}.body", Some(`1`)), #("\{field}.arms", Some(`2`))],
+         refused = Some(Invalid(field = "\{field}.arms",
+                                rule = "is no field of \{field}",
+                                value = None)))]
 
-// The example with its shell's command the JSON text given.
-fn withCommand(text : String) : String =
-    edited("\"command\": [\"podman\", \"run\", \"-it\", \"--rm\", \"ernest-shell\"]",
-           "\"command\": \{text}")
+// The rows of every string of the file that is required.
+fn stringRows(field : String) : List(Row) =
+    [absent(field),
+     breaks(field, `1`, "be a string"),
+     breaks(field, `"a\u0001"`, "hold no control character")]
 
-// design §4: the shell's command's first string, the program, is not
-// empty, refused as `shell.command[0]`, after its type and its control
-// characters and before a later element's; an argument after it may be
-// empty.
-let refusesEmptyPrograms =
-    Test.Case(name = "refuses a shell's command whose program is empty",
-              run = fn() =
-                  Test.equal(#(List.map(["[\"\"]", "[\"\", \"\\u0001\"]", "[\"\\u0001\"]", "[1]"],
-                                        fn(text) = broken(withCommand(text))),
-                               Either.map(parse(withCommand("[\"podman\", \"\"]")),
-                                          fn(config) =
-                                              Option.map(config.shell, fn(shell) = shell.command))),
-                             #([Some(#("shell.command[0]", "not be empty", Some("\"\""))),
-                                Some(#("shell.command[0]", "not be empty", Some("\"\""))),
-                                Some(#("shell.command[0]",
-                                       "hold no control character",
-                                       Some("\"\\u0001\""))),
-                                Some(#("shell.command[0]", "be a string", Some("1")))],
-                               Right(Some(["podman", ""])))))
+// The rows of an integer above 0.
+fn countRows(field : String) : List(Row) =
+    [absent(field),
+     breaks(field, `"1"`, "be an integer"),
+     breaks(field, `1.0`, "be an integer"),
+     keeps(field, `300000`),
+     breaks(field, `-1`, "be above 0"),
+     breaks(field, `0`, "be above 0")]
+
+// The rules of design §4's table that are longer than a line, as the table
+// writes them.
+let hostRule : String = "be a host, with or without a port"
+
+let ownHeaderRule : String =
+    "be none of Allow, Cache-Control, Connection, Content-Length, Content-Type, Date, "
+        <> "Last-Modified, Location, Sec-WebSocket-Accept, Sec-WebSocket-Version, Set-Cookie, "
+        <> "Transfer-Encoding and Upgrade"
+
+let pathRule : String = "hold only ASCII letters, digits and - . _ ~ ! $ & ' ( ) * + , ; = : @ /"
+
+let originRule : String =
+    "be an origin as a browser writes it, http:// or https://, a host in lower case, a port where "
+        <> "it is not the scheme's own, and nothing after"
+
+// Design §4's rules but the file system's, a row or more for each: a list
+// for each field, in the order the fields are checked, its rows in the
+// order of its rules. The example's first listener is a `tls` one, its
+// second a `redirect` one and its third a `plain` one.
+let table : List(List(Row)) =
+    [[breaksAt("b\u{1}", `1`, "the configuration", "hold no control character", `"b\u0001"`),
+      unknown("body", "the configuration")],
+     [absent("listeners"),
+      breaks("listeners", `{"address":"127.0.0.1","kind":"plain"}`, "be an array"),
+      breaks("listeners", `[]`, "not be empty"),
+      breaks("listeners[0]", `5`, "be an object"),
+      breaksAt("listeners[0]",
+               `{"b\u0001": 1}`,
+               "listeners[0]",
+               "hold no control character",
+               `"b\u0001"`)],
+     stringRows("listeners[0].kind")
+         <> [breaks("listeners[0].kind", `"quic"`, "be one of plain, tls and redirect")],
+     [unknown("listeners[2].key", "a plain listener"),
+      unknown("listeners[1].certificate", "a redirect listener"),
+      unknown("listeners[0].acme-challenge", "a tls listener")],
+     stringRows("listeners[0].address") <> [breaks("listeners[0].address", `""`, "not be empty")],
+     [absent("listeners[0].port"),
+      breaks("listeners[0].port", `"443"`, "be an integer"),
+      breaks("listeners[0].port", `443.0`, "be an integer"),
+      keeps("listeners[0].port", `0`),
+      keeps("listeners[0].port", `65535`),
+      breaks("listeners[0].port", `-1`, "be 0 to 65535"),
+      breaks("listeners[0].port", `65536`, "be 0 to 65535")],
+     stringRows("listeners[0].certificate"),
+     stringRows("listeners[0].key"),
+     stringRows("listeners[1].acme-challenge"),
+     stringRows("root")
+         <> [keeps("root", `" \u0080"`),
+             breaks("root", `"\u001F"`, "hold no control character"),
+             breaks("root", `"\u007f"`, "hold no control character")],
+     stringRows("canonical-host")
+         <> [breaks("canonical-host", `""`, "not be empty"),
+             keeps("canonical-host", `"example.org:1"`),
+             keeps("canonical-host", `"example.org:65535"`),
+             keeps("canonical-host", `"example.org:"`),
+             keeps("canonical-host", `"[::1]:8443"`),
+             breaks("canonical-host", `"example.org:0"`, hostRule),
+             breaks("canonical-host", `"example.org:65536"`, hostRule),
+             breaks("canonical-host", `"example.org:abc"`, hostRule),
+             breaks("canonical-host", `"ex%61mple.org"`, hostRule),
+             breaks("canonical-host", `"user@example.org"`, hostRule),
+             breaks("canonical-host", `"::1"`, hostRule),
+             breaks("canonical-host", `":443"`, hostRule)],
+     [absent("redirect-hosts"),
+      breaks("redirect-hosts", `{}`, "be an array"),
+      keeps("redirect-hosts", `[]`),
+      breaks("redirect-hosts[1]", `2`, "be a string"),
+      breaks("redirect-hosts[1]", `"a\u0001"`, "hold no control character"),
+      breaks("redirect-hosts[1]", `""`, "not be empty"),
+      breaks("redirect-hosts[1]", `"ex%61mple.org"`, hostRule),
+      breaks("redirect-hosts[1]", `"ernest-lang.org:0"`, hostRule),
+      breaks("redirect-hosts[1]", `"ernest-lang.org:"`, "not be the canonical host"),
+      breaksAt("redirect-hosts",
+               `["Ernest-Lang.ORG:443", 2]`,
+               "redirect-hosts[0]",
+               "not be the canonical host",
+               `"Ernest-Lang.ORG:443"`)],
+     [absent("timeouts")] <> objectRows("timeouts"),
+     countRows("timeouts.head") <> [keeps("timeouts.head", `1`)],
+     countRows("timeouts.idle"),
+     countRows("timeouts.write"),
+     countRows("timeouts.file"),
+     [absent("limits")] <> objectRows("limits"),
+     countRows("limits.request-line"),
+     countRows("limits.headers"),
+     countRows("limits.connections"),
+     countRows("limits.connections-per-address"),
+     extensionRows,
+     headerRows,
+     stringRows("access-log") <> [breaks("access-log", `""`, "not be empty")],
+     [Row(changes = [#("shell", None)], refused = None)] <> objectRows("shell"),
+     stringRows("shell.path")
+         <> [breaks("shell.path", `"shell session"`, "begin with /"),
+             breaks("shell.path", `"/shell session"`, pathRule)],
+     stringRows("shell.client")
+         <> [breaks("shell.client", `"shell client"`, "begin with /"),
+             breaks("shell.client", `"/shell client"`, pathRule),
+             breaks("shell.client", `"/shell/session"`, "not be shell.path")],
+     originRows,
+     [absent("shell.command"),
+      breaks("shell.command", `"cat"`, "be an array"),
+      breaks("shell.command", `[]`, "not be empty"),
+      breaks("shell.command[0]", `1`, "be a string"),
+      breaks("shell.command[0]", `"a\u0001"`, "hold no control character"),
+      breaksAt("shell.command", `["", 1]`, "shell.command[0]", "not be empty", `""`),
+      keeps("shell.command", `["cat", ""]`),
+      breaks("shell.command[1]", `1`, "be a string"),
+      breaks("shell.command[1]", `"a\u0001"`, "hold no control character")],
+     countRows("shell.most-at-once"),
+     countRows("shell.per-address"),
+     [absent("shell.starts")] <> objectRows("shell.starts"),
+     countRows("shell.starts.count"),
+     countRows("shell.starts.within"),
+     countRows("shell.lifetime"),
+     // the warning's `be above 0`, and its own rules below, after the
+     // message limit's
+     [absent("shell.warning"),
+      breaks("shell.warning", `"1"`, "be an integer"),
+      breaks("shell.warning", `-1`, "be above 0"),
+      breaks("shell.warning", `0`, "be above 0")],
+     countRows("shell.message-limit"),
+     [keeps("shell.warning", `1000`),
+      keeps("shell.warning", `150000`),
+      breaks("shell.warning", `60500`, "be a multiple of 1000"),
+      breaks("shell.warning", `151500`, "be a multiple of 1000"),
+      breaks("shell.warning", `151000`, "be at most half the lifetime")],
+     countRows("shell.hangup")]
+
+// The rows of `content-types`: a name's rules before its value's, the names
+// by their code points.
+let extensionRows : List(Row) = {
+    let extensionRule = "be a dot and an extension";
+    let twiceRule = "not name an extension twice, whatever its case";
+    let refused =
+        fn(json, name : String, rule, value) =
+            breaksAt("content-types", json, "content-types[\{name}]", rule, value);
+    [absent("content-types"),
+     breaks("content-types", `5`, "be an object"),
+     breaksAt("content-types.b\u{1}",
+              `1`,
+              "content-types",
+              "hold no control character",
+              `"b\u0001"`),
+     keeps("content-types", `{}`),
+     keeps("content-types", `{".jpg": "a", ".jpeg": "a", ".a b": "a", ".\u0301x": "a"}`),
+     refused(`{"md": ""}`, `"md"`, extensionRule, `"md"`),
+     refused(`{"": "a"}`, `""`, extensionRule, `""`),
+     refused(`{".": "a"}`, `"."`, extensionRule, `"."`),
+     refused(`{".tar.gz": "a"}`, `".tar.gz"`, extensionRule, `".tar.gz"`),
+     refused(`{".a/b": "a"}`, `".a/b"`, extensionRule, `".a/b"`),
+     refused(`{".jpg": "", ".JPG": "a"}`, `".jpg"`, twiceRule, `".jpg"`),
+     refused(`{".md": 1}`, `".md"`, "be a string", `1`),
+     refused(`{".md": "\u0001"}`, `".md"`, "hold no control character", `"\u0001"`),
+     refused(`{".jpg": "a", ".JPG": ""}`, `".JPG"`, "not be empty", `""`)]
+}
+
+// The rows of `headers`, as those of `content-types`. The names the server
+// writes itself and a token's characters have cases of their own.
+let headerRows : List(Row) = {
+    let twiceRule = "not name a header twice, whatever its case";
+    let refused =
+        fn(json, name : String, rule, value) =
+            breaksAt("headers", json, "headers[\{name}]", rule, value);
+    [absent("headers"),
+     breaks("headers", `5`, "be an object"),
+     breaksAt("headers.b\u{1}", `1`, "headers", "hold no control character", `"b\u0001"`),
+     keeps("headers", `{}`),
+     keeps("headers", `{"X-A": "", "X-A-B": ""}`),
+     refused(`{"": ""}`, `""`, "be a token", `""`),
+     refused(`{"X A": 1, "x a": ""}`, `"X A"`, "be a token", `"X A"`),
+     refused(`{"Date": 1, "date": ""}`, `"Date"`, ownHeaderRule, `"Date"`),
+     refused(`{"x-a": 1, "X-A": ""}`, `"x-a"`, twiceRule, `"x-a"`),
+     refused(`{"x-a": "", "X-A": 1}`, `"X-A"`, "be a string", `1`),
+     refused(`{"X-A": "\u0001"}`, `"X-A"`, "hold no control character", `"\u0001"`)]
+}
+
+// The rows of `shell.origins`. That a port with no digits and one with a
+// zero before them are none a browser writes is the code's reading of the
+// rule, which design §4 does not spell out.
+let originRows : List(Row) =
+    [absent("shell.origins"),
+     breaks("shell.origins", `"https://example.org"`, "be an array"),
+     breaks("shell.origins", `[]`, "not be empty"),
+     breaks("shell.origins[0]", `2`, "be a string"),
+     breaks("shell.origins[0]", `"https://a\u0001"`, "hold no control character"),
+     keeps("shell.origins", `["https://example.org", "http://localhost:8080", "http://[::1]:1"]`),
+     keeps("shell.origins", `["https://example.org:80", "http://example.org:443"]`),
+     keeps("shell.origins", `["http://127.0.0.1:65535"]`),
+     breaksAt("shell.origins",
+              `["http://[::1]", "http://[::1"]`,
+              "shell.origins[1]",
+              originRule,
+              `"http://[::1"`)]
+        <> List.map([`""`,
+                     `"*"`,
+                     `"null"`,
+                     `"example.org"`,
+                     `"ftp://example.org"`,
+                     `"HTTPS://example.org"`,
+                     `"https://Example.org"`,
+                     `"https://example.org/"`,
+                     `"https://example.org?a"`,
+                     `"https://example.org:443"`,
+                     `"http://example.org:80"`,
+                     `"https://user@example.org"`,
+                     `"https://ex%61mple.org"`,
+                     `"https://"`,
+                     `"https://:8443"`,
+                     `"https://example.org:"`,
+                     `"https://example.org:08443"`,
+                     `"http://localhost:0"`,
+                     `"http://localhost:65536"`],
+                    fn(json) = breaks("shell.origins[0]", json, originRule))
+
+// The example with the changes made, one after the other.
+fn changed(changes : List(#(String, Option(String)))) : String =
+    Json.encode(List.foldLeft(changes,
+                              jsonOf(example),
+                              fn(value, #(place, json)) =
+                                  replaced(value, steps(place), Option.map(json, jsonOf))))
+
+fn jsonOf(text : String) : Json.Value =
+    match Json.parse(text) {
+        Right(value) ->
+            value
+      | Left(error) -> {
+            let errorText = Json.errorText(error);
+            fault("\{text}: \{errorText}")
+        }
+    }
+
+// The names and the indexes that lead to a place, `listeners[0].port`.
+fn steps(place : String) : List(String) =
+    String.split(place |> String.replace("[", ".") |> String.replace("]", ""), ".")
+
+// The value with another where the steps lead, or None there.
+fn replaced(value : Json.Value, steps : List(String), json : Option(Json.Value)) : Json.Value =
+    match #(value, steps, json) {
+        #(_, [], Some(new)) ->
+            new
+      | #(Json.Object(members), [name], None) ->
+            Json.Object(Map.remove(members, name))
+      | #(Json.Object(members), name :: rest, _) -> {
+            let old = Option.withDefault(Map.get(members, name), Json.Null);
+            Json.Object(Map.put(members, name, replaced(old, rest, json)))
+        }
+      | #(Json.Array(elements), step :: rest, _) ->
+            Json.Array(List.map(List.indexed(elements),
+                                fn(#(index, old)) =
+                                    if Int.toString(index) == step then
+                                        replaced(old, rest, json)
+                                    else
+                                        old))
+      | _ -> {
+            let text = Json.encode(value);
+            fault("nothing to change in \{text}")
+        }
+    }
+
+// The rows whose configurations `load` answers otherwise than they say,
+// each with the error it answers.
+fn unlike(rows : List(Row),
+          load : (String) -> Either(Error, Config)) : List(#(Row, Option(Error))) =
+    List.filterMap(rows, fn(row) = {
+        let refused = refusal(load(changed(row.changes)));
+        if refused == row.refused then None else Some(#(row, refused))
+    })
+
+fn refusal(loaded : Either(Error, Config)) : Option(Error) =
+    match loaded {
+        Left(error) -> Some(error)
+      | Right(_) -> None
+    }
+
+// For each two neighbors of a table's lists, the last row the first is
+// refused by with the first the second is, which the first answers.
+fn neighbors(table : List(List(Row))) : List(Row) = {
+    let refused = List.map(table, fn(rows) = List.filter(rows, fn(row) = row.refused != None));
+    List.filterMap(List.zip(refused, List.drop(refused, 1)),
+                   fn(#(rows, next)) = match #(List.last(rows), List.get(next, 0)) {
+                       #(Some(row), Some(other)) ->
+                           Some(Row(changes = row.changes <> other.changes, refused = row.refused))
+                     | _ ->
+                           None
+                   })
+}
+
+// design §4: each rule of the table but the file system's, refused by the
+// field's name, the rule's text and the value as JSON writes it.
+let holdsTheTable =
+    Test.Case(name = "holds each rule of the table",
+              run = fn() = Test.equal(unlike(List.flatMap(table, fn(rows) = rows), parse), []))
+
+// design §4: of two fields that break a rule, the first in the table's
+// order is answered.
+let holdsTheOrder =
+    Test.Case(name = "answers the first rule broken, in the table's order",
+              run = fn() = Test.equal(unlike(neighbors(table), parse), []))
+
+// design §4, §5, §11, §14: each header the server writes itself is refused
+// for `headers`, in capitals and in lower case, the names those of the
+// rule's own text.
+let refusesOwnHeaders = Test.Case(name = "refuses a header the server writes itself", run = fn() = {
+    let names =
+        ownHeaderRule
+            |> String.replace("be none of ", "")
+            |> String.replace(" and ", ", ")
+            |> String.split(", ");
+    let written = List.flatMap(names, fn(name) = [String.toUpper(name), String.toLower(name)]);
+    Test.equal(#(List.size(names), List.filter(written, isHeaderName)), #(13, []))
+})
+
+// Whether `parse` takes a header of the name.
+fn isHeaderName(name : String) : Bool =
+    takes("headers", Json.Object(Map.fromList([#(name, Json.Text(""))])))
+
+// Whether `parse` takes the value at the place.
+fn takes(place : String, value : Json.Value) : Bool =
+    Either.isRight(parse(changed([#(place, Some(Json.encode(value)))])))
+
+// design §4: the characters a header's name may hold, a token's of RFC
+// 9110, and those a path of the shell's may, of every ASCII character that
+// is no control character and one beyond them.
+let namesTheCharacters =
+    Test.Case(name = "takes the characters a header's name and a path may hold", run = fn() = {
+        let chars = List.filterMap(List.range(0x20, 0x7E) <> [0xE9], Char.fromCodePoint);
+        let taken = fn(isTaken) = String.fromList(List.filter(chars, isTaken));
+        Test.equal(#(taken(fn(char) = isHeaderName("X\{char}")),
+                     taken(fn(char) = takes("shell.path", Json.Text("/\{char}"))),
+                     taken(fn(char) = takes("shell.client", Json.Text("/\{char}")))),
+                   #("!#$%&'*+-.0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxyz|~",
+                     "!$&'()*+,-./0123456789:;=@ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz~",
+                     "!$&'()*+,-./0123456789:;=@ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz~"))
+    })
+
+// design §4: an extension is read in ASCII lower case, its type as it is
+// written, and its dot and its characters by their code points, a combining
+// mark among them, as `Path` reads them.
+let readsExtensions = Test.Case(name = "reads an extension in lower case", run = fn() = {
+    let text = changed([#("content-types", Some(`{".JPG": "Image/JPEG", ".\u0301X": "a/b"}`))]);
+    Test.equal(Either.map(parse(text), fn(config) = config.contentTypes),
+               Right(Map.fromList([#(".jpg", "Image/JPEG"), #(".\u{301}x", "a/b")])))
+})
 
 // design §4: a member's name that holds a control character is answered
 // before every other rule of its object, a member of no field and a
@@ -1213,205 +1409,6 @@ let refusesRepeatedMembers =
                                                                                     column = 12))),
                                      "the member \"d\\u{7F}\" named again at line 10, column 12"))]))
 
-// design §4: `shell.warning` is a multiple of 1000, after each `be above 0`
-// of its row and before `be at most half the lifetime`, which takes half
-// the lifetime, 150000 of 300000, and refuses a second more.
-let refusesWarnings =
-    Test.Case(name = "refuses a warning that is no whole second",
-              run = fn() =
-                  Test.equal([broken(edited("\"warning\": 60000", "\"warning\": 60500")),
-                              broken(edited("\"warning\": 60000", "\"warning\": 0")),
-                              broken(edited("\"warning\": 60000", "\"warning\": 151500")),
-                              broken(String.replace(edited("\"warning\": 60000",
-                                                           "\"warning\": 60500"),
-                                                    "\"message-limit\": 65536",
-                                                    "\"message-limit\": 0")),
-                              broken(edited("\"warning\": 60000", "\"warning\": 150000")),
-                              broken(edited("\"warning\": 60000", "\"warning\": 151000"))],
-                             [Some(#("shell.warning", "be a multiple of 1000", Some("60500"))),
-                              Some(#("shell.warning", "be above 0", Some("0"))),
-                              Some(#("shell.warning", "be a multiple of 1000", Some("151500"))),
-                              Some(#("shell.message-limit", "be above 0", Some("0"))),
-                              None,
-                              Some(#("shell.warning",
-                                     "be at most half the lifetime",
-                                     Some("151000")))]))
-
-// The example with its shell's origins the JSON text given.
-fn withOrigins(text : String) : String =
-    edited("\"origins\": [\"https://ernest-lang.org\"]", "\"origins\": \{text}")
-
-// design §4: `shell.origins` is an array, not empty, of origins as a
-// browser writes `Origin`: `http://` or `https://`, a host Config.host
-// reads, in lower case, with a port, where there is one, of 1 to 65535 and
-// not its scheme's own, and nothing after it, each element's type and
-// control characters before its rule. The empty port and the port's
-// leading zero are the code's reading of "as a browser writes Origin",
-// which §4 does not spell out.
-let refusesOrigins = Test.Case(name = "refuses an origin that is none", run = fn() = {
-    let accepted =
-        "[\"https://ernest-lang.org\", \"http://localhost:8080\", \"https://ernest-lang.org:80\", "
-            <> "\"http://[::1]:8443\", \"http://127.0.0.1\", \"http://localhost:65535\", "
-            <> "\"https://localhost:1\"]";
-    Test.equal(#(List.map(["[]",
-                           "\"https://ernest-lang.org\"",
-                           "[\"https://ernest-lang.org\", 2]",
-                           "[\"https://ernest\\u0000lang.org\"]",
-                           "[\"\"]",
-                           "[\"ernest-lang.org\"]",
-                           "[\"ftp://ernest-lang.org\"]",
-                           "[\"HTTPS://ernest-lang.org\"]",
-                           "[\"https://Ernest-Lang.org\"]",
-                           "[\"https://ernest-lang.org/\"]",
-                           "[\"https://ernest-lang.org?a\"]",
-                           "[\"https://ernest-lang.org:443\"]",
-                           "[\"http://ernest-lang.org:80\"]",
-                           "[\"https://user@ernest-lang.org\"]",
-                           "[\"https://\"]",
-                           "[\"https://:8443\"]",
-                           "[\"https://ernest-lang.org:\"]",
-                           "[\"https://ernest-lang.org:08443\"]",
-                           "[\"http://localhost:0\"]",
-                           "[\"http://localhost:70000\"]",
-                           "[\"http://[::1]\", \"http://[::1\"]"],
-                          fn(text) = broken(withOrigins(text))),
-                 Either.map(parse(withOrigins(accepted)),
-                            fn(config) = Option.map(config.shell, fn(shell) = shell.origins))),
-               #([Some(#("shell.origins", "not be empty", Some("[]"))),
-                  Some(#("shell.origins", "be an array", Some("\"https://ernest-lang.org\""))),
-                  Some(#("shell.origins[1]", "be a string", Some("2"))),
-                  Some(#("shell.origins[0]",
-                         "hold no control character",
-                         Some("\"https://ernest\\u0000lang.org\""))),
-                  Some(#("shell.origins[0]", "be an origin", Some("\"\""))),
-                  Some(#("shell.origins[0]", "be an origin", Some("\"ernest-lang.org\""))),
-                  Some(#("shell.origins[0]", "be an origin", Some("\"ftp://ernest-lang.org\""))),
-                  Some(#("shell.origins[0]", "be an origin", Some("\"HTTPS://ernest-lang.org\""))),
-                  Some(#("shell.origins[0]", "be an origin", Some("\"https://Ernest-Lang.org\""))),
-                  Some(#("shell.origins[0]", "be an origin", Some("\"https://ernest-lang.org/\""))),
-                  Some(#("shell.origins[0]",
-                         "be an origin",
-                         Some("\"https://ernest-lang.org?a\""))),
-                  Some(#("shell.origins[0]",
-                         "be an origin",
-                         Some("\"https://ernest-lang.org:443\""))),
-                  Some(#("shell.origins[0]",
-                         "be an origin",
-                         Some("\"http://ernest-lang.org:80\""))),
-                  Some(#("shell.origins[0]",
-                         "be an origin",
-                         Some("\"https://user@ernest-lang.org\""))),
-                  Some(#("shell.origins[0]", "be an origin", Some("\"https://\""))),
-                  Some(#("shell.origins[0]", "be an origin", Some("\"https://:8443\""))),
-                  Some(#("shell.origins[0]", "be an origin", Some("\"https://ernest-lang.org:\""))),
-                  Some(#("shell.origins[0]",
-                         "be an origin",
-                         Some("\"https://ernest-lang.org:08443\""))),
-                  Some(#("shell.origins[0]", "be an origin", Some("\"http://localhost:0\""))),
-                  Some(#("shell.origins[0]", "be an origin", Some("\"http://localhost:70000\""))),
-                  Some(#("shell.origins[1]", "be an origin", Some("\"http://[::1\"")))],
-                 Right(Some(["https://ernest-lang.org",
-                             "http://localhost:8080",
-                             "https://ernest-lang.org:80",
-                             "http://[::1]:8443",
-                             "http://127.0.0.1",
-                             "http://localhost:65535",
-                             "https://localhost:1"]))))
-})
-
-// The rule of design §4's table on the shell's paths, as the table writes
-// it.
-let pathRule : String = "hold only ASCII letters, digits and - . _ ~ ! $ & ' ( ) * + , ; = : @ /"
-
-// design §4: `shell.path` and `shell.client` each hold only the characters
-// the rule names, after `begin with /`, and the client's `not be
-// shell.path` stays last; a path of every character the rule allows is
-// read.
-let refusesShellPaths =
-    Test.Case(name = "refuses a shell's path of another character",
-              run = fn() =
-                  Test.equal(#([broken(edited("\"/shell/session\"", "\"/shell session\"")),
-                                broken(edited("\"/shell/session\"", "\"/shell%20session\"")),
-                                broken(edited("\"/shell/session\"", "\"/sh\\u00e9ll\"")),
-                                broken(edited("\"/shell/session\"", "\"shell session\"")),
-                                broken(edited("\"/shell/client.js\"", "\"/shell/client.js?v=1\"")),
-                                broken(edited("\"/shell/client.js\"", "\"/shell#client\"")),
-                                broken(edited("\"/shell/client.js\"", "\"shell client\"")),
-                                broken(edited("\"/shell/client.js\"", "\"/shell/session\""))],
-                               Either.map(parse(edited("\"/shell/session\"",
-                                                       "\"/Az09-._~!$&'()*+,;=:@/\"")),
-                                          fn(config) =
-                                              Option.map(config.shell, fn(shell) = shell.path))),
-                             #([Some(#("shell.path", pathRule, Some("\"/shell session\""))),
-                                Some(#("shell.path", pathRule, Some("\"/shell%20session\""))),
-                                Some(#("shell.path", pathRule, Some("\"/sh\u{e9}ll\""))),
-                                Some(#("shell.path", "begin with /", Some("\"shell session\""))),
-                                Some(#("shell.client", pathRule, Some("\"/shell/client.js?v=1\""))),
-                                Some(#("shell.client", pathRule, Some("\"/shell#client\""))),
-                                Some(#("shell.client", "begin with /", Some("\"shell client\""))),
-                                Some(#("shell.client",
-                                       "not be shell.path",
-                                       Some("\"/shell/session\"")))],
-                               Right(Some("/Az09-._~!$&'()*+,;=:@/")))))
-
-// The rule of design §4's table on a host of the file, as the table writes
-// it.
-let hostRule : String = "be a host, with or without a port"
-
-// The rule of design §4's table on a header the server writes itself, as
-// the table writes it.
-let writtenByTheServer : String =
-    "be none of Allow, Cache-Control, Connection, Content-Length, Content-Type, Date, "
-        <> "Last-Modified, Location, Sec-WebSocket-Accept, Sec-WebSocket-Version, Set-Cookie, "
-        <> "Transfer-Encoding and Upgrade"
-
-// design §4: the fields are checked in the table's order, a row's rules in
-// theirs: a bad port before a bad root, a listener before the next, an
-// empty canonical host before its being a host and before a redirect
-// host, a redirect host's emptiness and its being a host before its being
-// the canonical host, the warning at most half the lifetime after the
-// message limit's, and the hangup after the warning. The host rule's place
-// is a regression test's case, written after the code.
-let checksInOrder =
-    Test.Case(name = "answers the first rule broken",
-              run = fn() =
-                  Test.equal([broken(String.replace(edited("\"port\": 443", "\"port\": -1"),
-                                                    "\"root\": \"/home/httpd/ernest-httpd/site\"",
-                                                    "\"root\": 1")),
-                              broken(String.replace(edited("\"port\": 443", "\"port\": -1"),
-                                                    "\"port\": 80",
-                                                    "\"port\": -1")),
-                              broken(String.replace(edited("\"canonical-host\": "
-                                                               <> "\"ernest-lang.org\"",
-                                                           "\"canonical-host\": \"\""),
-                                                    "\"ernest-lang.se\"]",
-                                                    "\"\"]")),
-                              broken(edited("\"redirect-hosts\": [\"www.ernest-lang.org\", "
-                                                <> "\"ernest-lang.se\"]",
-                                            "\"redirect-hosts\": [\"\", \"ernest-lang.org\"]")),
-                              broken(edited("\"redirect-hosts\": [\"www.ernest-lang.org\", "
-                                                <> "\"ernest-lang.se\"]",
-                                            "\"redirect-hosts\": [\"user@ernest-lang.org\"]")),
-                              broken(String.replace(edited("\"warning\": 60000",
-                                                           "\"warning\": 151000"),
-                                                    "\"message-limit\": 65536",
-                                                    "\"message-limit\": 0")),
-                              broken(String.replace(edited("\"warning\": 60000",
-                                                           "\"warning\": 151000"),
-                                                    "\"hangup\": 5000",
-                                                    "\"hangup\": 0"))],
-                             [Some(#("listeners[0].port", "be 0 to 65535", Some("-1"))),
-                              Some(#("listeners[0].port", "be 0 to 65535", Some("-1"))),
-                              Some(#("canonical-host", "not be empty", Some("\"\""))),
-                              Some(#("redirect-hosts[0]", "not be empty", Some("\"\""))),
-                              Some(#("redirect-hosts[0]",
-                                     hostRule,
-                                     Some("\"user@ernest-lang.org\""))),
-                              Some(#("shell.message-limit", "be above 0", Some("0"))),
-                              Some(#("shell.warning",
-                                     "be at most half the lifetime",
-                                     Some("151000")))]))
-
 // design §4, §9: the host an authority names, as Uri.Authority holds it,
 // its case kept, its port dropped, an empty one among them, and an IPv6
 // address without its brackets, an empty host among them; None for a text
@@ -1447,15 +1444,6 @@ let readsHosts =
                               None,
                               None,
                               None]))
-
-// design §4: a name's dot and a path's `/` are its first code points,
-// though a combining mark follows them, as `Path` reads them.
-let readsCodePoints =
-    Test.Case(name = "reads a first character by its code point",
-              run = fn() =
-                  Test.equal(Either.map(parse(edited("\".wasm\"", "\".\\u0301x\"")),
-                                        fn(config) = Map.keys(config.contentTypes)),
-                             Right([".\u{301}x"])))
 
 // design §4: the errors in words: a file that cannot be read, a rule
 // broken by a value, the field, must, the rule and the value, a field
@@ -1501,151 +1489,174 @@ let writesJsonErrors =
 // The scratch directory the tests of `read` write under.
 let scratch : String = "build/scratch/config"
 
-// The example written against the scratch directory: the root and the
-// challenge's directories there, the certificate and the key files, the
-// key the user's alone, and the access log in it.
-fn prepared() : Either(Io.Error, String) = {
-    let _ <- Fs.makeDir(Path("\{scratch}/site"), 5000);
-    let _ <- Fs.makeDir(Path("\{scratch}/acme"), 5000);
-    let _ <- Fs.write(Path("\{scratch}/fullchain.pem"), <<>>, 5000);
-    let _ <- Fs.write(Path("\{scratch}/privkey.pem"), <<>>, 5000);
-    let _ <- Fs.setMode(Path("\{scratch}/privkey.pem"), 0o600, 5000);
-    Right(example
-              |> String.replace("/home/httpd/ernest-httpd/node", scratch)
-              |> String.replace("/home/httpd/ernest-httpd/acme", "\{scratch}/acme")
-              |> String.replace("/home/httpd/ernest-httpd/site", "\{scratch}/site")
-              |> String.replace("/home/httpd/ernest-httpd/log/access.log", "\{scratch}/access.log"))
+// The changes of the example that name what `prepare` makes.
+let scratchFiles : List(#(String, Option(String))) =
+    [#("listeners[0].certificate", Some(`"build/scratch/config/chain.pem"`)),
+     #("listeners[0].key", Some(`"build/scratch/config/key-600.pem"`)),
+     #("listeners[1].acme-challenge", Some(`"build/scratch/config/acme"`)),
+     #("root", Some(`"build/scratch/config/site"`)),
+     #("access-log", Some(`"build/scratch/config/access.log"`))]
+
+// The directories, the certificate, and a key of each mode the rows name,
+// under the scratch directory.
+fn prepare() : Either(Io.Error, Unit) = {
+    let _ <-
+        List.tryForEach(["site/log", "site-old", "acme"],
+                        fn(name) = Fs.makeDir(Path("\{scratch}/\{name}"), 5000));
+    List.tryForEach([#("chain.pem", 0o644),
+                     #("closed.pem", 0o000),
+                     #("site/key.pem", 0o600),
+                     #("site-old/key.pem", 0o600),
+                     #("key-600.pem", 0o600),
+                     #("key-400.pem", 0o400),
+                     #("key-200.pem", 0o200),
+                     #("key-640.pem", 0o640),
+                     #("key-620.pem", 0o620),
+                     #("key-610.pem", 0o610),
+                     #("key-604.pem", 0o604),
+                     #("key-602.pem", 0o602),
+                     #("key-601.pem", 0o601)],
+                    fn(#(name, mode)) = {
+                        let file = Path("\{scratch}/\{name}");
+                        // one an earlier run closed is opened, to be written
+                        let _ = Fs.setMode(file, 0o600, 5000);
+                        let _ <- Fs.write(file, <<>>, 5000);
+                        Fs.setMode(file, mode, 5000)
+                    })
 }
 
-// The first field that breaks a rule when the text is written to the
-// scratch directory and read from there, the rule and the value refused,
-// or the error that is no Invalid.
-fn brokenFile(text : String) : Either(Error, Option(#(String, String, Option(String)))) = {
+// The path of the scratch directory at the field, refused with it.
+fn breaksFile(field : String, name : String, rule : String) : Row =
+    breaks(field, "\"\{scratch}/\{name}\"", rule)
+
+fn keepsFile(field : String, name : String) : Row =
+    keeps(field, "\"\{scratch}/\{name}\"")
+
+// Design §4's rules of the file system's, as `table` has the others. The
+// unreadable certificate's rows assume that the tests are not run by root,
+// who may read any file.
+let fileTable : List(List(Row)) = {
+    let certificate = "listeners[0].certificate";
+    let key = "listeners[0].key";
+    let challenge = "listeners[1].acme-challenge";
+    let keyRule = "be readable by the program's user alone";
+    let underRule = "not stand under root";
+    [[breaksFile(certificate, "none.pem", "name a regular file"),
+      breaksFile(certificate, "site", "name a regular file"),
+      breaksFile(certificate, "closed.pem", "be readable")],
+     [breaksFile(key, "none.pem", "name a regular file"),
+      breaksFile(key, "site", "name a regular file"),
+      keepsFile(key, "key-400.pem"),
+      breaksFile(key, "key-200.pem", keyRule),
+      breaksFile(key, "key-640.pem", keyRule),
+      breaksFile(key, "key-620.pem", keyRule),
+      breaksFile(key, "key-610.pem", keyRule),
+      breaksFile(key, "key-604.pem", keyRule),
+      breaksFile(key, "key-602.pem", keyRule),
+      breaksFile(key, "key-601.pem", keyRule),
+      keepsFile(key, "site-old/key.pem"),
+      breaksFile(key, "site/key.pem", underRule)],
+     [breaksFile(challenge, "none", "name a directory"),
+      breaksFile(challenge, "chain.pem", "name a directory")],
+     [breaksFile("root", "none", "name a directory"),
+      breaksFile("root", "chain.pem", "name a directory")],
+     [breaksFile("access-log", "none/access.log", "stand in a directory that exists"),
+      breaksFile("access-log", "none/new/", "stand in a directory that exists"),
+      breaksFile("access-log", "chain.pem/access.log", "stand in a directory that exists"),
+      breaksFile("access-log", "acme", "name no directory"),
+      breaksFile("access-log", "acme/", "name no directory"),
+      breaksFile("access-log", "new/", "name no directory"),
+      breaksFile("access-log", "site/log", "name no directory"),
+      keepsFile("access-log", "site-old/access.log"),
+      keepsFile("access-log", "site/../access.log"),
+      keepsFile("access-log", "site/log/../../access.log"),
+      keepsFile("access-log", "site/./../site-old/./access.log"),
+      breaksFile("access-log", "site/access.log", underRule),
+      breaksFile("access-log", "site/log/access.log", underRule),
+      breaksFile("access-log", "site/log/../access.log", underRule),
+      breaksFile("access-log", "acme/../site/access.log", underRule),
+      breaksFile("access-log", "./site/access.log", underRule)]]
+}
+
+// A site's root and a listener's key, each a path, and whether the key
+// stands under the root.
+fn keyAndRoot(root : String, key : String, isUnder : Bool) : Row = {
+    let keyText = Json.encode(Json.Text(key));
+    let refused = if isUnder then
+        Some(Invalid(field = "listeners[0].key",
+                     rule = "not stand under root",
+                     value = Some(keyText)))
+    else
+        None;
+    Row(changes = [#("root", Some(Json.encode(Json.Text(root)))),
+                   #("listeners[0].key", Some(keyText))],
+        =refused)
+}
+
+// Roots and keys of which neither path begins with the other's text, and
+// one that does and names another directory: with a `/` at the end, from
+// the working directory and from `/`, by a `..`, and by more of them than
+// there are directories above, which stay at `/`.
+let rootRows : List(Row) = {
+    let absolute = Path.toString(Os.workingDirectory <> Path(scratch));
+    [keyAndRoot("\{scratch}/site/", "\{scratch}/site/key.pem", true),
+     keyAndRoot("\{scratch}/site/", "\{scratch}/site-old/key.pem", false),
+     keyAndRoot("\{scratch}/acme/../site", "\{scratch}/site/key.pem", true),
+     keyAndRoot("\{absolute}/site", "\{scratch}/site/key.pem", true),
+     keyAndRoot("\{absolute}/site", "\{scratch}/key-600.pem", false),
+     keyAndRoot("\{scratch}/site", "\{absolute}/site/key.pem", true),
+     keyAndRoot("\{scratch}/site", "\{absolute}/key-600.pem", false),
+     keyAndRoot("\{scratch}/site", "/../..\{absolute}/site/key.pem", true),
+     keyAndRoot("/../..\{absolute}/site", "\{scratch}/site/key.pem", true),
+     keyAndRoot(".", "\{scratch}/key-600.pem", true),
+     keyAndRoot("/", "\{scratch}/key-600.pem", true)]
+}
+
+// The text as `read` reads it, from a file under the scratch directory.
+fn readText(text : String) : Either(Error, Config) = {
     let file = Path("\{scratch}/config.json");
     let _ <- Either.mapLeft(Fs.write(file, String.toUtf8(text), 5000), Unreadable);
-    match read(file, 5000) {
-        Right(_) -> Right(None)
-      | Left(Invalid(=field, =rule, =value)) -> Right(Some(#(field, rule, value)))
-      | Left(error) -> Left(error)
-    }
+    read(file, 5000)
 }
 
-// A path under the scratch directory as the refusal writes it, a JSON
-// string.
-fn scratchValue(name : String) : Option(String) =
-    Some("\"\{scratch}/\{name}\"")
-
-// design §4: read checks the file system's rules after the rest, the
-// certificate and the key regular files, the certificate readable, the
-// key the user's alone, which a mode others may read and one its user may
-// not read both break, the challenge's directory and the root
-// directories, and the access log's directory there, in the table's
-// order, an unreadable certificate before a root that is none, and an
-// empty access log before them all; a file that keeps every rule is read
-// whole. The certificate's case assumes the tests run as no root, which
-// reads any file.
-let readsFiles =
-    Test.Case(name = "reads the file and checks the file system's rules",
-              run = fn() = match prepared() {
-                  Right(text) -> {
-                      let key = Path("\{scratch}/privkey.pem");
-                      let chain = Path("\{scratch}/fullchain.pem");
-                      let kept = brokenFile(text);
-                      let _ = Fs.setMode(key, 0o640, 5000);
-                      let loose = brokenFile(text);
-                      let _ = Fs.setMode(key, 0o000, 5000);
-                      let closed = brokenFile(text);
-                      let _ = Fs.setMode(key, 0o600, 5000);
-                      let _ = Fs.setMode(chain, 0o000, 5000);
-                      let unreadable = brokenFile(text);
-                      let unreadableBeforeRoot =
-                          brokenFile(String.replace(text, "\{scratch}/site", "\{scratch}/none"));
-                      let _ = Fs.setMode(chain, 0o644, 5000);
-                      Test.equal([kept,
-                                  loose,
-                                  closed,
-                                  unreadable,
-                                  unreadableBeforeRoot,
-                                  brokenFile(String.replace(text,
-                                                            "\{scratch}/fullchain.pem",
-                                                            "\{scratch}/nothing.pem")),
-                                  brokenFile(String.replace(text,
-                                                            "\{scratch}/fullchain.pem",
-                                                            "\{scratch}/site")),
-                                  brokenFile(String.replace(text,
-                                                            "\{scratch}/acme",
-                                                            "\{scratch}/none")),
-                                  brokenFile(String.replace(text,
-                                                            "\{scratch}/site",
-                                                            "\{scratch}/privkey.pem")),
-                                  brokenFile(String.replace(text,
-                                                            "\{scratch}/access.log",
-                                                            "\{scratch}/none/access.log")),
-                                  brokenFile(String.replace(String.replace(text,
-                                                                           "\"port\": 443",
-                                                                           "\"port\": -1"),
-                                                            "\{scratch}/site",
-                                                            "\{scratch}/none")),
-                                  brokenFile(String.replace(String.replace(text,
-                                                                           "\{scratch}/access.log",
-                                                                           ""),
-                                                            "\{scratch}/site",
-                                                            "\{scratch}/none"))],
-                                 [Right(None),
-                                  Right(Some(#("listeners[0].key",
-                                               "be readable by the program's user alone",
-                                               scratchValue("privkey.pem")))),
-                                  Right(Some(#("listeners[0].key",
-                                               "be readable by the program's user alone",
-                                               scratchValue("privkey.pem")))),
-                                  Right(Some(#("listeners[0].certificate",
-                                               "be readable",
-                                               scratchValue("fullchain.pem")))),
-                                  Right(Some(#("listeners[0].certificate",
-                                               "be readable",
-                                               scratchValue("fullchain.pem")))),
-                                  Right(Some(#("listeners[0].certificate",
-                                               "name a regular file",
-                                               scratchValue("nothing.pem")))),
-                                  Right(Some(#("listeners[0].certificate",
-                                               "name a regular file",
-                                               scratchValue("site")))),
-                                  Right(Some(#("listeners[1].acme-challenge",
-                                               "name a directory",
-                                               scratchValue("none")))),
-                                  Right(Some(#("root",
-                                               "name a directory",
-                                               scratchValue("privkey.pem")))),
-                                  Right(Some(#("access-log",
-                                               "stand in a directory that exists",
-                                               scratchValue("none/access.log")))),
-                                  Right(Some(#("listeners[0].port", "be 0 to 65535", Some("-1")))),
-                                  Right(Some(#("access-log", "not be empty", Some("\"\""))))])
-                  }
-                | Left(error) -> {
-                      let errorText = Io.errorText(error);
-                      Test.Failed("cannot prepare \{scratch}: \{errorText}")
-                  }
-              })
-
-// design §4: the access log names no directory, a rule of the file
-// system's, after the root's, and after every rule but the file system's.
-let refusesALogDirectory =
-    Test.Case(name = "refuses an access log that is a directory", run = fn() = match prepared() {
-        Right(text) -> {
-            let logged = String.replace(text, "\{scratch}/access.log", "\{scratch}/acme");
-            Test.equal([brokenFile(logged),
-                        brokenFile(String.replace(logged, "\{scratch}/site", "\{scratch}/none")),
-                        brokenFile(String.replace(logged, "\"port\": 443", "\"port\": -1"))],
-                       [Right(Some(#("access-log", "name no directory", scratchValue("acme")))),
-                        Right(Some(#("root", "name a directory", scratchValue("none")))),
-                        Right(Some(#("listeners[0].port", "be 0 to 65535", Some("-1"))))])
+// design §4: `read` checks each rule of the file system's, in the table's
+// order and after every other rule, and `parse` none of them.
+let holdsTheFiles =
+    Test.Case(name = "holds each rule of the file system's", run = fn() = match prepare() {
+        Right(_) -> {
+            let inScratch =
+                fn(rows) =
+                    List.map(rows, fn(row) = Row(..row, changes = scratchFiles <> row.changes));
+            let rows = inScratch(List.flatMap(fileTable, fn(rows) = rows) <> rootRows);
+            let withHangup = List.map(rows, fn(row) = {
+                let hangup = breaks("shell.hangup", `0`, "be above 0");
+                Row(..hangup, changes = row.changes <> hangup.changes)
+            });
+            Test.equal(#(unlike(rows, readText),
+                         unlike(inScratch(neighbors(fileTable)), readText),
+                         unlike(withHangup, readText),
+                         unlike(List.map(rows, fn(row) = Row(..row, refused = None)), parse)),
+                       #([], [], [], []))
         }
       | Left(error) -> {
             let errorText = Io.errorText(error);
             Test.Failed("cannot prepare \{scratch}: \{errorText}")
         }
     })
+
+// design §4: a key of another user's is not the program's user's alone,
+// whatever its mode.
+let refusesAnotherUsersKey = Test.Case(name = "refuses a key of another user's", run = fn() = {
+    let entry =
+        Fs.Entry(path = Path("key.pem"),
+                 modified = 0,
+                 size = 0,
+                 kind = Fs.File,
+                 mode = 0o600,
+                 user = Os.user);
+    Test.equal(#(isUsersAlone(entry), isUsersAlone(Fs.Entry(..entry, user = Os.user + 1))),
+               #(true, false))
+})
 
 // design §4: a file that cannot be read, and one that is not UTF-8, whose
 // errorText writes none of its bytes: `{"caf\xE9"}`, Latin-1.

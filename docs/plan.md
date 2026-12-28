@@ -6,15 +6,15 @@ What remains to be built, in order, and the milestones done. Why anything is the
 
 - **Live:** release 0.7.0 serves Ernest's site at https://ernest-lang.org, with the shell, on `ern 0.16.0`, deployed by Ernest's session from the release archive on 2026-12-23 (the log's *Release 0.7.0 live*).
 - **Next:** release 0.8.0, *Release 0.8.0* below. What else comes stands under *Outside the milestones*, with what it waits on.
-- **Ernest:** floor 0.17.0, built against Ernest's 0.17.1 from its release archive since 2026-12-28, and `http` 0.5.0. Lines 119 to 129 of the language feedback wait on Ernest's issues 171 to 181.
+- **Ernest:** floor 0.17.0, built against Ernest's 0.17.1 from its release archive since 2026-12-28, and `http` 0.5.0. Lines 119 to 131 of the language feedback wait on Ernest's issues 171 to 183.
 - **The site's deployment** is Ernest's since 2026-11-30, its `site/deploy/`, and the shell's cap read is its plan's item 185 (the log's *The split*).
 
 ## Release 0.8.0
 
 A minor of 0.7.0, for the floor's rise to Ernest 0.17.0 and `http` 0.5.0 (the log's *The rise to 0.17.0 and http 0.5.0*). Its steps, in order:
 
-1. **The fixes of the full review**, whose readers read `9c129af` in the place of `docs/release.md`'s step 3: the lines of [`findings.md`](findings.md), in three builds, the shell with its sessions and its client, the connection with the listener and the smoke test, and the configuration with the site and the entry.
-2. **The release**, as `docs/release.md` has it from its step 4. The release's commit, tag and archive go to Ernest's session, which checks them, before the push.
+1. **The release**, as `docs/release.md` has it from its step 5. The release's commit, tag and archive go to Ernest's session, which checks them, before the push. The machine that serves ernest-lang.org is moved to it before the push too, since the push says what was open.
+2. **Two lines for Ernest**, once the release is out: E.23 is silent on the capabilities a program starts with, and no function tells a program its limit of open files.
 
 ## Outside the milestones
 

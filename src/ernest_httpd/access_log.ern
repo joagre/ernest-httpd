@@ -2,14 +2,15 @@
 //! it as a line of Common Log Format, appended to the file by its path in
 //! batches (design §8).
 //!
-//! The program starts it once, with `start`, and each connection sends it an
-//! `Entry` for each response written whole, once Ernest's runtime has taken
-//! its last bytes, which may be before the operating system or the client has
-//! them. The process holds no file open: each batch is one `Fs.append`, which
-//! opens the file by its path, so that a file renamed by a rotation is begun
-//! anew at the next batch. A batch is every message waiting when the process
-//! takes one, so that a busy server opens the file once for many lines;
-//! nothing but what has arrived decides it.
+//! The program starts it once, with `start`, and each connection sends it
+//! an `Append` with the `Entry` of each response written whole, once
+//! Ernest's runtime has taken its last bytes, which may be before the
+//! operating system or the client has them. The process holds no file
+//! open: each batch is one `Fs.append`, which opens the file by its path,
+//! so that a file renamed by a rotation is begun anew at the next batch. A
+//! batch is every message waiting when the process takes one, so that a
+//! busy server opens the file once for many lines; nothing but what has
+//! arrived decides it.
 //!
 //! `Flush` is answered once every entry sent before it is written, which the
 //! program asks at its end. `line` is the line an entry is written as.
@@ -27,21 +28,23 @@
 //!                     status = 200,
 //!                     size = 2326);
 //! AccessLog.line(entry)
-//! // => Some("192.0.2.7 - - [06/Nov/1994:08:49:37 +0000] \"GET /index.html HTTP/1.1\" 200 2326")
+//! // => "192.0.2.7 - - [06/Nov/1994:08:49:37 +0000] \"GET /index.html HTTP/1.1\" 200 2326"
 //! ```
 
 //
 // Types
 //
 
-/// What the access log takes: the entry of a response written, its remote
-/// address, the time of the response's `Date` in milliseconds since the
-/// epoch, its request line as the client wrote it, none where no head was
-/// read, its status and the size of its body in bytes; and a flush,
-/// answered once every entry sent before it is written or lost.
-export type LogMsg =
+/// What the log keeps of a response written: its remote address, the time
+/// of the response's `Date` in milliseconds since the epoch, its request
+/// line as the client wrote it, none where no head was read, its status and
+/// the size of its body in bytes.
+export type Entry =
     Entry(remote : String, time : Int, request : Option(String), status : Int, size : Int)
-  | Flush(Reply(Unit))
+
+/// What the access log takes: an entry to append, and a flush, answered once
+/// every entry sent before it is written or lost.
+export type LogMsg = Append(Entry) | Flush(Reply(Unit))
 
 //
 // The process
@@ -49,7 +52,7 @@ export type LogMsg =
 
 /// The access log's process started, appending its lines to the file at
 /// `path`, each append within `ms` milliseconds; an append that fails is
-/// said on standard error, and its lines are lost.
+/// said on standard error, and its lines are not written again.
 ///
 /// ### Examples
 ///
@@ -57,11 +60,11 @@ export type LogMsg =
 /// use ErnestHttpd.AccessLog
 /// let log = AccessLog.start(Path("access.log"), 5000);
 /// send(log,
-///      AccessLog.Entry(remote = "192.0.2.7",
-///                      time = Clock.now(),
-///                      request = Some("GET / HTTP/1.1"),
-///                      status = 200,
-///                      size = 4));
+///      AccessLog.Append(AccessLog.Entry(remote = "192.0.2.7",
+///                                       time = Clock.now(),
+///                                       request = Some("GET / HTTP/1.1"),
+///                                       status = 200,
+///                                       size = 4)));
 /// Address.callForever(log, AccessLog.Flush)
 /// // => Unit
 /// ```
@@ -74,13 +77,14 @@ fn logging(path : Path, ms : Int) : Unit receiving LogMsg = {
     let messages = receive {
         message -> waiting([message])
     };
-    match List.filterMap(messages, line) {
-        [] -> Unit
-      | lines -> appended(path, lines, ms)
-    };
+    let lines = List.filterMap(messages, fn(message) = match message {
+        Append(entry) -> Some(line(entry))
+      | Flush(_) -> None
+    });
+    if List.isEmpty(lines) then Unit else append(path, lines, ms);
     List.forEach(messages, fn(message) = match message {
         Flush(reply) -> answer(reply, Unit)
-      | _ -> Unit
+      | Append(_) -> Unit
     });
     logging(path, ms)
 }
@@ -94,7 +98,7 @@ fn waiting(acc : List(LogMsg)) : List(LogMsg) receiving LogMsg =
 
 // The lines appended to the file, each with its line feed, or the failure
 // said on standard error.
-fn appended(path : Path, lines : List(String), ms : Int) : Unit =
+fn append(path : Path, lines : List(String), ms : Int) : Unit =
     match Fs.append(path, String.toUtf8(String.join(lines, "\n") <> "\n"), ms) {
         Right(Unit) ->
             Unit
@@ -111,7 +115,7 @@ fn appended(path : Path, lines : List(String), ms : Int) : Unit =
 /// An entry's line in Common Log Format, without its line feed:
 /// `remote - - [time] "request" status size`, the time in UTC,
 /// `06/Nov/1994:08:49:37 +0000`, the request `-` where there was none, and
-/// the size `-` where it is 0; `None` for a `Flush`.
+/// the size `-` where it is 0.
 ///
 /// The request is written so that no client forges a line: `"` as `\"`, `\`
 /// as `\\`, and each byte outside U+0020 to U+007E as `\x` and two
@@ -126,7 +130,7 @@ fn appended(path : Path, lines : List(String), ms : Int) : Unit =
 ///                                request = None,
 ///                                status = 408,
 ///                                size = 15))
-/// // => Some("::1 - - [01/Jan/1970:00:00:00 +0000] \"-\" 408 15")
+/// // => "::1 - - [01/Jan/1970:00:00:00 +0000] \"-\" 408 15"
 /// ```
 ///
 /// A redirect, whose body is empty:
@@ -138,36 +142,26 @@ fn appended(path : Path, lines : List(String), ms : Int) : Unit =
 ///                                request = Some("GET /guide HTTP/1.1"),
 ///                                status = 301,
 ///                                size = 0))
-/// // => Some("::1 - - [01/Jan/1970:00:00:00 +0000] \"GET /guide HTTP/1.1\" 301 -")
+/// // => "::1 - - [01/Jan/1970:00:00:00 +0000] \"GET /guide HTTP/1.1\" 301 -"
 /// ```
-export fn line(message : LogMsg) : Option(String) =
-    match message {
-        Entry(=remote, =time, =request, =status, =size) -> {
-            let timeText = civilTime(time);
-            let requestText = Option.withDefault(Option.map(request, escaped), "-");
-            let sizeText = if size == 0 then "-" else Int.toString(size);
-            Some("\{remote} - - [\{timeText}] \"\{requestText}\" \{status} \{sizeText}")
-        }
-      | Flush(_) ->
-            None
-    }
+export fn line(entry : Entry) : String = {
+    let time = civilTime(entry.time);
+    let request = Option.withDefault(Option.map(entry.request, escaped), "-");
+    let size = if entry.size == 0 then "-" else Int.toString(entry.size);
+    "\{entry.remote} - - [\{time}] \"\{request}\" \{entry.status} \{size}"
+}
 
 // The time as Common Log Format writes it, in UTC: the day, the month's
 // three letters in English, the year, and the time of day.
 fn civilTime(time : Int) : String = {
     let civil = Time.toCivil(time);
-    digits(civil.day, 2)
-        <> "/"
-        <> monthName(civil.month)
-        <> "/"
-        <> digits(civil.year, 4)
-        <> ":"
-        <> digits(civil.hour, 2)
-        <> ":"
-        <> digits(civil.minute, 2)
-        <> ":"
-        <> digits(civil.second, 2)
-        <> " +0000"
+    let day = digits(civil.day, 2);
+    let month = monthName(civil.month);
+    let year = digits(civil.year, 4);
+    let hour = digits(civil.hour, 2);
+    let minute = digits(civil.minute, 2);
+    let second = digits(civil.second, 2);
+    "\{day}/\{month}/\{year}:\{hour}:\{minute}:\{second} +0000"
 }
 
 // The month's three letters in English, the month counted from 1 as
@@ -212,7 +206,7 @@ fn escapedChar(char : Char) : String =
 // The scratch directory the tests append under.
 let scratch : String = "build/scratch/access_log"
 
-fn entry(request : Option(String)) : LogMsg =
+fn entry(request : Option(String)) : Entry =
     Entry(remote = "192.0.2.7", time = 784111777000, =request, status = 200, size = 5)
 
 // design §8: the line of an entry, its time in UTC over Time.toCivil, the
@@ -237,13 +231,11 @@ let writesLines =
                                          request = Some("GET / HTTP/1.1"),
                                          status = 304,
                                          size = 0))],
-                             [Some("192.0.2.7 - - [06/Nov/1994:08:49:37 +0000] \"GET /a.txt "
-                                       <> "HTTP/1.1\" 200 5"),
-                              Some("::1 - - [02/Nov/2026:13:55:36 +0000] \"-\" 408 15"),
-                              Some("::1 - - [02/Nov/2026:13:55:36 +0000] \"GET /guide HTTP/1.1\" "
-                                       <> "301 -"),
-                              Some("::1 - - [02/Nov/2026:13:55:36 +0000] \"GET / HTTP/1.1\" 304 "
-                                       <> "-")]))
+                             ["192.0.2.7 - - [06/Nov/1994:08:49:37 +0000] \"GET /a.txt HTTP/1.1\" "
+                                  <> "200 5",
+                              "::1 - - [02/Nov/2026:13:55:36 +0000] \"-\" 408 15",
+                              "::1 - - [02/Nov/2026:13:55:36 +0000] \"GET /guide HTTP/1.1\" 301 -",
+                              "::1 - - [02/Nov/2026:13:55:36 +0000] \"GET / HTTP/1.1\" 304 -"]))
 
 // design §8: a request is written so that it forges no line: a quote and a
 // backslash escaped, and a control byte and each byte of a character
@@ -252,8 +244,8 @@ let escapesRequests =
     Test.Case(name = "escapes a request",
               run = fn() =
                   Test.equal(line(entry(Some("GET /\"a\\b\"\u{e9}\u{1}\u{7f} HTTP/1.1"))),
-                             Some("192.0.2.7 - - [06/Nov/1994:08:49:37 +0000] \"GET "
-                                      <> "/\\\"a\\\\b\\\"\\xC3\\xA9\\x01\\x7F HTTP/1.1\" 200 5")))
+                             "192.0.2.7 - - [06/Nov/1994:08:49:37 +0000] \"GET "
+                                 <> "/\\\"a\\\\b\\\"\\xC3\\xA9\\x01\\x7F HTTP/1.1\" 200 5"))
 
 // The file a test appends to, removed first, and the log's process that
 // appends to it.
@@ -280,25 +272,22 @@ let appendsBatches =
               run = fn() = match fresh("batches.log") {
                   Right(#(path, log)) -> {
                       let rotated = Path("\{scratch}/batches.log.1");
-                      let rotatedLines =
-                          List.filterMap([entry(Some("GET /1 HTTP/1.1")),
-                                          entry(Some("GET /2 HTTP/1.1")),
-                                          entry(None)],
-                                         line);
-                      let lastLine = line(entry(Some("GET /3 HTTP/1.1")));
-                      send(log, entry(Some("GET /1 HTTP/1.1")));
-                      send(log, entry(Some("GET /2 HTTP/1.1")));
-                      send(log, entry(None));
+                      let entries =
+                          [entry(Some("GET /1 HTTP/1.1")),
+                           entry(Some("GET /2 HTTP/1.1")),
+                           entry(None)];
+                      let last = entry(Some("GET /3 HTTP/1.1"));
+                      List.forEach(entries, fn(entry) = send(log, Append(entry)));
                       let first = Address.call(log, Flush, 5000);
                       let renamed = Fs.rename(path, rotated, 5000);
-                      send(log, entry(Some("GET /3 HTTP/1.1")));
+                      send(log, Append(last));
                       let second = Address.call(log, Flush, 5000);
                       Test.equal(#(first, renamed, text(rotated), second, text(path)),
                                  #(Some(Unit),
                                    Right(Unit),
-                                   Right(Some(String.join(rotatedLines, "\n") <> "\n")),
+                                   Right(Some(String.join(List.map(entries, line), "\n") <> "\n")),
                                    Some(Unit),
-                                   Right(Option.map(lastLine, fn(written) = "\{written}\n"))))
+                                   Right(Some(line(last) <> "\n"))))
                   }
                 | Left(error) -> {
                       let errorText = Io.errorText(error);
@@ -326,9 +315,9 @@ let appendsWhatWaitsInOne =
                 Address.callForever(me, Go);
                 logging(path, 5000)
             });
-            send(log, entry(Some("GET /1 HTTP/1.1")));
-            send(log, entry(Some("GET /2 HTTP/1.1")));
-            send(log, entry(None));
+            send(log, Append(entry(Some("GET /1 HTTP/1.1"))));
+            send(log, Append(entry(Some("GET /2 HTTP/1.1"))));
+            send(log, Append(entry(None)));
             receive {
                 Go(reply) -> answer(reply, Unit)
               | after 5000 -> Unit
@@ -347,7 +336,7 @@ let appendsWhatWaitsInOne =
 let losesFailedAppends = Test.Case(name = "answers a flush after a failed append", run = fn() = {
     let #(flushed, captured) = Test.capture(fn() = {
         let log = start(Path("\{scratch}/none/access.log"), 5000);
-        send(log, entry(None));
+        send(log, Append(entry(None)));
         Address.call(log, Flush, 5000)
     });
     Test.equal(#(flushed, String.fromUtf8(captured.stderr)),

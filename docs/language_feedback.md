@@ -27,3 +27,9 @@ Lines 120 to 128 were found on 2026-12-28 against `ern 0.17.1` by the full revie
 128. **`Fs.stat` answers `Other` for a device and a named pipe alike, where `Fs.append` takes the one and refuses the other.** Filed as Ernest's issue 180.
 
 129. **The help for a call in a `receive` guard sends the reader to a form that takes other messages.** Found on 2026-12-28 against `ern 0.17.1` by the build of the review's connection fixes, and filed the same day by the Feedback form as Ernest's issue 181.
+
+Lines 130 and 131 were found on 2026-12-28 against `ern 0.17.1` by the build of the review's configuration fixes, and filed the same day by the Feedback form.
+
+130. **A call of a process that may have ended has no form without a time.** Filed as Ernest's issue 182.
+
+131. **No function resolves a path's `.` and `..` as text, so a check that one path stands under another is written by hand.** Filed as Ernest's issue 183.

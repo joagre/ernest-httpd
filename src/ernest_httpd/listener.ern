@@ -597,7 +597,7 @@ let saysItsOwnFile =
 // the connections that told them have ended.
 fn logged(acc : List(String)) : List(String) receiving Seen =
     receive {
-        Logged(AccessLog.Entry(=request, =status, =size)) -> {
+        Logged(AccessLog.Append(AccessLog.Entry(=request, =status, =size))) -> {
             let requestText = Option.withDefault(request, "-");
             logged(acc <> ["\{requestText} \{status} \{size}"])
         }
@@ -736,7 +736,7 @@ let endsAWaitingWrite =
                 Either.mapLeft(Tcp.write(socket, get("/missing.txt") <> get("/a.txt"), 5000),
                                Io.errorText);
             let first = receive {
-                Logged(AccessLog.Entry(=request, =status, =size)) -> {
+                Logged(AccessLog.Append(AccessLog.Entry(=request, =status, =size))) -> {
                     let requestText = Option.withDefault(request, "-");
                     ["\{requestText} \{status} \{size}"]
                 }

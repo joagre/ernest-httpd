@@ -131,7 +131,7 @@ export fn decide(config : Config.Config,
                  ms : Int) : Answer =
     match #(named(config, request), challenge) {
         #(Neither, _) ->
-            Answered(Static.withoutBodyForHead(Static.error(site, 421, ms), request))
+            Answered(errorFor(site, 421, request, ms))
       | #(_, Some(challengeSite)) ->
             Answered(match Option.andThen(Static.pathAndQuery(request), challenged) {
                 Some(target) -> challengeResponse(challengeSite, request, target, ms)
@@ -160,10 +160,7 @@ fn challengeResponse(challengeSite : Static.Site,
                      target : String,
                      ms : Int) : Static.Response = {
     let #(response, body) = Static.serve(challengeSite, Http.Request(..request, =target), ms);
-    if response.status == 301 then
-        Static.withoutBodyForHead(Static.error(challengeSite, 404, ms), request)
-    else
-        #(response, body)
+    if response.status == 301 then errorFor(challengeSite, 404, request, ms) else #(response, body)
 }
 
 // The 301 to the canonical host over HTTPS, the target's path and query as
@@ -174,9 +171,10 @@ fn redirected(config : Config.Config,
               request : Http.Request,
               ms : Int) : Static.Response =
     match Static.pathAndQuery(request) {
-        Some(written) -> {
+        Some(pathAndQuery) -> {
             let location =
-                Http.Header(name = "Location", value = "https://\{config.canonicalHost}\{written}");
+                Http.Header(name = "Location",
+                            value = "https://\{config.canonicalHost}\{pathAndQuery}");
             Static.withoutBodyForHead(#(Http.Response(version = Http.http11,
                                                       status = 301,
                                                       headers = [location]),
@@ -184,8 +182,12 @@ fn redirected(config : Config.Config,
                                       request)
         }
       | None ->
-            Static.withoutBodyForHead(Static.error(site, 400, ms), request)
+            errorFor(site, 400, request, ms)
     }
+
+// The site's error to the request, with no body where it is a HEAD.
+fn errorFor(site : Static.Site, status : Int, request : Http.Request, ms : Int) : Static.Response =
+    Static.withoutBodyForHead(Static.error(site, status, ms), request)
 
 //
 // Tests

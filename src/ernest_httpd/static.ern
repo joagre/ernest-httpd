@@ -43,7 +43,8 @@
 //
 
 /// The site a request for a file is served from: the root its files stand
-/// under, and the table of content types by extension, each with its dot.
+/// under, and the table of content types by extension, each with its dot and
+/// in ASCII lower case, since a file's extension is looked up so.
 export type Site = Site(root : Path, contentTypes : Map(String, String))
 
 /// A response's body: its bytes in hand, `Whole`, or a file larger than a
@@ -94,7 +95,9 @@ export let contentTypes : Map(String, String) =
 export let piece : Int = 65536
 
 /// The site of the root, its table the built-in one extended by
-/// `contentTypes`, whose type wins for an extension both have.
+/// `contentTypes`, whose type wins for an extension both have. Its
+/// extensions are in ASCII lower case, as `Config` reads the configuration's
+/// (design §4): one that is not matches no file.
 ///
 /// ### Examples
 ///
@@ -229,22 +232,22 @@ fn get(site : Site, request : Http.Request, ms : Int) : Response =
     match asked(site, request) {
         Left(status) ->
             error(site, status, ms)
-      | Right(Asked(=written, =query, =path, =asksDirectory)) ->
+      | Right(Asked(=targetPath, =query, =path, =asksDirectory)) ->
             match Fs.stat(path, ms) {
                 Right(Fs.Entry(kind = Fs.Directory)) ->
                     if asksDirectory then
-                        index(site, request, path <> Path("index.html"), ms)
+                        serveFile(site, request, path <> Path("index.html"), ms)
                     else
                         #(response(301,
                                    [Http.Header(name = "Location",
-                                                value = location(written, query))]),
+                                                value = location(targetPath, query))]),
                           Whole(<<>>))
               | Right(Fs.Entry(kind = Fs.File)) when !asksDirectory ->
-                    fileServed(site, request, path, ms)
-              | Right(_) or Left(Io.NotFound) or Left(Io.Invalid) or Left(Io.NameTooLong) ->
+                    serveFile(site, request, path, ms)
+              | Right(_) or Left(Io.NotFound) or Left(Io.NameTooLong) ->
                     error(site, 404, ms)
               | Left(ioError) ->
-                    refused(path, ioError)
+                    refuse(path, ioError)
             }
     }
 
@@ -252,8 +255,8 @@ fn get(site : Site, request : Http.Request, ms : Int) : Response =
 // Http.target writes it with `/` appended, its leading `/`s made one, since
 // two would begin a host's name, then `?` and the query where the target
 // has one.
-fn location(written : String, query : Option(String)) : String = {
-    let #(_, rest) = List.splitWhile(String.toList(written), fn(char) = char == '/');
+fn location(targetPath : String, query : Option(String)) : String = {
+    let #(_, rest) = List.splitWhile(String.toList(targetPath), fn(char) = char == '/');
     "/" <> String.fromList(rest) <> "/" <> queried(query)
 }
 
@@ -261,50 +264,45 @@ fn location(written : String, query : Option(String)) : String = {
 fn queried(query : Option(String)) : String =
     Option.withDefault(Option.map(query, fn(query) = "?\{query}"), "")
 
-// A directory's index file, which is served where it is a regular file.
-fn index(site : Site, request : Http.Request, path : Path, ms : Int) : Response =
-    match Fs.stat(path, ms) {
-        Right(Fs.Entry(kind = Fs.File)) ->
-            fileServed(site, request, path, ms)
-      | Right(_) or Left(Io.NotFound) or Left(Io.Invalid) or Left(Io.NameTooLong) ->
-            error(site, 404, ms)
-      | Left(ioError) ->
-            refused(path, ioError)
+// The response of the file the path names, opened: not found where it is
+// gone or no regular file, as a directory's index.html may be and a file
+// that was replaced since its stat, and refused where the file system
+// refuses to open it.
+fn serveFile(site : Site, request : Http.Request, path : Path, ms : Int) : Response =
+    match Fs.open(path, ms) {
+        Right(file) -> serveOpen(site, request, path, file, ms)
+      | Left(Io.NotFound) or Left(Io.NotAFile) or Left(Io.NameTooLong) -> error(site, 404, ms)
+      | Left(ioError) -> refuse(path, ioError)
     }
 
-// The response of the regular file the path names: the file opened,
-// described as it is open, its entry what Fs.statOpen reads of the file
-// opened, whatever its path names later, and answered by that entry; and
-// closed before the answer but where the body is in pieces, whose file the
-// connection closes (design §5, §6). A file gone or no regular file at its
-// open, as one is that was replaced since its stat, is not found, and one
-// the file system refuses to open, or to describe once open, refused.
-fn fileServed(site : Site, request : Http.Request, path : Path, ms : Int) : Response =
-    match Fs.open(path, ms) {
-        Right(file) -> {
-            let outcome = match Fs.statOpen(file, ms) {
-                Right(entry) -> answered(site, request, file, entry, ms)
-              | Left(ioError) -> refused(path, ioError)
-            };
-            match outcome {
-                #(_, Pieces()) -> Unit
-              | #(_, Whole(_)) -> Fs.close(file)
-            };
-            outcome
-        }
-      | Left(Io.NotFound) or Left(Io.NotAFile) ->
-            error(site, 404, ms)
-      | Left(ioError) ->
-            refused(path, ioError)
-    }
+// The response of the file open, by the entry Fs.statOpen reads of it,
+// whatever the path it was opened by names now, and refused where the file
+// system refuses to describe it; the file closed before the answer but
+// where the body is in pieces, whose file the connection closes (design §5,
+// §6).
+fn serveOpen(site : Site,
+             request : Http.Request,
+             path : Path,
+             file : Address(Fs.FileMsg),
+             ms : Int) : Response = {
+    let outcome = match Fs.statOpen(file, ms) {
+        Right(entry) -> answered(site, request, file, entry, ms)
+      | Left(ioError) -> refuse(path, ioError)
+    };
+    match outcome {
+        #(_, Pieces()) -> Unit
+      | #(_, Whole(_)) -> Fs.close(file)
+    };
+    outcome
+}
 
 // The answer of a file open, by its entry: 304 where the request's
-// If-Modified-Since is at or after its modification time, and otherwise the
-// file served, read by Fs.readAt from 0 to no more than the entry's size, so
-// that a file grown since is not held whole; whole to that size where it is
-// at most a piece, and otherwise its first piece, in pieces with the file
-// open and that size as Content-Length. A read the file system refuses is
-// refused. The file is left open, for the caller to close.
+// conditions say that the client has it, and otherwise the file served, read
+// by Fs.readAt from 0 to no more than the entry's size, so that a file grown
+// since is not held whole; whole to that size where it is at most a piece,
+// and otherwise its first piece, in pieces with the file open and that size
+// as Content-Length. A read the file system refuses is refused. The file is
+// left open, for the caller to close.
 fn answered(site : Site,
             request : Http.Request,
             file : Address(Fs.FileMsg),
@@ -325,26 +323,34 @@ fn answered(site : Site,
                   Pieces(=first, =file, path = entry.path, size = entry.size))
             }
           | Left(ioError) ->
-                refused(entry.path, ioError)
+                refuse(entry.path, ioError)
         }
     }
 
-fn isUnmodified(request : Http.Request, entry : Fs.Entry) : Bool =
-    match Option.andThen(Http.header(request.headers, "If-Modified-Since"), Http.parseDate) {
-        Some(time) -> entry.modified <= time
-      | None -> false
+// Whether the file is unmodified since the request's If-Modified-Since,
+// which is not read where the request carries an If-None-Match, whatever
+// its value: the client then asks by an entity tag, and the server sends
+// none (design §5).
+fn isUnmodified(request : Http.Request, entry : Fs.Entry) : Bool = {
+    let since = Option.andThen(Http.header(request.headers, "If-Modified-Since"), Http.parseDate);
+    match #(Http.header(request.headers, "If-None-Match"), since) {
+        #(None, Some(time)) -> entry.modified <= time
+      | _ -> false
     }
+}
 
-// The file's content type, by its extension with its dot, and
-// application/octet-stream where the table has none.
+// The file's content type, by its extension with its dot, in ASCII lower
+// case, and application/octet-stream where the table has none.
 fn contentType(site : Site, path : Path) : String =
-    Option.andThen(Path.extension(path),
-                   fn(extension) = Map.get(site.contentTypes, ".\{extension}"))
+    Option.andThen(Path.extension(path), fn(extension) = {
+        let lower = String.toAsciiLower(extension);
+        Map.get(site.contentTypes, ".\{lower}")
+    })
         |> Option.withDefault("application/octet-stream")
 
 // A file the file system refused to describe or to read, or did not answer
 // in time: said on standard error as pathLine writes it, and answered 500.
-fn refused(path : Path, ioError : Io.Error) : Response = {
+fn refuse(path : Path, ioError : Io.Error) : Response = {
     Io.log(pathLine(path, Io.errorText(ioError)));
     plain(500)
 }
@@ -395,7 +401,7 @@ fn isEscaped(char : Char) : Bool =
 // What a target asks for: its path and its query as Http.target writes them,
 // the characters `Http`'s design §6 names percent-encoded; the path it
 // names under the root; and whether it asks for a directory.
-type Asked = Asked(written : String, query : Option(String), path : Path, asksDirectory : Bool)
+type Asked = Asked(targetPath : String, query : Option(String), path : Path, asksDirectory : Bool)
 
 // The target read and its path placed under the root by Http.filePath, or
 // the status it is refused with: 400, or 404 for a segment it places that
@@ -406,15 +412,15 @@ type Asked = Asked(written : String, query : Option(String), path : Path, asksDi
 // site's does (design §9).
 fn asked(site : Site, request : Http.Request) : Either(Int, Asked) = {
     let reference <- Either.fromOption(form(request), 400);
-    let written = reference.path;
+    let targetPath = reference.path;
     let path <- Either.fromOption(Http.filePath(request, site.root), 400);
     let segments = Path.from(path, site.root) |> Option.map(Path.split) |> Option.withDefault([]);
     let _ <- if List.any(segments, holdsControl) then Left(400) else Right(Unit);
     let _ <- if List.any(segments, beginsWithDot) then Left(404) else Right(Unit);
-    Right(Asked(=written,
+    Right(Asked(=targetPath,
                 query = reference.query,
                 =path,
-                asksDirectory = String.endsWith(written, "/") || List.isEmpty(segments)))
+                asksDirectory = String.endsWith(targetPath, "/") || List.isEmpty(segments)))
 }
 
 // Whether a segment holds a control character, U+0001 to U+001F or U+007F;
@@ -514,7 +520,7 @@ export fn error(site : Site, status : Int, ms : Int) : Response =
           | Left(Io.NotFound) or Left(Io.NotAFile) ->
                 plain(404)
           | Left(ioError) ->
-                refused(path, ioError)
+                refuse(path, ioError)
         }
     } else
         plain(status)
@@ -535,18 +541,18 @@ fn response(status : Int, headers : List(Http.Header)) : Http.Response =
 //
 
 // The scratch directory the tests write their sites under: `site` with its
-// 404.html, served as `withPage`, `bare` without one, `locked` with one no
-// one may read, and `.dotted`, a root whose name begins with a dot; and
-// `outside`, which `site` links to.
+// 404.html, served as `withPage`, `bare` with a directory of that name,
+// `locked` with one no one may read, and `.dotted`, a root whose name begins
+// with a dot; and `outside`, which `site` links to.
 let scratch : String = "build/scratch/static"
 
 // The modification time of every file written, Sun, 06 Nov 1994 08:49:37 GMT.
 let modified : Int = 784111777000
 
-fn written(name : String, text : String) : Either(Io.Error, Unit) =
-    bytesWritten(name, String.toUtf8(text))
+fn writeFile(name : String, text : String) : Either(Io.Error, Unit) =
+    writeBytes(name, String.toUtf8(text))
 
-fn bytesWritten(name : String, bytes : Bytes) : Either(Io.Error, Unit) = {
+fn writeBytes(name : String, bytes : Bytes) : Either(Io.Error, Unit) = {
     let path = Path("\{scratch}/\{name}");
     let _ <- Fs.write(path, bytes, 5000);
     Fs.setModified(path, modified, 5000)
@@ -557,29 +563,32 @@ fn prepared() : Either(Io.Error, Unit) = {
     let _ <- Fs.makeDir(Path("\{scratch}/site/empty"), 5000);
     let _ <- Fs.makeDir(Path("\{scratch}/bare/empty"), 5000);
     let _ <- Fs.makeDir(Path("\{scratch}/locked"), 5000);
-    let _ <- written("site/index.html", "home");
-    let _ <- written("site/a.txt", "alpha");
-    let _ <- written("site/a b.txt", "space");
-    let _ <- written("site/\u{e9}.txt", "e acute");
-    let _ <- written("site/a|b.txt", "bar");
-    let _ <- written("site/a[b]", "brackets");
-    let _ <- written("site/%zz", "percent zz");
-    let _ <- written("site/a.txt%4", "percent 4");
-    let _ <- written("site/a.txt%", "percent");
+    let _ <- writeFile("site/index.html", "home");
+    let _ <- writeFile("site/a.txt", "alpha");
+    let _ <- writeFile("site/a b.txt", "space");
+    let _ <- writeFile("site/\u{e9}.txt", "e acute");
+    let _ <- writeFile("site/a|b.txt", "bar");
+    let _ <- writeFile("site/a[b]", "brackets");
+    let _ <- writeFile("site/%zz", "percent zz");
+    let _ <- writeFile("site/a.txt%4", "percent 4");
+    let _ <- writeFile("site/a.txt%", "percent");
     let _ <- Fs.makeDir(Path("\{scratch}/site/[docs]"), 5000);
-    let _ <- written("site/[docs]/index.html", "bracketed docs");
-    let _ <- written("site/data.bin", "bin");
-    let _ <- written("site/.hidden", "hidden");
-    let _ <- written("site/docs/index.html", "docs");
-    let _ <- written("site/404.html", "<p>none</p>");
-    let _ <- written("bare/a.txt", "alpha");
+    let _ <- writeFile("site/[docs]/index.html", "bracketed docs");
+    let _ <- writeFile("site/data.bin", "bin");
+    let _ <- writeFile("site/.hidden", "hidden");
+    let _ <- writeFile("site/docs/index.html", "docs");
+    let _ <- writeFile("site/404.html", "<p>none</p>");
+    let _ <- writeFile("bare/a.txt", "alpha");
     let _ <- Fs.makeDir(Path("\{scratch}/.dotted"), 5000);
-    let _ <- written(".dotted/a.txt", "alpha");
+    let _ <- writeFile(".dotted/a.txt", "alpha");
     let _ <- Fs.makeDir(Path("\{scratch}/outside"), 5000);
-    let _ <- written("outside/away.txt", "away");
-    let _ <- written("outside/index.html", "outer");
+    let _ <- writeFile("outside/away.txt", "away");
+    let _ <- writeFile("outside/index.html", "outer");
     let _ <- linked("site/away.txt", "../outside/away.txt");
     let _ <- linked("site/out", "../outside");
+    let _ <- writeFile("site/photo.JPEG", "jpeg");
+    let _ <- writeFile("site/PAGE.Html", "page");
+    let _ <- Fs.makeDir(Path("\{scratch}/bare/404.html"), 5000);
     linked("bare/loop", "loop")
 }
 
@@ -710,6 +719,89 @@ let answersNotFound =
                           getting(bare, "/loop/a.txt", plainError(404)),
                           getting(bare, "/" <> String.repeat("a", 300), plainError(404)),
                           getting(bare, "/%CC%81/a.txt", plainError(404))]))
+
+// design §5: a directory whose index.html is no regular file is not found:
+// a directory, a link that leads nowhere, a loop of links, and one whose
+// path is longer than the host holds, though the directory's is not. The
+// host is one that holds 4095 bytes, as Linux does.
+let answersNoIndex = Test.Case(name = "answers a directory with no index file", run = fn() = {
+    // 15 names of 256 bytes with their `/`, and one that brings
+    // the path to 4090
+    let names = List.repeat(String.repeat("d", 255), 15);
+    let above = "\{scratch}/bare/" <> String.join(names, "/") <> "/";
+    let deep = above <> String.repeat("d", 4090 - String.size(above));
+    let made = {
+        let _ <- prepared();
+        let _ <-
+            List.tryForEach(["bare/nested/index.html", "bare/broken", "bare/looped"],
+                            fn(name) = Fs.makeDir(Path("\{scratch}/\{name}"), 5000));
+        let _ <- linked("bare/broken/index.html", "nowhere");
+        let _ <- linked("bare/looped/index.html", "index.html");
+        Fs.makeDir(Path(deep), 5000)
+    };
+    match made {
+        Right(Unit) ->
+            served(List.map(["/nested/",
+                             "/broken/",
+                             "/looped/",
+                             String.replace(deep, "\{scratch}/bare", "") <> "/"],
+                            fn(target) = getting(bare, target, plainError(404))))
+      | Left(error) -> {
+            let errorText = Io.errorText(error);
+            Test.Failed("cannot prepare \{scratch}: \{errorText}")
+        }
+    }
+})
+
+// design §5: a file that is gone at its open, and one that is no regular
+// file, as one replaced since its stat may be, is not found.
+let answersGoneAtOpen =
+    Test.Case(name = "answers a file gone at its open", run = fn() = match prepared() {
+        Right(Unit) ->
+            Test.equal(List.map(["none.txt", "docs"], fn(name) = {
+                let path = withPage.root <> Path(name);
+                compared(serveFile(withPage, request("GET", "/\{name}", []), path, 5000))
+            }), [notFoundPage, notFoundPage])
+      | Left(error) -> {
+            let errorText = Io.errorText(error);
+            Test.Failed("cannot prepare \{scratch}: \{errorText}")
+        }
+    })
+
+// design §5: a file is served as it was opened, its bytes, its size and its
+// modification time, though its path names another file since.
+let servesTheOpenFile = Test.Case(name = "serves the file it opened", run = fn() = {
+    let path = withPage.root <> Path("moved.txt");
+    let result = {
+        let _ <- prepared();
+        let _ <- writeFile("site/moved.txt", "as opened");
+        let file <- Fs.open(path, 5000);
+        let _ <- Fs.write(Path("\{scratch}/newer.txt"), String.toUtf8("a newer text"), 5000);
+        let _ <- Fs.rename(Path("\{scratch}/newer.txt"), path, 5000);
+        Right(compared(serveOpen(withPage, request("GET", "/moved.txt", []), path, file, 5000)))
+    };
+    Test.equal(result, Right(textFile("as opened")))
+})
+
+// design §5: a file open that the file system refuses to describe, or to
+// read once described, answers 500, each said on standard error. The file
+// is one closed before, which refuses both.
+let answersClosedFiles =
+    Test.Case(name = "answers a file open that it cannot read with 500", run = fn() = {
+        let path = withPage.root <> Path("a.txt");
+        let get = request("GET", "/a.txt", []);
+        let #(result, captured) = Test.capture(fn() = {
+            let _ <- prepared();
+            let file <- Fs.open(path, 5000);
+            let entry <- Fs.statOpen(file, 5000);
+            Fs.close(file);
+            Right([compared(serveOpen(withPage, get, path, file, 5000)),
+                   compared(answered(withPage, get, file, entry, 5000))])
+        });
+        Test.equal(#(result, String.fromUtf8(captured.stderr)),
+                   #(Right([plainError(500), plainError(500)]),
+                     Some("\{path}: closed\n\{path}: closed\n")))
+    })
 
 // design §5: links are followed out of the root: a link under the root to
 // a file outside it is served, 200 with the file's bytes, and a link to a
@@ -852,9 +944,9 @@ let servesPieces = Test.Case(name = "serves a file larger than a piece in pieces
     let grown = patterned(100);
     let result = {
         let _ <- prepared();
-        let _ <- bytesWritten("site/piece.bin", whole);
-        let _ <- bytesWritten("site/larger.bin", larger);
-        let _ <- bytesWritten("site/grown.bin", grown);
+        let _ <- writeBytes("site/piece.bin", whole);
+        let _ <- writeBytes("site/larger.bin", larger);
+        let _ <- writeBytes("site/grown.bin", grown);
         let file <- Fs.open(Path("\{scratch}/site/grown.bin"), 5000);
         let entry <- Fs.statOpen(file, 5000);
         let stated = Fs.Entry(..entry, size = 10);
@@ -891,7 +983,7 @@ let closesFiles =
         let owned = fn() = openFiles(Process.current());
         let result = {
             let _ <- prepared();
-            let _ <- bytesWritten("site/larger.bin", patterned(piece + 1));
+            let _ <- writeBytes("site/larger.bin", patterned(piece + 1));
             let _ = serve(withPage, request("GET", "/a.txt", []), 5000);
             let afterWhole = owned();
             let _ = serve(withPage, request("GET", "/a.txt", since), 5000);
@@ -911,14 +1003,26 @@ let closesFiles =
 
 // design §5: If-Modified-Since at or after the modification time answers
 // 304 with no body and no header; one before it, or one Http.parseDate
-// cannot read, serves the file.
+// cannot read, serves the file, and so does each where the request carries
+// an If-None-Match, a tag, `*` or an empty value.
 let answersUnmodified = Test.Case(name = "answers a file not modified since", run = fn() = {
     let unmodified = Answer(status = 304, headers = [], body = Some(""));
     fn since(value : String, expected : Answer) : Check =
         Check(site = withPage,
               request = request("GET", "/a.txt", [Http.Header(name = "If-Modified-Since", =value)]),
               =expected);
-    served([since(Http.date(modified), unmodified),
+    fn matching(name : String, tag : String) : Check =
+        Check(site = withPage,
+              request = request("GET",
+                                "/a.txt",
+                                [Http.Header(name = "If-Modified-Since",
+                                             value = Http.date(modified)),
+                                 Http.Header(=name, value = tag)]),
+              expected = textFile("alpha"));
+    served([matching("If-None-Match", "\"a\", \"b\""),
+            matching("if-none-match", "*"),
+            matching("If-None-Match", ""),
+            since(Http.date(modified), unmodified),
             since(Http.date(modified + 86400000), unmodified),
             since("Sunday, 06-Nov-94 08:49:37 GMT", unmodified),
             since(Http.date(modified - 1000), textFile("alpha")),
@@ -1069,15 +1173,22 @@ let readsPathAndQuery =
                               None,
                               None]))
 
-// design §5: an extension the table lacks is application/octet-stream, and
-// the site's own table wins over the built-in one.
+// design §5: an extension the table lacks is application/octet-stream, the
+// site's own table wins over the built-in one, and a file's extension is
+// looked up in ASCII lower case, in either.
 let typesFiles = Test.Case(name = "types a file by its extension", run = fn() = {
     let configured =
-        site(withPage.root, Map.fromList([#(".txt", "text/x-test"), #(".bin", "font/x-test")]));
+        site(withPage.root,
+             Map.fromList([#(".txt", "text/x-test"),
+                           #(".bin", "font/x-test"),
+                           #(".jpeg", "image/x-test")]));
     served([getting(withPage, "/data.bin", fileAnswer("application/octet-stream", "bin")),
             getting(configured, "/a.txt", fileAnswer("text/x-test", "alpha")),
             getting(configured, "/data.bin", fileAnswer("font/x-test", "bin")),
-            getting(configured, "/index.html", htmlFile("home"))])
+            getting(configured, "/index.html", htmlFile("home")),
+            getting(withPage, "/photo.JPEG", fileAnswer("image/jpeg", "jpeg")),
+            getting(withPage, "/PAGE.Html", htmlFile("page")),
+            getting(configured, "/photo.JPEG", fileAnswer("image/x-test", "jpeg"))])
 })
 
 // design §5: the built-in table.
@@ -1102,30 +1213,38 @@ let holdsTheTable =
                               #(".woff2", "font/woff2"),
                               #(".xml", "application/xml")]))
 
-// design §5: a file the file system refuses to read answers 500, the
-// root's 404.html among them, each said on standard error with its path
-// and the error. The lines' check is a regression test's, written after
-// the code: it holds a read refused, not a description refused or one
-// that does not answer in time.
+// design §5: a file the file system refuses to open answers 500, a
+// directory's index.html and the root's 404.html among them, each said on
+// standard error with its path and the error. The files' mode is 0, which
+// refuses the open of whoever is not root; a refusal of a file open is
+// `answersClosedFiles`', and none that does not answer in time is tested.
 let answersRefused = Test.Case(name = "answers a file it cannot read with 500", run = fn() = {
     let secret = Path("\{scratch}/site/secret.txt");
-    let locked = Path("\{scratch}/locked/404.html");
-    let _ = Fs.setMode(secret, 0o600, 5000);
-    let _ = Fs.setMode(locked, 0o600, 5000);
-    let _ = Fs.write(secret, String.toUtf8("secret"), 5000);
-    let _ = Fs.write(locked, String.toUtf8("<p>locked</p>"), 5000);
-    let _ = Fs.setMode(secret, 0, 5000);
-    let _ = Fs.setMode(locked, 0, 5000);
+    let index = Path("\{scratch}/site/shut/index.html");
+    let page = Path("\{scratch}/locked/404.html");
+    let files = [secret, index, page];
+    fn setModes(mode : Int) : Unit =
+        List.forEach(files, fn(file) = {
+            let _ = Fs.setMode(file, mode, 5000);
+            Unit
+        });
+    let _ = Fs.makeDir(Path("\{scratch}/site/shut"), 5000);
+    setModes(0o600);
+    List.forEach(files, fn(file) = {
+        let _ = Fs.write(file, String.toUtf8("secret"), 5000);
+        Unit
+    });
+    setModes(0);
     let #(result, captured) =
         Test.capture(fn() =
                          served([getting(withPage, "/secret.txt", plainError(500)),
+                                 getting(withPage, "/shut/", plainError(500)),
                                  getting(site(Path("\{scratch}/locked"), Map.empty),
                                          "/missing.txt",
                                          plainError(500))]));
-    let _ = Fs.setMode(secret, 0o600, 5000);
-    let _ = Fs.setMode(locked, 0o600, 5000);
-    Test.equal(#(result, String.fromUtf8(captured.stderr)),
-               #(Test.Passed, Some("\{secret}: permission denied\n\{locked}: permission denied\n")))
+    setModes(0o600);
+    let lines = String.join(List.map(files, fn(file) = "\{file}: permission denied\n"), "");
+    Test.equal(#(result, String.fromUtf8(captured.stderr)), #(Test.Passed, Some(lines)))
 })
 
 // design §5: error answers a status's plain text, its phrase Http.reason's,
@@ -1155,7 +1274,7 @@ let escapesRefusedPaths = Test.Case(name = "escapes the path a refusal writes", 
     let path =
         Path("\{scratch}/\u{9B}31m\u{202E}txt.exe\u{2028}forged: "
                  <> "line\u{1B}\u{7F}\\\u{E9}\u{2069}\u{61C}\u{200B}\u{2029}");
-    let #(answer, captured) = Test.capture(fn() = compared(refused(path, Io.Denied)));
+    let #(answer, captured) = Test.capture(fn() = compared(refuse(path, Io.Denied)));
     Test.equal(#(answer, String.fromUtf8(captured.stderr)),
                #(plainError(500),
                  Some("\{scratch}/\\xC2\\x9B31m\\xE2\\x80\\xAEtxt.exe\\xE2\\x80\\xA8forged: "

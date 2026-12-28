@@ -13,24 +13,26 @@ The module pages stand at [ernest-lang.org/packages/ernest-httpd/](https://ernes
 
 Every part of the server is a process that owns one thing. A listener owns the connections of its socket, a connection owns its socket, and a session owns one visitor's program and its deadline. Each has a mailbox whose type names every message it takes, so the compiler has checked each send between them.
 
-The access log is the smallest of them. Its mailbox's type and its loop:
+The access log is the smallest of them. An entry, its mailbox's type and its loop:
 
 ```ernest
-export type LogMsg =
+export type Entry =
     Entry(remote : String, time : Int, request : Option(String), status : Int, size : Int)
-  | Flush(Reply(Unit))
+
+export type LogMsg = Append(Entry) | Flush(Reply(Unit))
 
 fn logging(path : Path, ms : Int) : Unit receiving LogMsg = {
     let messages = receive {
         message -> waiting([message])
     };
-    match List.filterMap(messages, line) {
-        [] -> Unit
-      | lines -> appended(path, lines, ms)
-    };
+    let lines = List.filterMap(messages, fn(message) = match message {
+        Append(entry) -> Some(line(entry))
+      | Flush(_) -> None
+    });
+    if List.isEmpty(lines) then Unit else append(path, lines, ms);
     List.forEach(messages, fn(message) = match message {
         Flush(reply) -> answer(reply, Unit)
-      | _ -> Unit
+      | Append(_) -> Unit
     });
     logging(path, ms)
 }
@@ -42,7 +44,7 @@ fn waiting(acc : List(LogMsg)) : List(LogMsg) receiving LogMsg =
     }
 ```
 
-A connection sends it an `Entry` for each response it has written whole, once Ernest's runtime has taken its last bytes, which may be before the operating system or the client has them. The process takes one message and every other that waits, and appends their lines to the file in one write. So a busy server opens the file once for many lines, with no count and no timer to tune. At the program's end, `Flush` asks the process to write every entry sent before it.
+A connection sends it an `Append` with the `Entry` of each response it has written whole, once Ernest's runtime has taken its last bytes, which may be before the operating system or the client has them. The process takes one message and every other that waits, and appends their lines to the file in one write. So a busy server opens the file once for many lines, with no count and no timer to tune. At the program's end, `Flush` asks the process to write every entry sent before it.
 
 To see the server at work, open [ernest-lang.org](https://ernest-lang.org) and press Try it. To run it on your own machine, with the Ernest that *Building* names on your `PATH`:
 
@@ -125,9 +127,9 @@ The site's files are read as they are served. A file larger than 64 KiB is read 
 
 The site is the configuration's `root`, served as the design's §5 says. A directory is served as its `index.html`. A 404 is answered with the root's `404.html` where that is a regular file. While the server cannot read that file, every 404 is answered 500 instead. A path segment that begins with `.` is answered 404, and `..` as it stands is answered 400. So the ACME challenge, `/.well-known/acme-challenge/`, is served on the redirect listener alone, from its challenge site, §9. Links are followed, one that leads out of the root among them, so a link under the root serves what it names.
 
-A file's `Content-Type` comes from the built-in table, §5's *The table*, by its extension exactly as written, so `.HTML` is not `.html`. The configuration's `content-types` adds to the table, and wins for an extension both name. An extension the table lacks, such as `.md` or `.mp4`, is served as `application/octet-stream` until it is added.
+A file's `Content-Type` comes from the built-in table, §5's *The table*, by its extension, whatever its case. The configuration's `content-types` adds to the table, and wins for an extension both name. An extension the table lacks, such as `.md` or `.mp4`, is served as `application/octet-stream` until it is added.
 
-Everything else under the root is served, so nothing private stands there: a `tls` listener's key, the access log and the configuration stand outside it. Nobody but the operator writes there, since what stands there is the site's own word to its visitors. A file is served with `Last-Modified` and no `Cache-Control`, so a browser may show a page it holds without asking for it again, for a time of its own choosing. A reload asks.
+Everything else under the root is served, so nothing private stands there: a `tls` listener's key, the access log and the configuration stand outside it. The server refuses to start where the path of a key or of the access log leads under the root, and does not follow links to find out, nor look at the configuration's own path. Nobody but the operator writes there, since what stands there is the site's own word to its visitors. A file is served with `Last-Modified` and no `Cache-Control`, so a browser may show a page it holds without asking for it again, for a time of its own choosing. A reload asks.
 
 `make run` serves the example site under `examples/site/`, its pages and its shell, on localhost; [`examples/README.md`](examples/README.md) says what it shows and how to try it.
 
@@ -143,12 +145,12 @@ Standard output has the `listening on` lines, one for each listener, `listening 
   - `ernest_httpd: --config-dir takes a directory: ernest_httpd --config-dir dir [argument]...`, with the status 2;
   - `ern run: ` and its refusal, with the status 1, where the node's directory is not there or another `ern` built the program;
 - `usage: ernest_httpd [--config-dir dir] config.json`, with the status 2, and the configuration's path, `: ` and why it is refused, with the status 1;
-- `cannot listen on 127.0.0.1:8080: ` and the error, and `a listener ended: ` and the reason, each with the status 1;
-- `cannot accept: ` and the error, the listener trying again after the idle deadline;
+- `cannot listen on 127.0.0.1:8080: ` and the error, and `a listener ended: `, `the access log ended: ` or `the sessions ended: ` and the reason, each with the status 1;
+- `cannot accept: ` and the error, the listener trying again a second later;
 - `a handshake failed: `, the path of a `tls` listener's certificate or key, `: ` and why, for each handshake that fails over that file, as after a renewal that left a file the server cannot read;
 - a path, `: ` and the error, where a file of the site cannot be read, and the request is answered 500;
 - a path, `: ` and the error, where a later piece of a file larger than 64 KiB cannot be read, and its download is cut. Where the file has shrunk, the error is `the file ended before its size`;
-- the access log's path, `: ` and the error, where the log cannot be appended to, and its lines are lost;
+- the access log's path, `: ` and the error, where the log cannot be appended to, and its lines are not written again;
 - `a shell started, N running`, written once the shell's limits admit it and before its program starts;
 - for a shell turned away, `a shell was turned away by shell.most-at-once, N running`, `by shell.per-address, N running from its address` or `by shell.starts, N started from its address`;
 - `cannot start `, the program `shell.command` names, `: ` and the error, after its `a shell started` line, where the program does not start.
