@@ -1,20 +1,30 @@
 # Changes
 
-Each release's note, newest first, from the first release on. Between releases the next release's section stands first, headed `## x.y.z, unreleased`, and each change writes its lines there in its commit; the release step dates the heading before its tag and copies the section to the release on GitHub, so that the note is written once (`docs/release.md`). In the repository, `docs/release.md` says what a section holds.
+Each release's note, newest first, from the first release on. Between releases, the first section says what the next release will change. In the repository, `docs/release.md` says what a section holds and when it is written.
 
-## 0.7.1, unreleased
+## 0.8.0, unreleased
 
 **Moving from 0.7.0.** What an operator of 0.7.0 changes:
 
-- The server needs `ern 0.16.1` or a later release. An operator's `ern` 0.16.0 still attaches to it, since two patches of one minor release connect, as Ernest's 0.16.1 note says. `ern 0.16.0` stops `make` with a line that names both releases, as the README's *Building* says.
-- Run `make install` from 0.7.1's archive under `ern 0.16.1`, and start the server again. Until then `ern 0.16.1` refuses the installed 0.7.0, `compiled by ern 0.16.0, and this is ern 0.16.1; ern build compiles it again`, as the README's *Running* says: design §13.
+- The server needs `ern 0.17.0` or a later release, and an operator attaches to it with an `ern` of the same minor release, 0.17.x, since a node of 0.17.0 and one of 0.16.1 do not connect, as Ernest's 0.17.0 note says. `ern 0.16.1` stops `make` with a line that names both releases, as the README's *Building* says.
+- Run `make install` from 0.8.0's archive under `ern 0.17.1`, and start the server again. Until then `ern 0.17.1` refuses the installed 0.7.0, `compiled by ern 0.16.0, and this is ern 0.17.1; ern build compiles it again`, as the README's *Running* says: design §13.
+- In a checkout moved from 0.7.0, fetch `http` 0.5.0 into `lib/` as the README's *Building* says, and remove `lib/http` before `make`; `lib/http-0.4.0.tar.gz` may go too. Until `lib/http` is removed, `ern unpack` says `the entry for http says 0.5.0, and lib/http holds 0.4.0; remove it, and ern unpack puts 0.5.0 there`.
+- A head may hold 100 headers, and one of more is answered 431, where only their bytes were limited. A header takes memory beside its bytes, so on 0.7.0 or an earlier release a client that opens many connections, and sends each a head of many small headers, takes far more of the server's memory than it sends. Until you install 0.8.0, lower `limits.connections` and `limits.headers`: §6.
+- Remove a directory that root unpacked with `tar` from the archive of 0.7.0 or an earlier release. Its files name the user who made the archive, so root's `tar` gives them to the machine's user `jocke`, or, where there is none, to the user number 1000, and 1001 for 0.1.0. That user, and the group `jocke` or 1001, can change what root runs at the next `make` there. `ls -l` in the directory shows the owner. If another user changed a file there before root ran `make`, root has run that user's code, and no install undoes it. Otherwise `make install` from 0.8.0's archive replaces the installation whole. Every file of that archive is root's. A directory that another user than root unpacked is that user's, and may stay: §13.
 
 The other changes, each where the design holds it:
 
-- A request whose path holds a name longer than the host holds answers 404, as a path that names no file does. Under `ern 0.16.1`, 0.7.0 answers it 500 and writes a line on standard error: §5.
+- A request whose path holds a name longer than the host holds, or is longer as a whole, answers 404, as a path that names no file does. 0.7.0 built under `ern 0.16.1` answers it 500 and writes a line on standard error: §5.
+- A line that names a file of the site writes each format character of its path as its bytes, `\xE2\x80\x8B` for U+200B, as it writes a control character. It wrote only the bidirectional controls so: §5.
+- An IPv6 address with more than a port after its `]`, such as `[::1]8080`, is no host. A request that names one answers 400, and a configuration that names one is refused. The host was read as `::1]8080`: §4, §6.
 - A configuration that names a member twice is refused at the name's second place, `the member "root" named again at line 1, column 18`, where it named the object's, `the member "root" named twice in the object at line 1, column 1`: §4.
+- A `tls` listener whose certificate does not decode is refused at the start with `cannot listen on` and `cert.pem: no certificate`, where it listened and every handshake failed: §2.
 - A `tls` listener whose key file holds an `ENCRYPTED PRIVATE KEY` block with no encrypted key in it is refused at the start with `cannot listen on` and `key.pem: not a key`, where it was the host's raise, naming no file: §2.
 - A configuration that is not JSON for a character the eye does not see, such as a second byte-order mark, is refused with the character's escape, `is not JSON: unexpected '\u{FEFF}' at line 1, column 1`, where it stood as itself between the quotes: §4.
+- `make test`, `make install`, `make release` and `make format` refuse a checkout where git tracks a symbolic link or a submodule, or a file under `src/`, `examples/` or `assets/` whose name holds a character the shell could read as its own: §13.
+- `make release` refuses a `VERSION` that ends in `-dev`, which a checkout between releases now holds: §13.
+- `make install` refuses a `share/doc/ernest_httpd` under the prefix where no `lib/ernest_httpd` stands, `PREFIX/share/doc/ernest_httpd is there already and is not this program's`, where it replaced it: §13.
+- An installation is readable by every user, whatever mask `make install` runs under, and holds the license of the package `http`, as the archive does: §13.
 
 ## 0.7.0, 2026-12-23
 

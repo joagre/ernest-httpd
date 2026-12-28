@@ -111,7 +111,10 @@ fn nextRequest(connection : Connection, carried : Bytes) : Unit receiving Shell.
 // the read fails.
 fn head(connection : Connection, carried : Bytes) : Unit receiving Shell.ShellMsg = {
     let config = connection.server.config;
-    let limits = Http.Limits(line = config.limits.requestLine, headers = config.limits.headers);
+    let limits =
+        Http.Limits(line = config.limits.requestLine,
+                    headers = config.limits.headers,
+                    headerCount = Http.defaultLimits.headerCount);
     match Http.readRequest(connection.socket, carried, limits, config.timeouts.head) {
         Right(#(request, rest)) ->
             answered(connection, request, rest)

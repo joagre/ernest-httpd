@@ -5,15 +5,22 @@ What remains to be built, in order, and the milestones done. Why anything is the
 ## Where we are
 
 - **Live:** release 0.7.0 serves Ernest's site at https://ernest-lang.org, with the shell, on `ern 0.16.0`, deployed by Ernest's session from the release archive on 2026-12-23 (the log's *Release 0.7.0 live*).
-- **Next:** nothing is under way. What comes stands under *Outside the milestones*, with what it waits on.
-- **Ernest:** floor 0.16.1, built against Ernest's 0.16.1 from its release archive since 2026-12-25, and `http` 0.4.0. Lines 111, 114 and 118 of the language feedback wait on Ernest's issues 121, 123 and 146, each planned for Ernest's 0.17.0.
+- **Next:** release 0.8.0, *Release 0.8.0* below. What else comes stands under *Outside the milestones*, with what it waits on.
+- **Ernest:** floor 0.17.0, built against Ernest's 0.17.1 from its release archive since 2026-12-28, and `http` 0.5.0. No line of the language feedback is open.
 - **The site's deployment** is Ernest's since 2026-11-30, its `site/deploy/`, and the shell's cap read is its plan's item 185 (the log's *The split*).
+
+## Release 0.8.0
+
+A minor of 0.7.0, for the floor's rise to Ernest 0.17.0 and `http` 0.5.0 (the log's *The rise to 0.17.0 and http 0.5.0*). Its steps, in order:
+
+1. **The header count.** §6's 100 headers held by a test, a head of 100 answered and one of 101 refused 431. Whether an operator sets the number, a field beside `limits.headers`, is the user's decision.
+2. **The listener's own file.** Whether §2 has the server write a line where a handshake fails over the listener's own certificate or key, `Io.BadFile(text)`, is the user's decision.
+3. **The full review**, `docs/full_review.md`, in the place of `docs/release.md`'s step 3. K, C, D, S and L read the commit of the steps above, each its whole area.
+4. **The release**, as `docs/release.md` has it from its step 4. The release's commit, tag and archive go to Ernest's session, which checks them, before the push.
 
 ## Outside the milestones
 
 What comes when its condition does.
-
-**The next release.** Its S, the security reader, reads its whole area, where `release.md`'s step 3 would have it read from `f6bf173`, and its C reads from `57c42b4` (the log's *The next release's security reader* and *The template's v0.16.9*).
 
 **Ernest's answers.** When a release answers a line, the program takes the answer in place of its own (the log's *The lines and the known issues read* and *Ernest's verdicts on issues 2 to 12*).
 

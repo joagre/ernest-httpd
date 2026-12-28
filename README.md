@@ -50,7 +50,7 @@ To see the server at work, open [ernest-lang.org](https://ernest-lang.org) and p
 git clone https://github.com/joagre/ernest-httpd.git
 cd ernest-httpd
 mkdir -p lib
-curl -fLo lib/http-0.4.0.tar.gz https://github.com/joagre/ernest-http/releases/download/v0.4.0/http-0.4.0.tar.gz
+curl -fLo lib/http-0.5.0.tar.gz https://github.com/joagre/ernest-http/releases/download/v0.5.0/http-0.5.0.tar.gz
 make run
 ```
 
@@ -84,20 +84,20 @@ make smoke      # the smoke test against a deployed site: HOST names its canonic
 make format     # lays every module out, as make test checks
 make release    # in a checkout: make test, then the archive, build/ernest_httpd-VERSION.tar.gz,
                 # and its checksum beside it; needs an ern from a release, not a development build,
-                # and every file it carries committed
+                # and every change committed
 make install    # builds, then installs under PREFIX, /usr/local by default, from a
                 # checkout or an unpacked archive: make install PREFIX=/home/httpd/opt/local
 make uninstall  # removes from PREFIX what make install put there, as the design's §13 says
 make clean      # removes what the build wrote, and leaves the archives under lib/
 ```
 
-Each target that builds the program stops under an `ern` older than the release `package.conf` names, with a line that names both releases. An `ern` 0.11.0 to 0.12.0 stops at `ern unpack` instead, since its own library holds `Http`: `ern unpack: package.conf: the entry for http names Http, which a library of the toolchain's own provides`. An `ern` before 0.11.0 stops with `ern: no job unpack`.
+Each target that builds the program stops under an `ern` older than the release `package.conf` names, with a line that names both releases.
 
-`make format` does not stop under an `ern` before 0.16.0. It lays out each module it can parse in that `ern`'s layout, and `make test` then fails its check of the layout. `make format` under the release `package.conf` names lays the modules out again in that release's layout, and `make test` then passes. An `ern` before 0.16.0 leaves a module it cannot parse, such as one that writes a `use`, as it stands, writes the error, and `make format` fails.
+In a checkout between releases, `VERSION` names the release the checkout works toward, with `-dev` after it, `0.8.1-dev`. `make install` there installs the build as that version. `make release` refuses there, since a `package.conf` can name only a release.
 
-In a checkout between releases, `VERSION` still names the last release. `make release` there writes an archive under that release's name with other code, and `make install` enters the build under that release's number.
+`make release` carries the packages under `lib/` as they stand. It does not check that each package there is one `package.conf` names. An archive to publish is therefore made in a fresh clone.
 
-Beyond Ernest's own libraries the program loads one package, `http`, ernest-http's, which `package.conf` names by its release, URL and digest. In a checkout `make` stops at its first step until the package's archive is under `lib/`, and says where to fetch it: `ern unpack: package.conf: http 0.4.0 is not under lib; download https://github.com/joagre/ernest-http/releases/download/v0.4.0/http-0.4.0.tar.gz to lib/http-0.4.0.tar.gz`. An unpacked release carries the package. The Makefile's head lists every target with what it does, `make xterm` and `make doc` among them.
+Beyond Ernest's own libraries the program loads one package, `http`, ernest-http's, which `package.conf` names by its release, URL and digest. In a checkout `make` stops at its first step until the package's archive is under `lib/`, and says where to fetch it: `ern unpack: package.conf: http 0.5.0 is not under lib; download https://github.com/joagre/ernest-http/releases/download/v0.5.0/http-0.5.0.tar.gz to lib/http-0.5.0.tar.gz`. An unpacked release carries the package. The Makefile's head lists every target with what it does, `make xterm` and `make doc` among them.
 
 ## Running
 
@@ -107,7 +107,7 @@ The launcher runs the server on a configuration, from the checkout once `make` h
 bin/ernest_httpd [--config-dir dir] config.json
 ```
 
-Once `make install` has put it under a prefix, the installed `ernest_httpd` runs the same way, by its path or by a link to it. It runs the `ern` on `PATH`, or the one `ERN=path/to/ern` names, and ends with the status 127 where that one cannot be run, as *What it writes* says. An installed program must run under the `ern` that built it. Once that `ern` is replaced, the new one refuses the program, as 0.16.1 refuses an installation that 0.16.0 built, `compiled by ern 0.16.0, and this is ern 0.16.1; ern build compiles it again`. An installation does not hold the program's sources, so `ern build` compiles nothing there: run `make install` from the program's archive instead. In a checkout or an unpacked archive, run `make`.
+Once `make install` has put it under a prefix, the installed `ernest_httpd` runs the same way, by its path or by a link to it. It runs the `ern` on `PATH`, or the one `ERN=path/to/ern` names, and ends with the status 127 where that one cannot be run, as *What it writes* says. An installed program runs only under the `ern` that built it. Another refuses the program, as 0.17.1 refuses an installation that 0.16.0 built, `compiled by ern 0.16.0, and this is ern 0.17.1; ern build compiles it again`. An installation does not hold the program's sources, so `ern build` compiles nothing there. After a change of `ern`, run `make install` again from the program's archive, which builds the program for the new one. In a checkout or an unpacked archive, run `make`.
 
 An installation runs the smoke test too, with no archive and from any directory. It takes the host and the configuration's path that `make smoke` takes, and reads a relative path from the directory you run it in:
 
@@ -174,6 +174,8 @@ The server runs in the foreground and is left to the operating system's service 
 In the repository, `docs/README.md` says what each document is. [`CHANGES.md`](CHANGES.md) says what each release changes, and what a user of the release before must change.
 
 The tests live in the modules they test, and `tools/` holds the documents' check; `make test` runs both.
+
+Report a security hole privately, through the *Security* tab of [the repository](https://github.com/joagre/ernest-httpd), *Report a vulnerability*, and not in an issue.
 
 ## License
 

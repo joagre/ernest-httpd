@@ -241,11 +241,7 @@ fn get(site : Site, request : Http.Request, ms : Int) : Response =
                           Whole(<<>>))
               | Right(Fs.Entry(kind = Fs.File)) when !asksDirectory ->
                     fileServed(site, request, path, ms)
-              | Right(_) or Left(Io.NotFound) or Left(Io.Invalid) ->
-                    error(site, 404, ms)
-              // A name longer than the host holds, in the host's words
-              // (report Appendix E.17).
-              | Left(Io.Other("file name too long")) ->
+              | Right(_) or Left(Io.NotFound) or Left(Io.Invalid) or Left(Io.NameTooLong) ->
                     error(site, 404, ms)
               | Left(ioError) ->
                     refused(path, ioError)
@@ -268,10 +264,12 @@ fn queried(query : Option(String)) : String =
 // A directory's index file, which is served where it is a regular file.
 fn index(site : Site, request : Http.Request, path : Path, ms : Int) : Response =
     match Fs.stat(path, ms) {
-        Right(Fs.Entry(kind = Fs.File)) -> fileServed(site, request, path, ms)
-      | Right(_) or Left(Io.NotFound) or Left(Io.Invalid) -> error(site, 404, ms)
-      | Left(Io.Other("file name too long")) -> error(site, 404, ms)
-      | Left(ioError) -> refused(path, ioError)
+        Right(Fs.Entry(kind = Fs.File)) ->
+            fileServed(site, request, path, ms)
+      | Right(_) or Left(Io.NotFound) or Left(Io.Invalid) or Left(Io.NameTooLong) ->
+            error(site, 404, ms)
+      | Left(ioError) ->
+            refused(path, ioError)
     }
 
 // The response of the regular file the path names: the file opened,
@@ -352,12 +350,10 @@ fn refused(path : Path, ioError : Io.Error) : Response = {
 }
 
 /// The line a file's failure is said in on standard error: the path, `: `
-/// and the text. The path's control characters, U+0000 to U+001F and
-/// U+007F to U+009F, and its characters that turn or break a line, the
-/// marks and the embeddings, overrides and isolates of bidirectional text
-/// and the line and paragraph separators, are each written as their bytes
-/// in UTF-8, `\xHH`, in the form `ern` writes a control character in a
-/// refusal, so that a file's name cannot forge or reorder a line. `serve`
+/// and the text. The path's control characters, its format characters, the
+/// bidirectional controls among them, and its line and paragraph separators
+/// are each written as their bytes in UTF-8, `\xHH`, as `ern` writes them in
+/// a path, so that a file's name cannot forge or reorder a line. `serve`
 /// and `error` say a file the file system refuses in it, and the connection
 /// a later piece it cannot read whole (design §6).
 ///
@@ -372,15 +368,14 @@ export fn pathLine(path : Path, text : String) : String = {
     "\{escapedPath}: \{text}"
 }
 
-// The text with each control character, U+0000 to U+001F and U+007F to
-// U+009F, and each character that turns or breaks a line written as its
-// bytes in UTF-8, `\xHH`, in the form ern writes a control character in a
-// refusal.
+// The text with each control character, format character and line or
+// paragraph separator written as its bytes in UTF-8, `\xHH`, as ern writes
+// them in a path (report §11).
 fn escaped(text : String) : String =
     String.join(List.map(String.toList(text), escapedChar), "")
 
 fn escapedChar(char : Char) : String =
-    if isBreaking(Char.toCodePoint(char)) then
+    if isEscaped(char) then
         String.join(List.map(Bytes.toList(String.toUtf8(Char.toString(char))),
                              fn(byte) =
                                  "\\x" <> String.padStart(Int.toStringBase(byte, 16), 2, "0")),
@@ -388,18 +383,10 @@ fn escapedChar(char : Char) : String =
     else
         Char.toString(char)
 
-// Whether the code point is a control character, or one that turns or
-// breaks a line: the marks, the Arabic letter mark among them, and the
-// embeddings, overrides and isolates of the bidirectional text, and the line
-// and paragraph separators.
-fn isBreaking(codePoint : Int) : Bool =
-    codePoint <= 0x1F
-        || codePoint >= 0x7F && codePoint <= 0x9F
-        || codePoint == 0x061C
-        || codePoint == 0x200E
-        || codePoint == 0x200F
-        || codePoint >= 0x2028 && codePoint <= 0x202E
-        || codePoint >= 0x2066 && codePoint <= 0x2069
+// Whether the character is one ern escapes in a path: a control or a format
+// character, or the line or the paragraph separator.
+fn isEscaped(char : Char) : Bool =
+    Char.isControl(char) || Char.isFormat(char) || char == '\u{2028}' || char == '\u{2029}'
 
 //
 // The target
@@ -1160,25 +1147,25 @@ let writesErrors = Test.Case(name = "writes an error's response", run = fn() = m
 })
 
 // design §5: the line a refusal writes on standard error has the path's
-// control characters, U+001B, U+007F and U+009B among them, and its
-// characters that turn or break a line, U+061C, U+202E, U+2028 and U+2069
-// among them, each as its bytes in UTF-8, `\xHH`; a backslash and any other
-// character past ASCII stand as themselves.
+// control characters, U+001B, U+007F and U+009B among them, its format
+// characters, U+061C, U+200B, U+202E and U+2069 among them, and its line and
+// paragraph separators, U+2028 and U+2029, each as its bytes in UTF-8,
+// `\xHH`; a backslash and any other character past ASCII stand as themselves.
 let escapesRefusedPaths = Test.Case(name = "escapes the path a refusal writes", run = fn() = {
     let path =
         Path("\{scratch}/\u{9B}31m\u{202E}txt.exe\u{2028}forged: "
-                 <> "line\u{1B}\u{7F}\\\u{E9}\u{2069}\u{61C}");
+                 <> "line\u{1B}\u{7F}\\\u{E9}\u{2069}\u{61C}\u{200B}\u{2029}");
     let #(answer, captured) = Test.capture(fn() = compared(refused(path, Io.Denied)));
     Test.equal(#(answer, String.fromUtf8(captured.stderr)),
                #(plainError(500),
                  Some("\{scratch}/\\xC2\\x9B31m\\xE2\\x80\\xAEtxt.exe\\xE2\\x80\\xA8forged: "
-                          <> "line\\x1B\\x7F\\\u{E9}\\xE2\\x81\\xA9\\xD8\\x9C: permission "
-                          <> "denied\n")))
+                          <> "line\\x1B\\x7F\\\u{E9}\\xE2\\x81\\xA9\\xD8\\x9C\\xE2\\x80\\x8B"
+                          <> "\\xE2\\x80\\xA9: permission denied\n")))
 })
 
 // design §5: pathLine writes the path, `: ` and the text, the path's
-// characters that break or turn a line, U+000A, U+202E and U+061C among
-// them, each as its bytes in UTF-8, `\xHH`, and the text as it is.
+// control and format characters, U+000A, U+202E and U+061C among them, each
+// as its bytes in UTF-8, `\xHH`, and the text as it is.
 let writesPathLines =
     Test.Case(name = "writes the line of a file's failure",
               run = fn() =

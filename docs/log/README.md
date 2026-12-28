@@ -4,6 +4,8 @@ The dated rationale for the design and the plan, newest last, and what was rejec
 
 ## Index
 
+**2026-12-28.** [The template's v0.17.0 and v0.17.1](2026-12-28.md#the-templates-v0170-and-v0171); [The rise to 0.17.0 and http 0.5.0](2026-12-28.md#the-rise-to-0170-and-http-050)
+
 **2026-12-27.** [The template's v0.16.8](2026-12-27.md#the-templates-v0168); [The next release's security reader](2026-12-27.md#the-next-releases-security-reader); [The template's v0.16.9](2026-12-27.md#the-templates-v0169)
 
 **2026-12-26.** [The template's v0.16.5 to v0.16.7](2026-12-26.md#the-templates-v0165-to-v0167)
