@@ -4,8 +4,8 @@ What remains to be built, in order, and the milestones done. Why anything is the
 
 ## Where we are
 
-- **Live:** release 0.7.0 serves Ernest's site at https://ernest-lang.org, with the shell, on `ern 0.16.0`, deployed by Ernest's session from the release archive on 2026-12-23 (the log's *Release 0.7.0 live*).
-- **Next:** release 0.8.0, published on 2026-12-28, goes live when Ernest's session deploys it. What else comes stands under *Outside the milestones*, with what it waits on.
+- **Live:** release 0.8.0 serves Ernest's site at https://ernest-lang.org, with the shell, on `ern 0.17.1`, deployed by Ernest's session from the release archive on 2026-12-28 (the log's *Release 0.8.0 live*).
+- **Next:** nothing is planned. What comes when its condition does stands under *Outside the milestones*.
 - **Ernest:** floor 0.17.0, built against Ernest's 0.17.1 from its release archive since 2026-12-28, and `http` 0.5.0. Lines 119 to 133 of the language feedback wait on Ernest's issues 171 to 185.
 - **The site's deployment** is Ernest's since 2026-11-30, its `site/deploy/`, and the shell's cap read is its plan's item 185 (the log's *The split*).
 
@@ -31,4 +31,4 @@ What comes when its condition does.
 | 6 | Ernest's 0.14.2: the template's v0.14.2 to v0.14.4, the alias, the answers of Ernest's 0.14.1, the release review at `a3327e0` and its two rounds, and release 0.5.1 | 2026-12-15 | the log's entries *The alias* to *The second round of 0.5.1's review* |
 | 7 | Ernest's 0.15.0: the template's v0.14.5 to v0.15.1, the rise to it with `Json.errorText`, `http` 0.3.0, the release review at `cef0069` and its two rounds, and release 0.6.0 | 2026-12-20 | the log's entries *The template's v0.14.5* to *Release 0.6.0* |
 | 8 | Ernest's 0.16.0: the rise to it with `http` 0.4.0, the template's v0.15.3, the release review at `57c42b4` and its two rounds, and release 0.7.0 | 2026-12-23 | the log's entries *The template's v0.15.3* to *Release 0.7.0 live* |
-| 9 | Ernest's 0.17.0 and 0.17.1: the rise to them with `http` 0.5.0, the template's v0.17.1, the full review at `9c129af` with its three builds and its two rounds, and release 0.8.0 | 2026-12-28 | the log's entries *The template's v0.17.0 and v0.17.1* to *Release 0.8.0 published* |
+| 9 | Ernest's 0.17.0 and 0.17.1: the rise to them with `http` 0.5.0, the template's v0.17.1, the full review at `9c129af` with its three builds and its two rounds, and release 0.8.0 | 2026-12-28 | the log's entries *The template's v0.17.0 and v0.17.1* to *Release 0.8.0 live* |
