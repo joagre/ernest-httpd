@@ -112,8 +112,8 @@ function spoken(ms) {
 function loaded(client) {
     const { lifetime, warning: before, messageLimit } = client.limits;
     document.getElementById("lifetime").textContent =
-        "It ends " + spoken(lifetime) + " after your last key or Extend, and this page warns you " +
-        spoken(before) + " before.";
+        "It ends " + spoken(lifetime) + " after your last key, Extend or reload, and this page " +
+        "warns you " + spoken(before) + " before.";
     terminal.onData((data) => sendKeys(encoder.encode(data), messageLimit));
     terminal.onBinary((data) => sendKeys(Uint8Array.from(data, (char) => char.charCodeAt(0)), messageLimit));
     terminal.onResize((size) => session?.resize(size.rows, size.cols));

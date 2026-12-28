@@ -80,11 +80,12 @@ type Next =
 /// The connection's life on the socket: each request read, answered and
 /// told, until the connection closes; then it returns.
 ///
-/// The connection closes without a response where the client sends nothing,
-/// or an empty line alone, within the idle deadline, closes or a read fails,
-/// and after a response that refuses a head or a request, after a request
-/// that asks it to close, and after a 1.0 request that does not ask it to
-/// keep alive; after a 101 it closes when its shell does. A TLS handshake
+/// The connection closes without a response where the client closes, where a
+/// read fails, and where the idle deadline passes with nothing come but an
+/// empty line at most. It closes after a response that refuses a head or a
+/// request, after a request that asks it to close, and after a 1.0 request
+/// that does not ask it to keep alive; after a 101 it closes when its shell
+/// does. A TLS handshake
 /// that fails over the listener's own certificate or key is said on standard
 /// error before the close.
 export fn serve(socket : Address(Tcp.SocketMsg),

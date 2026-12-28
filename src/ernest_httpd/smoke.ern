@@ -32,8 +32,8 @@
 //! The configuration is read by `Config.parse`, so no rule on a file it
 //! names is checked: those files are on the deployed machine.
 //!
-//! `checks` gives the same checks of any site, a `Deployed`, over the scheme
-//! its port takes, each run by its `run`, dialing the host without a port it
+//! `checks` gives the same checks of any site, a `Deployed`, over its
+//! `scheme`, each run by its `run`, dialing the host without a port it
 //! names and asking for it as it is given:
 //!
 //! - `/` answered 200;
