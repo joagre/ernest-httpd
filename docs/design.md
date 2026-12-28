@@ -83,7 +83,7 @@ A string of the file, a member's name among them, breaks `hold no control charac
 |---|---|---|
 | `listeners` | an array of objects | `not be empty` |
 | `listeners[i].kind` | a string | `be one of plain, tls and redirect` |
-| `listeners[i].address` | a string, an address or a name, which `Tcp.listen` looks up (E.18), an IPv6 address without brackets, `::1` | `not be empty` |
+| `listeners[i].address` | a string, an address or a name, which `Tcp.listen` looks up (E.18); an IPv6 address stands without brackets, `::1` | `not be empty` |
 | `listeners[i].port` | an integer | `be 0 to 65535` |
 | `listeners[i].certificate`, `listeners[i].key` | strings, paths, with `"tls"` alone | `name a regular file`; the certificate also `be readable`, which `read` reads it whole to check; the key also `be readable by the program's user alone`: its user is the program's and its mode has the bit `0o400` and none of the bits `0o077`; a key that is not the certificate's is refused as its listener starts, §2, `Tcp.listenTls` answering `key.pem: not the certificate's key` (E.18); the key also `not stand under root` |
 | `listeners[i].acme-challenge` | a string, a path, with `"redirect"` alone | `name a directory` |
