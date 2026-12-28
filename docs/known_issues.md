@@ -32,4 +32,4 @@ The lines stand under headings by what meets them, and a new line goes in its fa
 ## The repository's own tests and tools
 
 - **`make format` under an `ern` before 0.16.0 does not stop, and may lay the modules out in that `ern`'s own layout.** Where the two layouts differ, `make test` under the release `package.conf` names refuses the modules, with the command that lays them out again.
-- **Some target fails where the path of a checkout or of an unpacked archive holds a `'`, a `"`, a backtick or a `$`.** The recipes write the path between quotes, so the shell stops with a syntax error or reads another path. A `PREFIX` that holds a space, a quote or a backtick stops `make install`, and one that holds a `$` installs under another path.
+- **Some target fails where the path of a checkout or of an unpacked archive holds a `'`, a `"`, a backtick or a `$`.** The recipes write the path between quotes, so the shell stops with a syntax error or reads another path. A `PREFIX` or a `DESTDIR` that holds a space, a quote or a backtick stops `make install`, and one that holds a `$` installs under another path.

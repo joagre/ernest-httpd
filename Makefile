@@ -49,13 +49,15 @@
 #                 in bin/, build/'s modules, package.conf, VERSION, lib/'s
 #                 packages and the program's Erlang in lib/NAME/, of its
 #                 priv/ what ERL_PRIV names, and the documents in
-#                 share/doc/NAME/
+#                 share/doc/NAME/; a DESTDIR given stands before PREFIX, as
+#                 where a package is staged
 #                 a library: builds, then enters the package, its manual
 #                 pages and its license notices into the installation of the
-#                 ern that runs, by ern install, and takes no PREFIX
+#                 ern that runs, by ern install, and takes no PREFIX and no
+#                 DESTDIR
 #   make uninstall  removes from PREFIX what make install put there, and then
 #                 share/doc, share, lib and bin under it, each where it is
-#                 empty
+#                 empty; it takes the DESTDIR the install was given
 #                 a library: takes the package and its pages out of the
 #                 installation of the ern that runs, by ern uninstall
 #   make clean    removes what the build wrote, stage/ among it, ebin/ and
@@ -101,6 +103,9 @@ export PATH := $(if $(findstring /,$(ERN)),$(abspath $(dir $(ERN))):)$(PATH)
 # Where an application's make install puts the program and make uninstall
 # removes it from; a library's refuses one given.
 PREFIX     ?= /usr/local
+# The directory a packager stages an application's installation in, nothing by
+# default; a library's make install and make uninstall refuse one given.
+DESTDIR    ?=
 
 # Ernest's own libraries stand on every job's load path, and so does each
 # package package.conf names, under lib/, for every job started here (report
@@ -140,18 +145,23 @@ DOCS          = $(strip \
 # release is made in a checkout alone, where make test runs. Elsewhere git
 # is not asked, since make expands the recipe before make release refuses.
 SOURCES       = $(if $(wildcard .git),$(shell $(GIT) ls-files src 2>/dev/null))
+# Where make install writes and make uninstall removes: PREFIX, and where a
+# DESTDIR is given, PREFIX under it, one / between them, whether PREFIX begins
+# with one or not. Below, "under PREFIX" means under this directory.
+DEST          = $(if $(DESTDIR),$(DESTDIR:%/=%)/$(PREFIX:/%=%),$(PREFIX))
 # An installation's own directories under PREFIX, beside its launcher.
-TREE          = $(PREFIX)/lib/$(NAME)
-DOC_DIR       = $(PREFIX)/share/doc/$(NAME)
+TREE          = $(DEST)/lib/$(NAME)
+DOC_DIR       = $(DEST)/share/doc/$(NAME)
 # Whether the program is a library, with no launcher at bin/NAME: yes, or
 # nothing. A launcher that is not executable, as where a checkout dropped its
 # mode, is refused before any target runs.
 LIBRARY      := $(shell test -e bin/$(NAME) || echo yes)
 $(if $(shell test ! -e bin/$(NAME) || test -x bin/$(NAME) || echo no),\
     $(error bin/$(NAME) is not executable: chmod +x bin/$(NAME)))
-# A PREFIX given to a library, on make's command line or in the environment,
-# which make install and make uninstall refuse; the default is not given.
-PREFIX_GIVEN  = $(and $(LIBRARY),$(filter command line environment%,$(origin PREFIX)))
+# A PREFIX or a DESTDIR given to a library, on make's command line or in the
+# environment, which make install and make uninstall refuse; the default PREFIX
+# is not given, and neither is an empty DESTDIR.
+PLACE_GIVEN   = $(and $(LIBRARY),$(filter command line environment%,$(origin PREFIX))$(DESTDIR))
 
 .PHONY: all lib build test examples run doc format release install uninstall clean
 
@@ -676,11 +686,12 @@ adopted = test -L $(TREE) || test -f $(TREE)/package.conf || \
 emptied = test ! -d $(TREE) || test -L $(TREE) || \
 	find $(TREE) -mindepth 1 -maxdepth 1 ! -name package.conf -exec rm -rf {} +
 
-# A PREFIX given to a library refused, before anything is built or written:
-# a package goes into the tree of the ern that installs it (report §11.9).
-prefixed = test -z "$(PREFIX_GIVEN)" || \
+# A PREFIX or a DESTDIR given to a library refused, before anything is built
+# or written: a package goes into the tree of the ern that installs it (report
+# §11.9).
+placed = test -z "$(PLACE_GIVEN)" || \
 	{ echo "$(NAME) is a library, which ern install enters into the installation" \
-	    "of the ern that runs: PREFIX is not taken"; exit 1; }
+	    "of the ern that runs: it takes no PREFIX and no DESTDIR"; exit 1; }
 
 # Where .git stands, git asked for the files it tracks, which DOCS and
 # SOURCES read, and make $(1) refused where git does not answer or tracks
@@ -737,20 +748,21 @@ listed = test ! -e .git || { \
 # builds them again from the sources the archive carries.
 #
 # A library's install builds it too, then enters it into the installation of
-# the ern that runs, by ern install (report §11.9). It refuses a PREFIX given
-# first, then what listed refuses, and then another application's priv/ and
-# ERL_PRIV as make release does. From a checkout and from an unpacked archive
-# it gives ern install a tree staged in stage/NAME-VERSION/ as make release
-# stages one: package.conf, VERSION, the sources of SOURCES, or an archive's
-# whole src/, and the program's Erlang, with LICENSE and THIRD_PARTY_LICENSES
-# where each exists, which ern install copies with the package (report §11.9).
-# The tree is made readable, since ern install refuses a file under src/,
-# ebin/ or priv/ that not every user may read, and says nothing of a license
-# it leaves out for that. It is emptied first and removed however the step ends, with
-# stage/ where nothing else stands in it.
-install: $(if $(PREFIX_GIVEN),,all)
+# the ern that runs, by ern install (report §11.9). It refuses a PREFIX or a
+# DESTDIR given first, then what listed refuses, and then another
+# application's priv/ and ERL_PRIV as make release does. From a checkout and
+# from an unpacked archive it gives ern install a tree staged in
+# stage/NAME-VERSION/ as make release stages one: package.conf, VERSION, the
+# sources of SOURCES, or an archive's whole src/, and the program's Erlang,
+# with LICENSE and THIRD_PARTY_LICENSES where each exists, which ern install
+# copies with the package (report §11.9). The tree is made readable, since ern
+# install refuses a file under src/, ebin/ or priv/ that not every user may
+# read, and says nothing of a license it leaves out for that. It is emptied
+# first and removed however the step ends, with stage/ where nothing else
+# stands in it.
+install: $(if $(PLACE_GIVEN),,all)
 ifeq ($(LIBRARY),yes)
-	@$(prefixed)
+	@$(placed)
 	@$(call listed,install)
 	@$(privs)
 	@$(carried)
@@ -773,24 +785,24 @@ else
 	    $(installation) || \
 	        { echo "$(TREE) is there already and holds no installation of $(NAME)"; exit 1; }; \
 	else \
-	    for path in $(PREFIX)/bin/$(NAME) $(DOC_DIR); do \
+	    for path in $(DEST)/bin/$(NAME) $(DOC_DIR); do \
 	        test ! -e $$path || \
 	            { echo "$$path is there already and is not this program's"; exit 1; }; \
 	    done; \
 	fi
 	@$(adopted)
-	rm -f $(PREFIX)/bin/$(NAME)
+	rm -f $(DEST)/bin/$(NAME)
 	@$(emptied)
 	rm -rf $(DOC_DIR) $(TREE)
-	umask 022 && mkdir -p $(PREFIX)/bin $(TREE) $(DOC_DIR)
+	umask 022 && mkdir -p $(DEST)/bin $(TREE) $(DOC_DIR)
 	cp package.conf $(TREE)/package.conf
 	cp VERSION $(TREE)/VERSION
-	cp bin/$(NAME) $(PREFIX)/bin/$(NAME)
+	cp bin/$(NAME) $(DEST)/bin/$(NAME)
 	@$(call ercs,.,$(TREE))
 	@$(call packages,$(TREE))
 	@$(call erlang,$(TREE))
 	@$(if $(DOCS),find -L $(DOCS) $(call copy,.,$(DOC_DIR)))
-	@$(readable) $(PREFIX)/bin/$(NAME) $(TREE) $(DOC_DIR)
+	@$(readable) $(DEST)/bin/$(NAME) $(TREE) $(DOC_DIR)
 endif
 
 # What make install put under PREFIX removed: the launcher, lib/NAME and
@@ -802,22 +814,22 @@ endif
 # deepest first, each where it is empty, whoever made it; PREFIX itself
 # stays.
 #
-# A library's uninstall refuses a PREFIX given, and then takes the package out
-# of the installation of the ern that runs, by ern uninstall NAME.
+# A library's uninstall refuses a PREFIX or a DESTDIR given, and then takes the
+# package out of the installation of the ern that runs, by ern uninstall NAME.
 uninstall:
 ifeq ($(LIBRARY),yes)
-	@$(prefixed)
+	@$(placed)
 	$(ERN) uninstall $(NAME)
 else
 	@test -e $(TREE) || test -L $(TREE) || \
-	    { echo "no installation of $(NAME) under $(PREFIX)"; exit 1; }
+	    { echo "no installation of $(NAME) under $(DEST)"; exit 1; }
 	@$(installation) || \
 	    { echo "$(TREE) holds no installation of $(NAME)"; exit 1; }
 	@$(adopted)
-	rm -f $(PREFIX)/bin/$(NAME)
+	rm -f $(DEST)/bin/$(NAME)
 	@$(emptied)
 	rm -rf $(DOC_DIR) $(TREE)
-	@for dir in $(PREFIX)/share/doc $(PREFIX)/share $(PREFIX)/lib $(PREFIX)/bin; do \
+	@for dir in $(DEST)/share/doc $(DEST)/share $(DEST)/lib $(DEST)/bin; do \
 	    rmdir $$dir 2>/dev/null || true; \
 	done
 endif

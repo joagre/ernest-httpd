@@ -88,8 +88,10 @@ make release    # in a checkout: make test, then the archive, build/ernest_httpd
                 # and its checksum beside it; needs an ern from a release, not a development build,
                 # and every change committed
 make install    # builds, then installs under PREFIX, /usr/local by default, from a
-                # checkout or an unpacked archive: make install PREFIX=/home/httpd/opt/local
-make uninstall  # removes from PREFIX what make install put there, as the design's §13 says
+                # checkout or an unpacked archive: make install PREFIX=/home/httpd/opt/local;
+                # DESTDIR=dir stages the installation under dir, for a packager
+make uninstall  # removes from PREFIX what make install put there, as the design's §13 says; it is
+                # given the PREFIX and the DESTDIR the install was given
 make clean      # removes what the build wrote, and leaves the archives under lib/
 ```
 
