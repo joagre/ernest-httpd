@@ -33,3 +33,9 @@ Lines 130 and 131 were found on 2026-12-28 against `ern 0.17.1` by the build of 
 130. **A call of a process that may have ended has no form without a time.** Filed as Ernest's issue 182.
 
 131. **No function resolves a path's `.` and `..` as text, so a check that one path stands under another is written by hand.** Filed as Ernest's issue 183.
+
+Lines 132 and 133 were found on 2026-12-28 against `ern 0.17.1` by the full review, and filed by the Feedback form once release 0.8.0 was out.
+
+132. **E.23 does not say that a program `Os` starts keeps the capabilities `ern` was started with.** Filed as Ernest's issue 184.
+
+133. **No function answers the limit of open files, so a server cannot check at its start that it covers its connections.** Filed as Ernest's issue 185.
