@@ -5,6 +5,7 @@ Each release's note, newest first, from the first release on. Between releases, 
 ## 0.8.1, unreleased
 
 - `make install` and `make uninstall` take a `DESTDIR`, for one who builds a package: `make install DESTDIR=stage` puts the launcher at `stage/usr/local/bin/ernest_httpd`, and the staged installation runs from wherever it is moved. A `DESTDIR` was accepted without a word, and the installation went under `PREFIX` itself. One set in your environment now takes effect: §13.
+- `make` with no `ern` it can run says which release it needs, where Ernest is found and how to name another `ern`. It said `make: ern: No such file or directory`.
 
 ## 0.8.0, 2026-12-28
 
