@@ -13,7 +13,7 @@ What remains to be built, in order, and the milestones done. Why anything is the
 
 A minor of 0.7.0, for the floor's rise to Ernest 0.17.0 and `http` 0.5.0 (the log's *The rise to 0.17.0 and http 0.5.0*). Its steps, in order:
 
-1. **The release**, as `docs/release.md` has it from its step 7. The release's commit, tag and archive go to Ernest's session, which checks them, before the push. The machine that serves ernest-lang.org is moved to it before the push too, since the push says what was open.
+1. **The push**, of `main` and `v0.8.0` with the release on GitHub, once Ernest's session has checked the commit, the tag and the archive and the user has said so. The machine that serves ernest-lang.org is moved to the archive before it, since the push says what was open.
 2. **Two lines for Ernest**, once the release is out: E.23 is silent on the capabilities a program starts with, and no function tells a program its limit of open files.
 
 ## Outside the milestones

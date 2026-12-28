@@ -2,6 +2,10 @@
 
 Each release's note, newest first, from the first release on. Between releases, the first section says what the next release will change. In the repository, `docs/release.md` says what a section holds and when it is written.
 
+## 0.8.1, unreleased
+
+Nothing yet.
+
 ## 0.8.0, 2026-12-28
 
 The ninth release, built and installed with `ern 0.17.1`, where 0.7.0 was with `ern 0.16.0`, and with the package `http` 0.5.0, where 0.7.0 had 0.4.0. It refuses a configuration under which the site would serve its own key or log, holds a request to 100 headers, and says each handshake that fails over a certificate or a key of its own. A page that comes back to its shell finds the terminal at its own size and the session's time begun again.
