@@ -4,8 +4,11 @@ Each release's note, newest first, from the first release on. Between releases, 
 
 ## 0.8.1, unreleased
 
+- The least `ern` is 0.17.2, which closes a hole in Ernest's file functions, in every release of this program before this one: another user of the machine who may write in the site's directory could stop the server from serving any file until it was started again. A visitor cannot use it. Ernest published it as [GHSA-xj6c-4c28-grvw](https://github.com/ernest-language/ernest/security/advisories/GHSA-xj6c-4c28-grvw). 0.8.0 installed again under `ern 0.17.2`, by `make install` from its own archive, and started again, is closed too.
 - `make install` and `make uninstall` take a `DESTDIR`, for one who builds a package: `make install DESTDIR=stage` puts the launcher at `stage/usr/local/bin/ernest_httpd`, and the staged installation runs from wherever it is moved. A `DESTDIR` was accepted without a word, and the installation went under `PREFIX` itself. One set in your environment now takes effect: §13.
 - `make` with no `ern` it can run says which release it needs, where Ernest is found and how to name another `ern`. It said `make: ern: No such file or directory`.
+- The README says who may write in the directories of the certificate, the key and the access log: *Under a service manager*.
+- A program that calls the modules: `AccessLog.Flush` and `Sessions.Stop` carry an `Address(Unit)`, to which `Unit` is sent, where they carried a `Reply(Unit)`: §8, §12.
 
 ## 0.8.0, 2026-12-28
 

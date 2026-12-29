@@ -12,8 +12,9 @@
 //! busy server opens the file once for many lines; nothing but what has
 //! arrived decides it.
 //!
-//! `Flush` is answered once every entry sent before it is written, which the
-//! program asks at its end. `line` is the line an entry is written as.
+//! `Flush` sends `Unit` to its address once every entry sent before it is
+//! written or lost, which the program asks at its end. `line` is the line an
+//! entry is written as.
 //!
 //! ## Examples
 //!
@@ -42,9 +43,9 @@
 export type Entry =
     Entry(remote : String, time : Int, request : Option(String), status : Int, size : Int)
 
-/// What the access log takes: an entry to append, and a flush, answered once
-/// every entry sent before it is written or lost.
-export type LogMsg = Append(Entry) | Flush(Reply(Unit))
+/// What the access log takes: an entry to append, and a flush, whose address
+/// is sent `Unit` once every entry sent before it is written or lost.
+export type LogMsg = Append(Entry) | Flush(Address(Unit))
 
 //
 // The process
@@ -65,7 +66,10 @@ export type LogMsg = Append(Entry) | Flush(Reply(Unit))
 ///                                       request = Some("GET / HTTP/1.1"),
 ///                                       status = 200,
 ///                                       size = 4)));
-/// Address.callForever(log, AccessLog.Flush)
+/// send(log, AccessLog.Flush(self()));
+/// receive {
+///     Unit -> Unit
+/// }
 /// // => Unit
 /// ```
 export fn start(path : Path, ms : Int) : Address(LogMsg) =
@@ -83,7 +87,7 @@ fn logging(path : Path, ms : Int) : Unit receiving LogMsg = {
     });
     if List.isEmpty(lines) then Unit else append(path, lines, ms);
     List.forEach(messages, fn(message) = match message {
-        Flush(reply) -> answer(reply, Unit)
+        Flush(asker) -> send(asker, Unit)
       | Append(_) -> Unit
     });
     logging(path, ms)
@@ -264,6 +268,15 @@ fn text(path : Path) : Either(Io.Error, Option(String)) = {
     Right(String.fromUtf8(bytes))
 }
 
+// The log flushed: whether the flush was answered within 5000 milliseconds.
+fn flushed(log : Address(LogMsg)) : Bool receiving Unit = {
+    send(log, Flush(self()));
+    receive {
+        Unit -> true
+      | after 5000 -> false
+    }
+}
+
 // design §8: the entries sent are appended as lines, in the order sent,
 // and a Flush is answered once those before it are written; a file renamed
 // between two batches is begun anew by its path.
@@ -278,15 +291,15 @@ let appendsBatches =
                            entry(None)];
                       let last = entry(Some("GET /3 HTTP/1.1"));
                       List.forEach(entries, fn(entry) = send(log, Append(entry)));
-                      let first = Address.call(log, Flush, 5000);
+                      let first = flushed(log);
                       let renamed = Fs.rename(path, rotated, 5000);
                       send(log, Append(last));
-                      let second = Address.call(log, Flush, 5000);
+                      let second = flushed(log);
                       Test.equal(#(first, renamed, text(rotated), second, text(path)),
-                                 #(Some(Unit),
+                                 #(true,
                                    Right(Unit),
                                    Right(Some(String.join(List.map(entries, line), "\n") <> "\n")),
-                                   Some(Unit),
+                                   true,
                                    Right(Some(line(last) <> "\n"))))
                   }
                 | Left(error) -> {
@@ -295,37 +308,29 @@ let appendsBatches =
                   }
               })
 
-// What a test's process takes: the log's process asking to go on, which
-// the test answers once the entries it sends wait in that process's
-// mailbox.
-type Gate = Go(Reply(Unit))
-
 // design §8, *Batches*: the messages waiting when the process takes one are
-// one batch, their lines in one Fs.append: three entries sent while the
-// log's process waits on the test, which answers it only after, are one
+// one batch, their lines in one Fs.append: three entries that wait in the
+// log's process, which goes on only at the flush sent after them, are one
 // append, which fails, said in one line, where an append for each entry
-// would say three. The test's answer comes after the entries, as messages
-// from one process to another do (report §6.4).
+// would say three. The flush comes after the entries, as messages from one
+// process to another do (report §6.4).
 let appendsWhatWaitsInOne =
     Test.Case(name = "appends the entries waiting in one append", run = fn() = {
         let path = Path("\{scratch}/none/batch.log");
-        let #(flushed, captured) = Test.capture(fn() = {
-            let me = self();
+        let #(answered, captured) = Test.capture(fn() = {
             let log = spawn(fn() = {
-                Address.callForever(me, Go);
+                receive {
+                    Flush(_) as flush -> send(self(), flush)
+                };
                 logging(path, 5000)
             });
             send(log, Append(entry(Some("GET /1 HTTP/1.1"))));
             send(log, Append(entry(Some("GET /2 HTTP/1.1"))));
             send(log, Append(entry(None)));
-            receive {
-                Go(reply) -> answer(reply, Unit)
-              | after 5000 -> Unit
-            };
-            Address.call(log, Flush, 5000)
+            flushed(log)
         });
-        Test.equal(#(flushed, String.fromUtf8(captured.stderr)),
-                   #(Some(Unit), Some("\{path}: no such file or directory\n")))
+        Test.equal(#(answered, String.fromUtf8(captured.stderr)),
+                   #(true, Some("\{path}: no such file or directory\n")))
     })
 
 // design §8: an append that fails is said on standard error with the path
@@ -334,11 +339,11 @@ let appendsWhatWaitsInOne =
 // code: it holds a directory that is not there, not every error an append
 // meets.
 let losesFailedAppends = Test.Case(name = "answers a flush after a failed append", run = fn() = {
-    let #(flushed, captured) = Test.capture(fn() = {
+    let #(answered, captured) = Test.capture(fn() = {
         let log = start(Path("\{scratch}/none/access.log"), 5000);
         send(log, Append(entry(None)));
-        Address.call(log, Flush, 5000)
+        flushed(log)
     });
-    Test.equal(#(flushed, String.fromUtf8(captured.stderr)),
-               #(Some(Unit), Some("\{scratch}/none/access.log: no such file or directory\n")))
+    Test.equal(#(answered, String.fromUtf8(captured.stderr)),
+               #(true, Some("\{scratch}/none/access.log: no such file or directory\n")))
 })

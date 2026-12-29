@@ -673,8 +673,13 @@ fn readerEnded() : Unit receiving ShellMsg =
 
 // What a test's process takes: the end of the process that serves the
 // shell; a shell's address, which the sessions' stand-in was given at its
-// attach; and what the session's stand-in is told.
-type Seen = Ended(Down) | ShellAttached(Address(Session.Told)) | ToSession(Session.SessionMsg)
+// attach; what the session's stand-in is told; and the answer to the
+// sessions' stop.
+type Seen =
+    Ended(Down)
+  | ShellAttached(Address(Session.Told))
+  | ToSession(Session.SessionMsg)
+  | SessionsStopped(Unit)
 
 // The shell's configuration of the tests, with the most sessions at once,
 // the lifetime, the warning and the message limit given.
@@ -1046,8 +1051,15 @@ fn ended() : String receiving Seen =
       | after 5000 -> "no end"
     }
 
-fn stopped(sessions : Sessions.Sessions) : Bool =
-    Address.call(sessions.address, Sessions.Stop, 5000) == Some(Unit)
+// The sessions stopped: whether the stop was answered within 5000
+// milliseconds.
+fn stopped(sessions : Sessions.Sessions) : Bool receiving Seen = {
+    send(sessions.address, Sessions.Stop(adapted(self(), SessionsStopped)));
+    receive {
+        SessionsStopped(_) -> true
+      | after 5000 -> false
+    }
+}
 
 fn page(value : String) : WebSocket.Message =
     WebSocket.Text(value)

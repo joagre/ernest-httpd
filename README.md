@@ -19,7 +19,7 @@ The access log is the smallest of them. An entry, its mailbox's type and its loo
 export type Entry =
     Entry(remote : String, time : Int, request : Option(String), status : Int, size : Int)
 
-export type LogMsg = Append(Entry) | Flush(Reply(Unit))
+export type LogMsg = Append(Entry) | Flush(Address(Unit))
 
 fn logging(path : Path, ms : Int) : Unit receiving LogMsg = {
     let messages = receive {
@@ -31,7 +31,7 @@ fn logging(path : Path, ms : Int) : Unit receiving LogMsg = {
     });
     if List.isEmpty(lines) then Unit else append(path, lines, ms);
     List.forEach(messages, fn(message) = match message {
-        Flush(reply) -> answer(reply, Unit)
+        Flush(asker) -> send(asker, Unit)
       | Append(_) -> Unit
     });
     logging(path, ms)
@@ -113,7 +113,7 @@ The launcher runs the server on a configuration, from the checkout once `make` h
 bin/ernest_httpd [--config-dir dir] config.json
 ```
 
-Once `make install` has put it under a prefix, the installed `ernest_httpd` runs the same way, by its path or by a link to it. It runs the `ern` on `PATH`, or the one `ERN=path/to/ern` names, and ends with the status 127 where that one cannot be run, as *What it writes* says. `PREFIX/lib/ernest_httpd/VERSION` holds the release installed. An installed program runs only under the `ern` that built it. Another refuses the program, as 0.17.1 refuses an installation that 0.16.0 built, `compiled by ern 0.16.0, and this is ern 0.17.1; ern build compiles it again`. An installation does not hold the program's sources, so `ern build` compiles nothing there. After a change of `ern`, run `make install` again from the program's archive, which builds the program for the new one. In a checkout or an unpacked archive, run `make`.
+Once `make install` has put it under a prefix, the installed `ernest_httpd` runs the same way, by its path or by a link to it. It runs the `ern` on `PATH`, or the one `ERN=path/to/ern` names, and ends with the status 127 where that one cannot be run, as *What it writes* says. `PREFIX/lib/ernest_httpd/VERSION` holds the release installed. An installed program runs only under the `ern` that built it. Another refuses the program, as 0.17.2 refuses an installation that 0.17.1 built, `compiled by ern 0.17.1, and this is ern 0.17.2; ern build compiles it again`. An installation does not hold the program's sources, so `ern build` compiles nothing there. After a change of `ern`, run `make install` again from the program's archive, which builds the program for the new one. In a checkout or an unpacked archive, run `make`.
 
 An installation runs the smoke test too, with no archive and from any directory. It takes the host and the configuration's path that `make smoke` takes, and reads a relative path from the directory you run it in:
 
@@ -180,6 +180,7 @@ The server runs in the foreground and is left to the operating system's service 
 - **A renewed certificate.** A certificate and a key written over a `tls` listener's files are served within 2 minutes, with no restart, as Ernest's E.18 says. The host looks at the two files every 2 minutes. A file written since the last look is read at the next handshake. A change of its owner or its mode alone is not seen, but of a file the host could not read, which it reads again at each handshake.
 - **A renewal that fails.** The start checks that the key is the certificate's, and that the server's user alone can read it. Neither is checked of a pair read later, so write the new key with that mode, `0600`. A certificate read without its new key fails each handshake until a later look reads a pair, and a file the host cannot read or refuses fails each until it can be read. A handshake with a file the host cannot read or refuses ends in the connection's close, and the server says it, as *What it writes* has it. One with a certificate without its key ends in the far end's refusal of the server's signature, and the server writes no line of it.
 - **After a renewal.** Wait 2 minutes and run `make smoke`, whose checks over `tls` fail while the files hold such a pair. It passes on the old pair as on the new. Once it passes, `openssl s_client -connect HOST:443 -servername HOST </dev/null | openssl x509 -noout -enddate` names the end of the certificate the server sends.
+- **Who may write.** Let nobody but the operator write the directory of a `tls` listener's certificate and key, and nobody but the operator and the server that of the access log. A named pipe put in place of the certificate or the key keeps the listener from accepting anyone, as Ernest's E.18 says. A link put in place of the log has the server append to the file it names.
 - **A port below 1024** needs `CAP_NET_BIND_SERVICE`, and a listen without it is refused with that name. Under systemd it is `AmbientCapabilities=CAP_NET_BIND_SERVICE`; without one, `setcap cap_net_bind_service=+ep` on the BEAM binary that `erl` runs, done again at each install of OTP. An ambient capability passes to every program the server starts, each visitor's among them. A `shell.command` that runs no container begins with `setpriv --ambient-caps=-all --inh-caps=-all`, which drops it.
 - **The access log** is appended to by its path, with no file held open, so it is rotated by rename, with no signal. Compress a file one rotation after its rename, as logrotate's `delaycompress` does, so that an append that opened the file just as it was renamed keeps its lines. The log holds visitors' addresses and is made under the server's mask: systemd's `UMask=0027` keeps it from the machine's other users.
 - **A program without a container.** What a visitor's program starts in the background may outlive the session, and no cap counts it.

@@ -32,8 +32,9 @@
 //! away.
 //!
 //! `Stop` tells each attach waiting `Unavailable` and ends every session
-//! with 1001, which closes every shell attached, and answers once each has
-//! ended; after it every attach is told `Unavailable`.
+//! with 1001, which closes every shell attached, and sends `Unit` to its
+//! address once each has ended; after it every attach is told `Unavailable`,
+//! and a second `Stop` is answered at once.
 
 //
 // Types
@@ -46,12 +47,13 @@ export type Sessions = Sessions(shell : Config.Shell, address : Address(Sessions
 /// What the sessions take: a shell's attach, with its cookie, its remote
 /// address, the page's size and the shell's address; a session's call as
 /// its end begins, and its end; and the request to stop, which the
-/// program's end sends.
+/// program's end sends, whose address is sent `Unit` once every session has
+/// ended.
 export type SessionsMsg =
     Attach(cookie : String, remote : String, size : Terminal.Size, shell : Address(Session.Told))
   | SessionEnding(Session.Ending)
   | SessionEnded(Down)
-  | Stop(Reply(Unit))
+  | Stop(Address(Unit))
 
 // What the sessions hold: the shell's configuration and the deadlines each
 // session is started with, the live sessions by their cookies, the ones
@@ -103,14 +105,14 @@ fn serving(held : Held) : Unit receiving SessionsMsg =
         }
       | SessionEnded(down) ->
             serving(ended(held, down.process))
-      | Stop(reply) -> {
+      | Stop(asker) -> {
             Map.forEach(held.waiting,
                         fn(_, waiting) =
                             List.forEach(waiting,
                                          fn(attach) = send(attach.shell, Session.Unavailable)));
             Map.forEach(held.live, fn(_, session) = send(session, Session.End(1001)));
             stopping(Held(..held, waiting = Map.empty));
-            answer(reply, Unit);
+            send(asker, Unit);
             stopped()
         }
     }
@@ -269,8 +271,8 @@ fn stopped() : Unit receiving SessionsMsg =
             send(shell, Session.Unavailable);
             stopped()
         }
-      | Stop(reply) -> {
-            answer(reply, Unit);
+      | Stop(asker) -> {
+            send(asker, Unit);
             stopped()
         }
     }
@@ -280,9 +282,8 @@ fn stopped() : Unit receiving SessionsMsg =
 //
 
 // What a test's process takes: what a shell is told, by the shell's name;
-// whether a stop the test made in a process of its own was answered; and
-// the alarm at the end of a window of starts.
-type Seen = Heard(shell : String, told : Session.Told) | Stopped(Bool) | WindowPassed(Int)
+// the answer to a stop; and the alarm at the end of a window of starts.
+type Seen = Heard(shell : String, told : Session.Told) | Stopped(Unit) | WindowPassed(Int)
 
 // Sessions of `cat` with the caps given, the starts' window in
 // milliseconds.
@@ -415,8 +416,16 @@ fn shown(told : Session.Told) : String =
 
 // The sessions stopped: whether the stop was answered within 5000
 // milliseconds.
-fn stop(sessions : Sessions) : Bool =
-    Address.call(sessions.address, Stop, 5000) == Some(Unit)
+fn stop(sessions : Sessions) : Bool receiving Seen = {
+    send(sessions.address, Stop(adapted(self(), Stopped)));
+    stopAnswered()
+}
+
+fn stopAnswered() : Bool receiving Seen =
+    receive {
+        Stopped(_) -> true
+      | after 5000 -> false
+    }
 
 // What was written to standard error, as text.
 fn written(captured : Test.Captured) : String =
@@ -750,13 +759,6 @@ fn taken(sessions : Sessions) : Test.Result =
                  }),
                  5000)
 
-// Whether each process of the statuses waits in a call.
-fn areCalling(statuses : List(Process.Status)) : Bool =
-    List.all(statuses, fn(status) = match status.activity {
-        Process.Calling() -> true
-      | _ -> false
-    })
-
 // What the named shell is told first, within 5000 milliseconds, and for an
 // Attached whether the process had ended by then.
 fn attachedOnceEnded(name : String, process : Process) : String receiving Seen =
@@ -901,9 +903,10 @@ let keepsAnEndingSessionsPlace =
 // of its terminal, waits, and a stop tells it Unavailable at once, while
 // the stop waits for the session's end, which comes once the test ends the
 // program, an attach meanwhile told Unavailable too; the stop is then
-// answered, and not before, the process that asked it still waiting in its
-// call once that attach is told, which a stop answered sooner would have
-// ended. Neither attach told Unavailable says a line.
+// answered, and not before: that attach's shell and the stop's address are
+// both the test's process, which the sessions tell in order (report §6.4),
+// and no answer has come once the attach is told. Neither attach told
+// Unavailable says a line.
 let stopsAWaitingAttach =
     Test.Case(name = "tells an attach that waits Unavailable at the stop", run = fn() = {
         let #(result, captured) = Test.capture(fn() = {
@@ -921,17 +924,20 @@ let stopsAWaitingAttach =
                                 shell = shell("waiting")));
                     let held = taken(sessions);
                     let me = self();
-                    let stopping = spawn(fn() = send(me, Stopped(stop(sessions))));
+                    send(sessions.address, Stop(adapted(me, Stopped)));
                     let told = next("waiting");
-                    let during = attach(sessions, "during", "b", "192.0.2.2");
-                    let unanswered =
-                        Test.reaches([Process.fromAddress(stopping)], areCalling, 5000);
-                    let ended = terminated(pid);
-                    let answered = receive {
-                        Stopped(answered) -> answered
-                      | after 5000 -> false
+                    send(sessions.address,
+                         Attach(cookie = "b",
+                                remote = "192.0.2.2",
+                                size = Terminal.Size(rows = 24, columns = 80),
+                                shell = adapted(me, fn(told) = Heard(shell = "during", =told))));
+                    let during = next("during");
+                    let answeredEarly = receive {
+                        Stopped(_) -> true
+                      | after 0 -> false
                     };
-                    Right(#(stoppedOne, held, told, during, unanswered, ended, answered))
+                    let ended = terminated(pid);
+                    Right(#(stoppedOne, held, told, during, answeredEarly, ended, stopAnswered()))
                 }
               | None ->
                     Left("not attached")
@@ -943,7 +949,7 @@ let stopsAWaitingAttach =
                              Test.Passed,
                              "Unavailable",
                              "Unavailable",
-                             Test.Passed,
+                             false,
                              true,
                              true)),
                      "a shell started, 1 running\n"))

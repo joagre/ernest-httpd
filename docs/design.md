@@ -18,7 +18,9 @@ A listen or a port that fails is said on standard error as `cannot listen on `, 
 
 A `tls` listener serves a certificate and a key written over its files within 2 minutes, with no restart (report Appendix E.18). A pair so read is not checked, as `Tcp.listenTls` checks one at the start. A file the host then cannot read or refuses fails each handshake, and the connection says it, §6. A certificate and a key that are not a pair fail each handshake too, and the server writes no line of it.
 
-**The end.** Told of the program's end, the entry process stops the sessions where it started them, `Sessions.Stop`, which closes every attached shell with 1001 and ends every session, and waits for its reply; then tells each listener process to stop, `Listener.Stop`, which closes every shell left with 1001, waits for each to end, has the access log write what it holds, `AccessLog.Flush`, and answers the end's reply. The end waits for no response's last bytes: what the kernel holds for a socket when the program ends reaches its client, and what the host holds beyond it is dropped (report §8.6, Appendix E.18).
+**The end.** Told of the program's end, the entry process stops the sessions where it started them, `Sessions.Stop`, which closes every attached shell with 1001 and ends every session; then tells each listener process to stop, `Listener.Stop`, which closes every shell left with 1001, and waits for each to end; then has the access log write what it holds, `AccessLog.Flush`; and answers the end's reply. The sessions and the log answer and live on, so the entry process waits for the answer of each, or for its end where it has ended or ends before it answers, whichever comes, with no time of its own. It takes neither a late answer nor a late end of the sessions for the log's (report §6.9).
+
+The end waits for no response's last bytes: what the kernel holds for a socket when the program ends reaches its client, and what the host holds beyond it is dropped (report §8.6, Appendix E.18).
 
 A listener, the access log or the sessions that ends before the end was told is a failure of the program: the entry process, which monitors each, stops the others and has the log, where it runs, write what it holds, as at the end, and then says `a listener ended: `, `the access log ended: ` or `the sessions ended: ` and the reason as `Io.show` writes it on standard error and ends the program with the status 1.
 
@@ -28,6 +30,7 @@ A listener, the access log or the sessions that ends before the end was told is 
 
 ```
 type ErnestHttpd.MainMsg = Terminated(Reply(Unit)) | ListenerEnded(Down) | LogEnded(Down) | SessionsEnded(Down)
+  | Answered(Process) | AskedEnded(Down) // the answer of a part asked at the end, by the part's process, and the part's end
 ```
 
 ## 3. Modules
@@ -231,7 +234,7 @@ An accept that fails is said by the acceptor on standard error, as a line of `ca
 
 ```
 type Entry = Entry(remote : String, time : Int, request : Option(String), status : Int, size : Int)
-type LogMsg = Append(Entry) | Flush(Reply(Unit))
+type LogMsg = Append(Entry) | Flush(Address(Unit)) // the address told once the entries before it are written, or lost
 AccessLog.start : (Path, Int) -> Address(LogMsg) // the process, appending within the milliseconds
 AccessLog.line : (Entry) -> String // the entry's line, without its line feed
 ```
@@ -326,7 +329,7 @@ What follows the first resize in its `Received` and is meant for the session, ke
 ```
 type Sessions.Sessions = Sessions(shell : Config.Shell, address : Address(SessionsMsg))
 type Sessions.SessionsMsg = Attach(cookie : String, remote : String, size : Terminal.Size, shell : Address(Session.Told))
-  | SessionEnding(Session.Ending) | SessionEnded(Down) | Stop(Reply(Unit))
+  | SessionEnding(Session.Ending) | SessionEnded(Down) | Stop(Address(Unit)) // the address told once every session has ended
 Sessions.start : (Config.Shell, Config.Timeouts) -> Sessions
 type Session.Told = Attached(session : Address(SessionMsg), attachment : Attachment) | Unavailable | Output(Bytes) | Resized | Warning(Int) | Ended(Int) // what a shell is told, the seconds left in a Warning and a close code in an Ended
 type Session.Attachment = New | Joined // whether the shell attached is the session's first
@@ -346,7 +349,7 @@ A session is spawned, monitored, with `Session.serve` of the size, and told `Att
 
 **The line.** Each attach the caps decide writes one line on standard error, said by the sessions' process, which holds no address and no cookie, `N` in it a count in digits. A start writes `a shell started, N running`, `N` the sessions then counted among the live. A shell told `Unavailable` writes the first cap met, in the order above: `a shell was turned away by shell.most-at-once, N running`, `N` the sessions counted among the live; `a shell was turned away by shell.per-address, N running from its address`, `N` those counted that were started from its counted address; or `a shell was turned away by shell.starts, N started from its address`, `N` that address's starts within the window. An attach passed to a live session, or told `Unavailable` during or after `Stop`, writes none.
 
-**The stop.** `Stop` tells each attach waiting `Unavailable` and each session `End` with 1001, waits for each to end, and answers the reply.
+**The stop.** `Stop` tells each attach waiting `Unavailable` and each session `End` with 1001, waits for each to end, and tells the address it carries.
 
 **The program.** The session starts `shell.command` under a terminal of the size, `Os.startTerminal`, the first word the program and the rest its arguments, its environment the server's `PATH` and `HOME` and no other variable, `Os.Only`, either left out where the server has none, and spawns the reader and the writer, monitored. A start that fails is said on standard error as a line of `cannot start `, the program, `: ` and the error as `Io.errorText` writes it, and the session ends with 4003 at its attach.
 

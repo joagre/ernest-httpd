@@ -429,14 +429,15 @@ fn requestLine(request : Http.Request) : String =
 
 // What a test's process takes: the entries its connection tells the log,
 // what it tells its listener, the word of the connection's process that its
-// serve has returned, its end, and a client's socket a process of its own
-// connected.
+// serve has returned, its end, a client's socket a process of its own
+// connected, and the answer to the sessions' stop.
 type Seen =
     Logged(AccessLog.LogMsg)
   | Heard(Told)
   | Finished(Process)
   | Ended(Down)
   | Connected(Either(Io.Error, Address(Tcp.SocketMsg)))
+  | SessionsStopped(Unit)
 
 // The scratch directory the tests serve their site from.
 let scratch : String = "build/scratch/connection"
@@ -1900,6 +1901,16 @@ fn attachedWord(server : Server, cookie : String) : Either(String, String) recei
     Right(word)
 }
 
+// The sessions stopped: whether the stop was answered within 5000
+// milliseconds.
+fn stopped(sessions : Sessions.Sessions) : Bool receiving Seen = {
+    send(sessions.address, Sessions.Stop(adapted(self(), SessionsStopped)));
+    receive {
+        SessionsStopped(_) -> true
+      | after 5000 -> false
+    }
+}
+
 // design §6, §12: the shell is served with the cookie of its own request,
 // which alone keeps one visitor's session from another's: two clients with
 // two cookies are each attached to a new session, and a third with the
@@ -1914,8 +1925,7 @@ let keepsVisitorsApart =
             let #(words, _) =
                 Test.capture(fn() =
                                  List.tryMap(cookies, fn(cookie) = attachedWord(server, cookie)));
-            let stopped = Address.call(sessions.address, Sessions.Stop, 5000) == Some(Unit);
-            Right(#(words, stopped))
+            Right(#(words, stopped(sessions)))
         };
         Test.equal(result, Right(#(Right(["new", "new", "joined"]), true)))
     })
@@ -1968,7 +1978,7 @@ let upgrades = Test.Case(name = "upgrades a request on the shell's path", run = 
         };
         let ends = [ended(), ended(), ended()];
         let stopped = match server.sessions {
-            Some(sessions) -> Address.call(sessions.address, Sessions.Stop, 5000) == Some(Unit)
+            Some(sessions) -> stopped(sessions)
           | None -> false
         };
         Right(#(refusedAnswers,
@@ -2047,8 +2057,7 @@ let servesTheClient = Test.Case(name = "serves the client on its path", run = fn
                        request("POST", "/shell/client.js", 1, [host, closing])]);
         let end = next(client);
         let entries = told(2);
-        let stopped = Address.call(sessions.address, Sessions.Stop, 5000) == Some(Unit);
-        Right(#(answers, end, entries, stopped, module))
+        Right(#(answers, end, entries, stopped(sessions), module))
     };
     let notAllowed = "405 Method Not Allowed\n";
     match result {

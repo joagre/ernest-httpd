@@ -37,13 +37,16 @@
 //
 
 /// What the entry process takes: the program's end, with the reply the end
-/// waits for, and the end of a listener's process, of the access log's and
-/// of the sessions'.
+/// waits for; the end of a listener's process, of the access log's and of
+/// the sessions'; and, of a part asked at the program's end, the sessions or
+/// the access log, the process that answered, and its end.
 export type MainMsg =
     Terminated(Reply(Unit))
   | ListenerEnded(Down)
   | LogEnded(Down)
   | SessionsEnded(Down)
+  | Answered(Process)
+  | AskedEnded(Down)
 
 //
 // Program
@@ -216,20 +219,24 @@ fn fail(started : Started, count : Int, part : String, down : Down) : Unit recei
 // and the access log flushed. The sessions or the log may have ended, the
 // part that failed or another since, and is then not waited for.
 fn stop(started : Started, count : Int) : Unit receiving MainMsg = {
-    Option.forEach(started.sessions, fn(sessions) = askLiving(sessions.address, Sessions.Stop));
+    Option.forEach(started.sessions, fn(sessions) = ask(sessions.address, Sessions.Stop));
     List.forEach(started.listeners, fn(listener) = send(listener, Listener.Stop));
     waitForListeners(count);
-    askLiving(started.log, AccessLog.Flush)
+    ask(started.log, AccessLog.Flush)
 }
 
-// The request asked of the process and its answer waited for, however long
-// it takes, but no longer than the process lives. Address.callForever would
-// fault where the process has ended, and the line that says why the program
-// ends be lost; so it is Address.call, which then returns at once (report
-// §6.6), with a time no program lives, some 30000 years.
-fn askLiving(address : Address(m), request : (Reply(Unit)) -> m) : Unit = {
-    let _ = Address.call(address, request, 1_000_000_000_000_000);
-    Unit
+// The request asked of the part and its answer waited for, or the part's end,
+// which its monitor tells at once where it has ended before (report §6.9). The
+// guards leave the answer and the end of the part asked before: the two come
+// in no order, and the second may come while this part is waited for.
+fn ask(address : Address(m), request : (Address(Unit)) -> m) : Unit receiving MainMsg = {
+    let process = Process.fromAddress(address);
+    monitor(process, AskedEnded);
+    send(address, request(adapted(self(), fn(_) = Answered(process))));
+    receive {
+        Answered(from) when from == process -> Unit
+      | AskedEnded(down) when down.process == process -> Unit
+    }
 }
 
 // Each of the count of listeners waited for to end.
@@ -514,41 +521,62 @@ let saysListenFailures = Test.Case(name = "says what a listen that fails needs",
                 "cannot listen on [::]:443: address already in use"])
 })
 
-// What stands in a test for the parts the entry process stops, all of them
-// one process, the test's, which so takes what they are told in the order
-// they are told it; and what it learns of that entry process: its address,
+// What the test's process takes, which stands for the parts the entry process
+// stops: what they are told, in the order they are told it, the sessions'
+// and the log's each with that part's own process; and what it learns of
+// that entry process: its address, that it does not wait where it should,
 // what the end's reply brought, and whether it exited with the status 1.
 type Part =
-    SessionsTold(Sessions.SessionsMsg)
+    SessionsTold(#(Process, Sessions.SessionsMsg))
   | ListenerTold(Listener.ListenerMsg)
-  | LogTold(AccessLog.LogMsg)
+  | LogTold(#(Process, AccessLog.LogMsg))
   | EntryStarted(Address(MainMsg))
+  | EntryNotWaiting
   | EndAnswered(Option(Unit))
   | EntryEnded(Test.Result)
 
+// The address of a part with a process of its own, which the test may end:
+// the sender's own send hands the test each message, so that the test takes
+// it in order with what the sender tells the test's other parts (report
+// §6.5).
+fn part(test : Address(Part), wrap : (#(Process, m)) -> Part) : Address(m) = {
+    let standing = spawn(stands);
+    adapted(standing, fn(message) = send(test, wrap(#(Process.fromAddress(standing), message))))
+}
+
+fn stands() : Unit receiving Unit =
+    receive {
+        Unit -> stands()
+    }
+
+// What the sessions and the log do once asked: answer and live on, as they
+// do; end and give no answer; answer and then end, the end told late; or
+// end, the sessions' answer then told late.
+type Asked = Answers | Ends | AnswersAndEnds | EndsAndAnswers
+
 // What the parts are told until the entry process waits, the first of it
 // waited for; a step told before the one ahead of it was answered shows as
-// a message more.
-fn told(entry : Address(MainMsg)) : List(Part) receiving Part = {
+// a message more. What is told late stays in its mailbox, `late` messages.
+fn told(entry : Address(MainMsg), late : Int) : List(Part) receiving Part = {
     let first = receive {
         part -> [part]
       | after 5000 -> []
     };
-    first <> toldBesides(entry)
+    first <> toldBesides(entry, late)
 }
 
 // What else the parts were told by the time that the entry process waits
-// with nothing in its mailbox, for a message or for an answer.
-fn toldBesides(entry : Address(MainMsg)) : List(Part) receiving Part = {
-    let _ =
+// with nothing in its mailbox but what is told late, or that it does not.
+fn toldBesides(entry : Address(MainMsg), late : Int) : List(Part) receiving Part = {
+    let waits =
         Test.reaches([Process.fromAddress(entry)],
                      fn(statuses) = match statuses {
-                         [Process.Status(queued = 0, activity = Process.Receiving)] -> true
-                       | [Process.Status(activity = Process.Calling())] -> true
+                         [Process.Status(=queued, activity = Process.Receiving)] -> queued == late
                        | _ -> false
                      },
                      5000);
-    partsWaiting([])
+    let besides = partsWaiting([]);
+    if waits == Test.Passed then besides else besides <> [EntryNotWaiting]
 }
 
 fn partsWaiting(acc : List(Part)) : List(Part) receiving Part =
@@ -557,20 +585,22 @@ fn partsWaiting(acc : List(Part)) : List(Part) receiving Part =
       | after 0 -> acc
     }
 
-// The parts' messages as the test compares them, each request among them
-// answered.
-fn taken(parts : List(Part)) : List(String) =
+// The parts' messages as the test compares them, each request among them met
+// as given.
+fn taken(parts : List(Part), asked : Asked) : List(String) =
     List.map(parts, fn(part) = match part {
-        SessionsTold(Sessions.Stop(reply)) -> {
-            answer(reply, Unit);
+        SessionsTold(#(process, Sessions.Stop(asker))) -> {
+            meet(asked, process, asker);
             "the sessions' stop"
         }
       | ListenerTold(Listener.Stop) ->
             "a listener's stop"
-      | LogTold(AccessLog.Flush(reply)) -> {
-            answer(reply, Unit);
+      | LogTold(#(process, AccessLog.Flush(asker))) -> {
+            meet(asked, process, asker);
             "the log's flush"
         }
+      | EntryNotWaiting ->
+            "the entry process not waiting"
       | EndAnswered(answered) ->
             "the end's reply " <> Io.show(answered)
       | EntryEnded(Test.Passed) ->
@@ -581,22 +611,37 @@ fn taken(parts : List(Part)) : List(String) =
             "another message"
     })
 
+fn meet(asked : Asked, process : Process, asker : Address(Unit)) : Unit =
+    match asked {
+        Answers ->
+            send(asker, Unit)
+      | Ends or EndsAndAnswers ->
+            endProcess(process)
+      | AnswersAndEnds -> {
+            send(asker, Unit);
+            endProcess(process)
+        }
+    }
+
 // How an entry process waiting is brought to stop its parts: the end told
 // it, or a part's end.
 type Cause = EndTold | PartEnded((Down) -> MainMsg)
 
 // What the parts of a server of two listeners are told, step by step, once
 // the entry process waits and meets the cause: `living` listeners are then
-// ended by hand, one after the other, and the last step is how the entry
-// process ends, and the end's reply where it was told the end.
-fn steps(cause : Cause, living : Int) : Either(String, List(List(String))) receiving Part = {
+// ended by hand, one after the other, the sessions and the log do as given
+// once asked, and the last step is how the entry process ends, and the end's
+// reply where it was told the end.
+fn steps(cause : Cause,
+         living : Int,
+         asked : Asked) : Either(String, List(List(String))) receiving Part = {
     let config <- Either.mapLeft(Config.parse(withShell(plain(0))), Config.errorText);
     let shell <- Either.fromOption(config.shell, "no shell");
     let me = self();
     let started =
         Started(listeners = List.repeat(adapted(me, ListenerTold), 2),
-                log = adapted(me, LogTold),
-                sessions = Some(Sessions.Sessions(=shell, address = adapted(me, SessionsTold))));
+                log = part(me, LogTold),
+                sessions = Some(Sessions.Sessions(=shell, address = part(me, SessionsTold))));
     let run = fn() = {
         send(me, EntryStarted(self()));
         waiting(started)
@@ -617,41 +662,54 @@ fn steps(cause : Cause, living : Int) : Either(String, List(List(String))) recei
             1
         }
     };
-    let first = taken(told(entry));
-    let second = taken(told(entry));
+    let sessionsAsked = told(entry, 0);
+    let first = taken(sessionsAsked, asked);
+    // the sessions' end, where they answered first
+    let late = if asked == AnswersAndEnds then 1 else 0;
+    let second = taken(told(entry, late), asked);
     let early = List.flatMap(List.range(2, living), fn(_) = {
         send(entry, ListenerEnded(ended));
-        taken(toldBesides(entry))
+        taken(toldBesides(entry, late), asked)
     });
     send(entry, ListenerEnded(ended));
-    let third = taken(told(entry));
+    let logAsked = told(entry, late);
+    // the sessions' answer, where they ended first: the entry process leaves it
+    // in its mailbox and waits on for the log's
+    let besides = if asked == EndsAndAnswers then {
+        List.forEach(sessionsAsked, fn(part) = match part {
+            SessionsTold(#(_, Sessions.Stop(asker))) -> send(asker, Unit)
+          | _ -> Unit
+        });
+        toldBesides(entry, 1)
+    } else
+        [];
+    let third = taken(logAsked <> besides, asked);
     // two processes send these, in no order between them
     let ends = List.flatMap(List.range(1, last), fn(_) = receive {
-        part -> taken([part])
+        part -> taken([part], asked)
       | after 5000 -> []
     });
     Right([first, second, early, third, List.sort(ends)])
 }
 
+// The steps of a server of two listeners, up to how its entry process ends.
+let stopped : List(List(String)) =
+    [["the sessions' stop"], ["a listener's stop", "a listener's stop"], [], ["the log's flush"]]
+
 // design §2, *The end*: told of the end, the entry process stops the
-// sessions and waits for their reply, then tells every listener to stop and
+// sessions and waits for their answer, then tells every listener to stop and
 // waits for each that lives to end, then has the log write what it holds,
 // and then answers the end's reply; and where a part ends before the end was
 // told, it does the same, no reply answered, and exits with the status 1.
 // Each step is told once the one before it is answered, and not before:
 // nothing else is told by the time the entry process waits.
 let stopsInOrder = Test.Case(name = "stops its parts in order", run = fn() = {
-    let stopped =
-        [["the sessions' stop"],
-         ["a listener's stop", "a listener's stop"],
-         [],
-         ["the log's flush"]];
     let #(came, captured) =
         Test.capture(fn() =
-                         [steps(EndTold, 2),
-                          steps(PartEnded(ListenerEnded), 1),
-                          steps(PartEnded(LogEnded), 2),
-                          steps(PartEnded(SessionsEnded), 2)]);
+                         [steps(EndTold, 2, Answers),
+                          steps(PartEnded(ListenerEnded), 1, Answers),
+                          steps(PartEnded(LogEnded), 2, Answers),
+                          steps(PartEnded(SessionsEnded), 2, Answers)]);
     Test.equal(#(came, String.fromUtf8(captured.stderr)),
                #([Right(stopped <> [["no status 1", "the end's reply Some(Unit)"]]),
                   Right(stopped <> [["the status 1"]]),
@@ -659,6 +717,19 @@ let stopsInOrder = Test.Case(name = "stops its parts in order", run = fn() = {
                   Right(stopped <> [["the status 1"]])],
                  Some("a listener ended: Returned\nthe access log ended: Returned\n"
                           <> "the sessions ended: Returned\n")))
+})
+
+// design §2, *The end*: the sessions, and the log, that end once asked and
+// before they answer are waited for no longer, and the end goes on; and
+// neither an end of the sessions told late, after their answer, and in the
+// entry process's mailbox before the log is asked, nor an answer of theirs
+// told late, after their end, while the entry process waits for the log, is
+// taken for the log's: the entry process waits on, with it in its mailbox.
+let waitsForAnswerOrEnd = Test.Case(name = "waits for a part's answer or its end", run = fn() = {
+    let ended = Right(stopped <> [["no status 1", "the end's reply Some(Unit)"]]);
+    Test.equal(List.map([Ends, AnswersAndEnds, EndsAndAnswers],
+                        fn(asked) = steps(EndTold, 2, asked)),
+               [ended, ended, ended])
 })
 
 // What a server that a test started tells the test: what it started, and
@@ -720,6 +791,8 @@ fn endSessions(started : Started) : Unit =
 // failure of the program: the listeners are stopped, and say no socket
 // closed under them, the line says which part ended and why, and the status
 // is 1; and so it is where another part ends too, of which nothing is said.
+// The log and the sessions that so ended before they were asked are not
+// waited for, each alone and both.
 let endsWithAPart = Test.Case(name = "ends when a part of it ends", run = fn() = {
     let endLog = fn(started : Started) = endProcess(Process.fromAddress(started.log));
     let endSocket =
