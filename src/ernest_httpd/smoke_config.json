@@ -23,7 +23,7 @@
   "headers": {
     "Strict-Transport-Security": "max-age=31536000",
     "X-Content-Type-Options": "nosniff",
-    "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' wss://ernest-lang.org"
+    "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' wss://ernest-lang.org; frame-ancestors 'none'"
   },
   "access-log": "/home/httpd/ernest-httpd/log/access.log",
   "shell": {

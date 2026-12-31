@@ -23,7 +23,7 @@
 #                 canonical host and CONFIG its configuration, which decides
 #                 the checks; where the configuration has a shell, LINE is
 #                 the line typed into it and ANSWER what the shell's output
-#                 then holds, each passed on as it is written:
+#                 then holds, each of the four passed on as it is written:
 #                 make smoke HOST=ernest-lang.org CONFIG=path/to/config.json
 #                 LINE='1 + 2' ANSWER='3 : Int'
 #   make lib      fills lib/: each package package.conf names unpacked there
@@ -33,8 +33,8 @@
 #                 path of the checkout; it then lays the program's Erlang out
 #                 at the top, ebin/ and priv/, as a package holds it
 #   make xterm    fills the example site's xterm/: each archive XTERM names
-#                 fetched by curl and then unpacked where its script is not
-#                 there
+#                 fetched by curl and then unpacked, but one whose script is
+#                 there already, from an archive of the digest XTERM pins
 #   make doc      the module pages, CommonMark under build/doc/, and the
 #                 manual pages, roff in one directory, build/man/man3/
 #   make format   lays every module out
@@ -99,10 +99,11 @@ CONFIG     ?= examples/site/config.json
 # terminal and its access log's directory.
 RUN_ARGS    = $(CONFIG)
 RUN_NEEDS   = $(if $(filter $(abspath examples/site/config.json),$(abspath $(CONFIG))),xterm build/examples/site)
-# What make smoke types and looks for, kept from the environment of every
-# command: make would expand a $ in one given on its command line to put it
-# there, and so run a $(shell ...) in it.
-unexport LINE ANSWER
+# What make smoke takes, none of the four exported as a variable: make would
+# expand a $ in one given on its command line to export it, and so run a
+# $(shell ...) in it. One given there still stands, unexpanded, in MAKEFLAGS,
+# which make exports to every command.
+unexport HOST CONFIG LINE ANSWER
 
 # The ern on PATH, or ERN=path/to/ern, whose directory then stands first on
 # PATH for every target, so that whatever names ern by its name, a test or an
@@ -243,21 +244,34 @@ lib:
 # This program's own targets, make xterm and make smoke.
 .PHONY: xterm smoke
 
-# Whether LINE and ANSWER, which make smoke takes, are both given or neither
-# is: yes, or nothing. An empty one is not given.
+# A line feed, which make has no other way to write.
+define line_feed
+
+
+endef
+# What make smoke asks of the four variables it takes, each yes, or nothing:
+# HOST is given; CONFIG is, and is not make run's default; none of the four
+# holds a line feed, at which make would cut the recipe's line in two; and LINE
+# and ANSWER are both given or neither is. An empty one is not given. Each is
+# read by value, so that make expands no $ in it.
+host_given = $(if $(value HOST),yes)
+config_given = $(if $(value CONFIG),$(if $(filter-out file,$(origin CONFIG)),yes))
+one_line = $(if $(findstring $(line_feed),$(foreach name,HOST CONFIG LINE ANSWER,$(value $(name)))),,yes)
 line_paired = $(if $(value LINE),$(if $(value ANSWER),yes),$(if $(value ANSWER),,yes))
 # The text of the variable $(1) as one word of the shell, as it was written:
 # make expands no $ in it, and the shell reads nothing in it.
 as_written = '$(subst ','\'',$(value $(1)))'
 
 # Each archive of XTERM, where its package's script is not in the site's
-# xterm/, fetched by curl into a file under build/, NAME-VERSION.tgz, and
-# only then unpacked under build/, a fetch that fails, a digest that is not
-# the one pinned and an archive without its script said with the URL (design
-# §13); and its license, as NAME.js.LICENSE.txt, its stylesheets, css/*.css,
-# and last its script, lib/NAME.js, copied there; NAME is the archive's name
-# without its version. The archive and what it unpacked to are then removed,
-# since nothing reads them after.
+# xterm/ or the digest kept there is not the one pinned, fetched by curl into
+# a file under build/, NAME-VERSION.tgz, and only then unpacked under build/,
+# a fetch that fails, a digest that is not the one pinned and an archive
+# without its script said with the URL (design §13); and its license, as
+# NAME.js.LICENSE.txt, its stylesheets, css/*.css, and its script,
+# lib/NAME.js, copied there; NAME is the archive's name without its version.
+# The digest is kept as .NAME.sha256, dropped before anything is copied and
+# written last, so that a copy cut short is made again. The archive and what
+# it unpacked to are then removed, since nothing reads them after.
 xterm:
 	@command -v sha256sum >/dev/null || \
 	    { echo "make xterm checks each archive with sha256sum, which is not on PATH"; exit 1; }
@@ -267,7 +281,9 @@ xterm:
 	    url=$${pinned#*=}; \
 	    archive=$$(basename $$url .tgz); \
 	    name=$${archive%-*}; \
-	    test -f examples/site/root/xterm/$$name.js && continue; \
+	    kept=examples/site/root/xterm/.$$name.sha256; \
+	    test -f examples/site/root/xterm/$$name.js && test -f $$kept && \
+	        test "$$(cat $$kept)" = "$$digest" && continue; \
 	    dir=build/$$archive; \
 	    echo "fetching $$url"; \
 	    curl -fsSL -o $$dir.tgz "$$url" || \
@@ -277,11 +293,13 @@ xterm:
 	    rm -rf $$dir && mkdir -p $$dir && tar -xzf $$dir.tgz -C $$dir || exit 1; \
 	    test -f $$dir/package/lib/$$name.js || \
 	        { rm -rf $$dir $$dir.tgz; echo "make xterm: no script in $$url"; exit 1; }; \
-	    cp $$dir/package/LICENSE examples/site/root/xterm/$$name.js.LICENSE.txt || exit 1; \
+	    rm -f $$kept && \
+	        cp $$dir/package/LICENSE examples/site/root/xterm/$$name.js.LICENSE.txt || exit 1; \
 	    for file in $$dir/package/css/*.css $$dir/package/lib/$$name.js; do \
 	        test -f $$file || continue; \
 	        cp $$file examples/site/root/xterm/ || exit 1; \
 	    done; \
+	    echo "$$digest" > $$kept || exit 1; \
 	    rm -rf $$dir $$dir.tgz; \
 	done
 
@@ -416,13 +434,14 @@ build/examples/site:
 # and the deployed configuration as its arguments, since ern run's --main
 # names a function of the file's own module alone, and with LINE and ANSWER
 # after them where both are given. A missing HOST, a CONFIG not given, empty
-# or make run's default, or one of LINE and ANSWER without the other, is
-# refused before the build.
-smoke: $(if $(and $(HOST),$(CONFIG),$(filter-out file,$(origin CONFIG)),$(line_paired)),all)
-	@test -n "$(HOST)" || { echo "HOST is required: make smoke HOST=ernest-lang.org CONFIG=path/to/config.json"; exit 1; }
-	@test -n "$(CONFIG)" && test "$(origin CONFIG)" != file || { echo "CONFIG is required: make smoke HOST=ernest-lang.org CONFIG=path/to/config.json"; exit 1; }
+# or make run's default, a value that holds a line feed, or one of LINE and
+# ANSWER without the other, is refused before the build.
+smoke: $(if $(and $(host_given),$(config_given),$(one_line),$(line_paired)),all)
+	@test -n "$(host_given)" || { echo "HOST is required: make smoke HOST=ernest-lang.org CONFIG=path/to/config.json"; exit 1; }
+	@test -n "$(config_given)" || { echo "CONFIG is required: make smoke HOST=ernest-lang.org CONFIG=path/to/config.json"; exit 1; }
+	@test -n "$(one_line)" || { echo "HOST, CONFIG, LINE and ANSWER must each hold no line feed"; exit 1; }
 	@test -n "$(line_paired)" || { echo "LINE and ANSWER are given together: make smoke HOST=ernest-lang.org CONFIG=path/to/config.json LINE='1 + 2' ANSWER='3 : Int'"; exit 1; }
-	$(ERN) run $(RUN_LIBS) build/ernest_httpd/smoke.erc "$(HOST)" "$(CONFIG)"$(if $(value LINE), $(call as_written,LINE) $(call as_written,ANSWER))
+	$(ERN) run $(RUN_LIBS) build/ernest_httpd/smoke.erc $(call as_written,HOST) $(call as_written,CONFIG)$(if $(value LINE), $(call as_written,LINE) $(call as_written,ANSWER))
 
 # The module pages, a CommonMark document for each module under build/doc/
 # at its module's path and their listing, build/doc/_index.md, and then the

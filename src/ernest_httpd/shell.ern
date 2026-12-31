@@ -264,11 +264,11 @@ fn reading(socket : Address(Tcp.SocketMsg),
         Read ->
             match carried {
                 Some(bytes) ->
-                    answered(socket, shell, decoder, bytes, idle)
+                    answerRead(socket, shell, decoder, bytes, idle)
               | None ->
                     match Tcp.read(socket, idle) {
                         Right(bytes) ->
-                            answered(socket, shell, decoder, bytes, idle)
+                            answerRead(socket, shell, decoder, bytes, idle)
                       | Left(Io.Timeout) -> {
                             send(shell, Idle);
                             reading(socket, shell, decoder, None, idle)
@@ -282,11 +282,11 @@ fn reading(socket : Address(Tcp.SocketMsg),
 // A Read answered from the bytes: the shell told the messages they
 // completed, in order, the empty list where they completed none, and the
 // reader then waiting for the next Read; or the shell told the error.
-fn answered(socket : Address(Tcp.SocketMsg),
-            shell : Address(ShellMsg),
-            decoder : WebSocket.Decoder,
-            bytes : Bytes,
-            idle : Int) : Unit receiving ReaderMsg =
+fn answerRead(socket : Address(Tcp.SocketMsg),
+              shell : Address(ShellMsg),
+              decoder : WebSocket.Decoder,
+              bytes : Bytes,
+              idle : Int) : Unit receiving ReaderMsg =
     match WebSocket.decode(decoder, bytes) {
         Right(#(messages, decoder)) -> {
             send(shell, Received(messages));
@@ -308,7 +308,7 @@ fn serving(connected : Connected,
            reader : Option(Address(ReaderMsg))) : Unit receiving ShellMsg =
     receive {
         Received(messages) ->
-            match received(connected, attachState, reader, messages) {
+            match handleMessages(connected, attachState, reader, messages) {
                 Some(Attaching() as underWay) ->
                     attaching(connected, underWay, reader)
               | Some(next) -> {
@@ -343,7 +343,7 @@ fn serving(connected : Connected,
               | _ -> close(connected, attachState, None)
             }
       | Told(told) ->
-            match toldBy(connected, attachState, reader, told) {
+            match handleTold(connected, attachState, reader, told) {
                 Some(next) -> serving(connected, next, reader)
               | None -> Unit
             }
@@ -352,7 +352,7 @@ fn serving(connected : Connected,
             // may come after its end (report §6.9)
             match down.reason {
                 Returned -> serving(connected, attachState, reader)
-              | _ -> closeWith(connected, attachState, reader, codeTold())
+              | _ -> closeWith(connected, attachState, reader, takeCloseCode())
             }
     }
 
@@ -361,7 +361,7 @@ fn serving(connected : Connected,
 // shell monitored it, `Unknown`, may have returned (report §6.9). What it
 // sent stands in the mailbox by its end (report §6.2), so none is waited
 // for.
-fn codeTold() : Int receiving ShellMsg =
+fn takeCloseCode() : Int receiving ShellMsg =
     receive {
         Told(Session.Ended(code)) -> code
       | after 0 -> 1011
@@ -378,7 +378,7 @@ fn attaching(connected : Connected,
              reader : Option(Address(ReaderMsg))) : Unit receiving ShellMsg =
     receive {
         Told(told) ->
-            match toldBy(connected, attachState, reader, told) {
+            match handleTold(connected, attachState, reader, told) {
                 Some(next) -> serving(connected, next, reader)
               | None -> Unit
             }
@@ -406,16 +406,16 @@ fn readNext(reader : Option(Address(ReaderMsg))) : Unit =
 // The messages of a Received handled in order, each in the attach state
 // the one before it left: the state after the last, or None where one
 // closed the connection, the messages after it dropped.
-fn received(connected : Connected,
-            attachState : AttachState,
-            reader : Option(Address(ReaderMsg)),
-            messages : List(WebSocket.Message)) : Option(AttachState) receiving ShellMsg =
+fn handleMessages(connected : Connected,
+                  attachState : AttachState,
+                  reader : Option(Address(ReaderMsg)),
+                  messages : List(WebSocket.Message)) : Option(AttachState) receiving ShellMsg =
     match messages {
         [] ->
             Some(attachState)
       | message :: rest ->
-            match handled(connected, attachState, reader, message) {
-                Some(next) -> received(connected, next, reader, rest)
+            match handleMessage(connected, attachState, reader, message) {
+                Some(next) -> handleMessages(connected, next, reader, rest)
               | None -> None
             }
     }
@@ -424,26 +424,26 @@ fn received(connected : Connected,
 // ping answered with its pong, a pong dropped, and a close answered with
 // its code; the attach state after it, or None where it closed the
 // connection.
-fn handled(connected : Connected,
-           attachState : AttachState,
-           reader : Option(Address(ReaderMsg)),
-           message : WebSocket.Message) : Option(AttachState) receiving ShellMsg =
+fn handleMessage(connected : Connected,
+                 attachState : AttachState,
+                 reader : Option(Address(ReaderMsg)),
+                 message : WebSocket.Message) : Option(AttachState) receiving ShellMsg =
     match message {
         WebSocket.Text(text) ->
             match asked(text) {
                 Some(Resize(size)) ->
-                    Some(resized(connected, attachState, size))
+                    Some(handleResize(connected, attachState, size))
               | Some(Extend) ->
-                    Some(toSession(attachState, Session.Extend(connected.told)))
+                    Some(tellSession(attachState, Session.Extend(connected.told)))
               | Some(Stop) ->
-                    Some(toSession(attachState, Session.Stop(connected.told)))
+                    Some(tellSession(attachState, Session.Stop(connected.told)))
               | None -> {
                     closeWith(connected, attachState, reader, 1008);
                     None
                 }
             }
       | WebSocket.Binary(bytes) ->
-            Some(toSession(attachState, Session.Keys(shell = connected.told, =bytes)))
+            Some(tellSession(attachState, Session.Keys(shell = connected.told, =bytes)))
       | WebSocket.Ping(payload) ->
             writeOrClose(connected, attachState, reader, WebSocket.Pong(payload))
       | WebSocket.Pong(_) ->
@@ -493,7 +493,9 @@ fn resize(rows : Int, columns : Int) : Option(Asked) =
 // resize outstanding; otherwise the session told it where none is
 // outstanding, and the size held in place of the one held where one is
 // (design §11, *A resize*). The attach state after it.
-fn resized(connected : Connected, attachState : AttachState, size : Terminal.Size) : AttachState =
+fn handleResize(connected : Connected,
+                attachState : AttachState,
+                size : Terminal.Size) : AttachState =
     match attachState {
         Unattached -> {
             send(connected.sessions.address,
@@ -506,14 +508,14 @@ fn resized(connected : Connected, attachState : AttachState, size : Terminal.Siz
       | Attaching(=held) ->
             Attaching(=held, size = Some(size))
       | AttachedTo(=session, resizing = NoneOutstanding) ->
-            AttachedTo(=session, resizing = toldSize(connected, session, Some(size)))
+            AttachedTo(=session, resizing = tellSize(connected, session, Some(size)))
       | AttachedTo(=session, resizing = Outstanding(_)) ->
             AttachedTo(=session, resizing = Outstanding(Some(size)))
     }
 
 // The size held told the session as Resize, which is then outstanding with
 // none held; where none is held, none is outstanding.
-fn toldSize(connected : Connected,
+fn tellSize(connected : Connected,
             session : Address(Session.SessionMsg),
             size : Option(Terminal.Size)) : Resizing =
     match size {
@@ -527,7 +529,7 @@ fn toldSize(connected : Connected,
 
 // The message sent to the attached session, held while the attach is under
 // way, and dropped where no session is.
-fn toSession(attachState : AttachState, message : Session.SessionMsg) : AttachState =
+fn tellSession(attachState : AttachState, message : Session.SessionMsg) : AttachState =
     match attachState {
         AttachedTo(=session) -> {
             send(session, message);
@@ -548,15 +550,15 @@ fn toSession(attachState : AttachState, message : Session.SessionMsg) : AttachSt
 // held then told; the warning as a text; and the session's end with its
 // close code. The attach state after it, or None where it closed the
 // connection.
-fn toldBy(connected : Connected,
-          attachState : AttachState,
-          reader : Option(Address(ReaderMsg)),
-          told : Session.Told) : Option(AttachState) receiving ShellMsg =
+fn handleTold(connected : Connected,
+              attachState : AttachState,
+              reader : Option(Address(ReaderMsg)),
+              told : Session.Told) : Option(AttachState) receiving ShellMsg =
     match told {
         Session.Attached(=session, =attachment) ->
             match attachState {
                 Attaching(=held, =size) ->
-                    attached(connected, reader, session, attachment, held, size)
+                    completeAttach(connected, reader, session, attachment, held, size)
               | Unattached or AttachedTo() ->
                     fault("Attached answers the one Attach, sent as the attach began")
             }
@@ -566,11 +568,11 @@ fn toldBy(connected : Connected,
         }
       | Session.Output(bytes) ->
             Option.map(writeOrClose(connected, attachState, reader, WebSocket.Binary(bytes)),
-                       fn(state) = toSession(state, Session.Written(connected.told)))
+                       fn(state) = tellSession(state, Session.Written(connected.told)))
       | Session.Resized ->
             match attachState {
                 AttachedTo(=session, resizing = Outstanding(size)) ->
-                    Some(AttachedTo(=session, resizing = toldSize(connected, session, size)))
+                    Some(AttachedTo(=session, resizing = tellSize(connected, session, size)))
               | AttachedTo(resizing = NoneOutstanding) or Unattached or Attaching() ->
                     fault("Resized answers the one Resize outstanding, told once the shell is "
                               <> "attached")
@@ -590,15 +592,15 @@ fn toldBy(connected : Connected,
 // was held for it, in order, and then the size held, the attachment written
 // as a text, and the reader asked to read again; the attach state after
 // it, or None where the write closed the connection.
-fn attached(connected : Connected,
-            reader : Option(Address(ReaderMsg)),
-            session : Address(Session.SessionMsg),
-            attachment : Session.Attachment,
-            held : List(Session.SessionMsg),
-            size : Option(Terminal.Size)) : Option(AttachState) receiving ShellMsg = {
+fn completeAttach(connected : Connected,
+                  reader : Option(Address(ReaderMsg)),
+                  session : Address(Session.SessionMsg),
+                  attachment : Session.Attachment,
+                  held : List(Session.SessionMsg),
+                  size : Option(Terminal.Size)) : Option(AttachState) receiving ShellMsg = {
     monitor(Process.fromAddress(session), SessionEnded);
     List.forEach(List.reverse(held), fn(message) = send(session, message));
-    let resizing = toldSize(connected, session, size);
+    let resizing = tellSize(connected, session, size);
     let word = match attachment {
         Session.New -> "new"
       | Session.Joined -> "joined"
@@ -651,7 +653,7 @@ fn close(connected : Connected,
          reader : Option(Address(ReaderMsg))) : Unit receiving ShellMsg = {
     Option.forEach(reader, fn(address) = {
         kill(Process.fromAddress(address));
-        readerEnded()
+        waitForReader()
     });
     Tcp.close(connected.socket);
     match attachState {
@@ -660,7 +662,7 @@ fn close(connected : Connected,
     }
 }
 
-fn readerEnded() : Unit receiving ShellMsg =
+fn waitForReader() : Unit receiving ShellMsg =
     receive {
         ReaderEnded(_) -> Unit
     }

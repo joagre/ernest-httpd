@@ -179,7 +179,7 @@ export fn serve(shell : Config.Shell,
                         warned = false,
                         alarmAt = 0);
             serving(Started(=shell, =timeouts, =sessions, =program, =reader, =writer),
-                    alarmed(state, shell, false))
+                    setAlarm(state, shell, false))
         }
       | Left(error) -> {
             Io.log("cannot start \{name}: \{Io.errorText(error)}");
@@ -222,7 +222,7 @@ fn writing(program : Address(Os.ProgramMsg),
            write : Int) : Unit receiving WriterMsg =
     receive {
         Write(bytes) -> {
-            waitedOut(program, Os.write(program, bytes, write), write);
+            waitOut(program, Os.write(program, bytes, write), write);
             send(session, Wrote);
             writing(program, session, write)
         }
@@ -233,11 +233,9 @@ fn writing(program : Address(Os.ProgramMsg),
 // is made within the deadline again until one answers otherwise, and the
 // program's input holds one write at most. A write that fails otherwise is
 // dropped: the program has exited, and its Exited is read.
-fn waitedOut(program : Address(Os.ProgramMsg),
-             outcome : Either(Io.Error, Unit),
-             write : Int) : Unit =
+fn waitOut(program : Address(Os.ProgramMsg), outcome : Either(Io.Error, Unit), write : Int) : Unit =
     match outcome {
-        Left(Io.Timeout) -> waitedOut(program, Os.write(program, <<>>, write), write)
+        Left(Io.Timeout) -> waitOut(program, Os.write(program, <<>>, write), write)
       | _ -> Unit
     }
 
@@ -249,7 +247,7 @@ fn unstarted(sessions : Address(Ending), hangup : Int) : Unit receiving SessionM
         Attach(=shell) -> {
             callEnding(sessions, hangup);
             send(shell, Ended(4003));
-            drained(4003)
+            takeWaiting(4003)
         }
     }
 
@@ -265,13 +263,14 @@ fn serving(started : Started, state : Serving) : Unit receiving SessionMsg =
             serving(started, detach(state, down.process))
       | Keys(=shell, =bytes) ->
             if isAttached(state, shell) then
-                serving(started, typed(started, Serving(..state, last = Clock.monotonic()), bytes))
+                serving(started,
+                        giveKeys(started, Serving(..state, last = Clock.monotonic()), bytes))
             else
                 serving(started, state)
       | Wrote ->
-            serving(started, wrote(started, state))
+            serving(started, giveHeldKeys(started, state))
       | Written(shell) ->
-            serving(started, writtenBy(started, state, Process.fromAddress(shell)))
+            serving(started, countWritten(started, state, Process.fromAddress(shell)))
       | Resize(=shell, =size) -> {
             if isAttached(state, shell) then {
                 let _ = Os.resize(started.program, size);
@@ -292,11 +291,11 @@ fn serving(started : Started, state : Serving) : Unit receiving SessionMsg =
       | Answered(Os.Exited(_)) -> {
             beginEnd(started, state, 4004);
             kill(Process.fromAddress(started.writer));
-            writerEnded();
+            waitForWriter();
             finish(started, 4004)
         }
       | Answered(Os.Stdout(bytes)) ->
-            serving(started, output(state, bytes))
+            serving(started, tellOutput(state, bytes))
       | Answered(Os.Stderr(_)) ->
             fault("a terminal's read answers Stdout alone (report Appendix E.23)")
       | ReaderEnded(_) -> {
@@ -305,8 +304,8 @@ fn serving(started : Started, state : Serving) : Unit receiving SessionMsg =
             // waited out
             beginEnd(started, state, 1011);
             kill(Process.fromAddress(started.writer));
-            writerEnded();
-            drained(1011)
+            waitForWriter();
+            takeWaiting(1011)
         }
       | WriterEnded(_) -> {
             // a writer that faulted or was killed: the end without a hangup
@@ -314,7 +313,7 @@ fn serving(started : Started, state : Serving) : Unit receiving SessionMsg =
             finish(started, 1011)
         }
       | Alarm(_) ->
-            rang(started, state)
+            handleAlarm(started, state)
     }
 
 // A shell attached, which moves the time: the one attached before told it is
@@ -372,7 +371,7 @@ fn isAttached(state : Serving, shell : Address(Told)) : Bool =
 
 // A piece of the program's output: written to the attached shell, whose
 // Written then sends the next read, or held for the next shell attached.
-fn output(state : Serving, bytes : Bytes) : Serving = {
+fn tellOutput(state : Serving, bytes : Bytes) : Serving = {
     let read = Serving(..state, reading = false);
     match state.attached {
         Some(shell) -> {
@@ -387,7 +386,7 @@ fn output(state : Serving, bytes : Bytes) : Serving = {
 // A piece written by the attached shell: the next read sent once the shell
 // has written every piece it was told; a Written from a shell no longer
 // attached is dropped.
-fn writtenBy(started : Started, state : Serving, process : Process) : Serving =
+fn countWritten(started : Started, state : Serving, process : Process) : Serving =
     match state.attached {
         Some(shell) when Process.fromAddress(shell) == process && state.unwritten > 0 -> {
             let unwritten = state.unwritten - 1;
@@ -412,7 +411,7 @@ fn readNext(started : Started, state : Serving) : Serving =
 // The keys given to the writer where no write is under way; otherwise held
 // for its Wrote, joined to the keys held where together they come to no
 // more than the message limit, and dropped where they would pass it.
-fn typed(started : Started, state : Serving, bytes : Bytes) : Serving =
+fn giveKeys(started : Started, state : Serving, bytes : Bytes) : Serving =
     if !state.writing then {
         send(started.writer, Write(bytes));
         Serving(..state, writing = true)
@@ -422,7 +421,7 @@ fn typed(started : Started, state : Serving, bytes : Bytes) : Serving =
         state
 
 // A write done: the keys held given to the writer where there are any.
-fn wrote(started : Started, state : Serving) : Serving =
+fn giveHeldKeys(started : Started, state : Serving) : Serving =
     if Bytes.isEmpty(state.keys) then
         Serving(..state, writing = false)
     else {
@@ -442,7 +441,7 @@ fn tellAttached(state : Serving, message : Told) : Unit =
 // The alarm set for the warning's time, `lifetime - warning` after the last
 // key, Extend or Attach, or once warned for the end's time, `lifetime` after
 // it.
-fn alarmed(state : Serving, shell : Config.Shell, warned : Bool) : Serving receiving SessionMsg = {
+fn setAlarm(state : Serving, shell : Config.Shell, warned : Bool) : Serving receiving SessionMsg = {
     let time = due(state, shell, warned);
     let _ = Clock.alarm(Int.max(0, time - Clock.monotonic()), Alarm);
     Serving(..state, =warned, alarmAt = time)
@@ -455,15 +454,15 @@ fn due(state : Serving, shell : Config.Shell, warned : Bool) : Int =
 // for the warning's time; at the warning's time the attached shell is told
 // the seconds left and the alarm set for the end's; at the end's time the
 // session ends with 4001.
-fn rang(started : Started, state : Serving) : Unit receiving SessionMsg = {
+fn handleAlarm(started : Started, state : Serving) : Unit receiving SessionMsg = {
     let shell = started.shell;
     if state.alarmAt < due(state, shell, state.warned) then
-        serving(started, alarmed(state, shell, false))
+        serving(started, setAlarm(state, shell, false))
     else if state.warned then
         end(started, state, 4001)
     else {
         tellAttached(state, Warning(shell.warning / 1000));
-        serving(started, alarmed(state, shell, true))
+        serving(started, setAlarm(state, shell, true))
     }
 }
 
@@ -478,7 +477,7 @@ fn rang(started : Started, state : Serving) : Unit receiving SessionMsg = {
 fn end(started : Started, state : Serving, code : Int) : Unit receiving SessionMsg = {
     beginEnd(started, state, code);
     kill(Process.fromAddress(started.writer));
-    writerEnded();
+    waitForWriter();
     Os.closeInput(started.program);
     if state.reading then Unit else send(started.reader, Read);
     hungUp(started, code, Clock.monotonic() + started.shell.hangup)
@@ -501,7 +500,7 @@ fn callEnding(sessions : Address(Ending), hangup : Int) : Unit = {
 
 // The wait for the writer's end; what comes meanwhile waits in the
 // mailbox for the end's next step, a read's answer among it.
-fn writerEnded() : Unit receiving SessionMsg =
+fn waitForWriter() : Unit receiving SessionMsg =
     receive {
         WriterEnded(_) -> Unit
     }
@@ -520,7 +519,7 @@ fn hungUp(started : Started, code : Int, time : Int) : Unit receiving SessionMsg
             hungUp(started, code, time)
         }
       | ReaderEnded(_) ->
-            drained(code)
+            takeWaiting(code)
       | Attach(=shell) -> {
             send(shell, Ended(code));
             hungUp(started, code, time)
@@ -536,35 +535,35 @@ fn hungUp(started : Started, code : Int, time : Int) : Unit receiving SessionMsg
 // the session owns it (Appendix E.23).
 fn finish(started : Started, code : Int) : Unit receiving SessionMsg = {
     kill(Process.fromAddress(started.reader));
-    readerEnded(code);
-    drained(code)
+    waitForReader(code);
+    takeWaiting(code)
 }
 
 // The wait for the reader's end; a shell's attach meanwhile is told the
 // end's code, and the rest is dropped.
-fn readerEnded(code : Int) : Unit receiving SessionMsg =
+fn waitForReader(code : Int) : Unit receiving SessionMsg =
     receive {
         ReaderEnded(_) ->
             Unit
       | Attach(=shell) -> {
             send(shell, Ended(code));
-            readerEnded(code)
+            waitForReader(code)
         }
       | _ ->
-            readerEnded(code)
+            waitForReader(code)
     }
 
 // What waits in the mailbox at the end, every attach the sessions passed
 // before they answered the end's call among it: a shell's attach told the
 // end's code, and the rest dropped.
-fn drained(code : Int) : Unit receiving SessionMsg =
+fn takeWaiting(code : Int) : Unit receiving SessionMsg =
     receive {
         Attach(=shell) -> {
             send(shell, Ended(code));
-            drained(code)
+            takeWaiting(code)
         }
       | _ ->
-            drained(code)
+            takeWaiting(code)
       | after 0 ->
             Unit
     }

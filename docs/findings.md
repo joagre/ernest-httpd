@@ -6,22 +6,9 @@ A line says what is decided for its finding: *build*, an agent's, *edit*, the se
 
 ## The lines
 
-The smoke test and the Makefile:
+The defect form:
 
-- C2-2, no test holds that the smoke test looks for the answer: build.
-- K4, C2-7, `HOST` and `CONFIG` are not passed as written, and a line feed is the shell's error: build, §13.
-- K6, an empty line or answer is not refused by name: build, §13.
-- C2-8, a comment says more than `unexport` does: edit.
-- C2-10, the smoke test's fixture lacks `frame-ancestors`: edit.
-- C1-3, `make xterm` keeps an old script after its pin moves: build, §13.
-
-The names:
-
-- C2-12, functions that act and are not named by a verb, in the shell, the sessions, a session and the smoke test: build, each word searched first.
-
-The README and the defect form:
-
-- C1-11, the defect form's placeholders: edit, at the release.
+- C1-11, its placeholders: edit, at the release.
 
 ## The lists
 

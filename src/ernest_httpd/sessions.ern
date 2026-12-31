@@ -100,14 +100,14 @@ export fn start(shell : Config.Shell, timeouts : Config.Timeouts) : Sessions =
 fn serving(held : Held) : Unit receiving SessionsMsg =
     receive {
         Attach(=cookie, =remote, =size, =shell) ->
-            serving(attached(held, cookie, remote, size, shell))
+            serving(takeAttach(held, cookie, remote, size, shell))
       | SessionEnding(Session.Ending(reply)) -> {
             let counted = ending(held, Process.fromReply(reply));
             answer(reply, Unit);
             serving(counted)
         }
       | SessionEnded(down) ->
-            serving(ended(held, down.process))
+            serving(dropEnded(held, down.process))
       | Stop(asker) -> {
             Map.forEach(held.waiting,
                         fn(_, waiting) =
@@ -123,11 +123,11 @@ fn serving(held : Held) : Unit receiving SessionsMsg =
 // An attach passed, with its size, to the live session its cookie names;
 // held, after any other held under the cookie, where the session under it
 // has begun its end; or otherwise admitted within the caps.
-fn attached(held : Held,
-            cookie : String,
-            remote : String,
-            size : Terminal.Size,
-            shell : Address(Session.Told)) : Held receiving SessionsMsg =
+fn takeAttach(held : Held,
+              cookie : String,
+              remote : String,
+              size : Terminal.Size,
+              shell : Address(Session.Told)) : Held receiving SessionsMsg =
     match Map.get(held.live, cookie) {
         Some(session) -> {
             send(session, Session.Attach(=shell, =size));
@@ -142,7 +142,7 @@ fn attached(held : Held,
                                           fn(waiting) =
                                               Option.withDefault(waiting, []) <> [attach]))
             } else
-                admitted(held, cookie, remote, size, shell)
+                admit(held, cookie, remote, size, shell)
     }
 
 // An attach under a cookie that names no session: a session started for it
@@ -151,11 +151,11 @@ fn attached(held : Held,
 // the shell's counted address, and that address made fewer than
 // `starts.count` starts within the window, the start then counted; or the
 // shell told Unavailable. Either is said in a line on standard error.
-fn admitted(held : Held,
-            cookie : String,
-            remote : String,
-            size : Terminal.Size,
-            shell : Address(Session.Told)) : Held receiving SessionsMsg = {
+fn admit(held : Held,
+         cookie : String,
+         remote : String,
+         size : Terminal.Size,
+         shell : Address(Session.Told)) : Held receiving SessionsMsg = {
     let address = ErnestHttpd.Remote.counted(remote);
     let now = Clock.monotonic();
     let window = now - held.shell.starts.within;
@@ -228,14 +228,14 @@ fn ending(held : Held, process : Process) : Held =
 // that wait for it under its cookie are then taken in order, as any attach
 // is, so that the first may start a session in its place and those after it
 // join that one.
-fn ended(held : Held, process : Process) : Held receiving SessionsMsg =
+fn dropEnded(held : Held, process : Process) : Held receiving SessionsMsg =
     match Map.get(held.ending, process) {
         Some(cookie) ->
             List.foldLeft(Option.withDefault(Map.get(held.waiting, cookie), []),
                           Held(..dropped(held, process),
                                waiting = Map.remove(held.waiting, cookie)),
                           fn(acc, Waiting(=remote, =size, =shell)) =
-                              attached(acc, cookie, remote, size, shell))
+                              takeAttach(acc, cookie, remote, size, shell))
       | None ->
             dropped(held, process)
     }
@@ -567,7 +567,7 @@ let countsNoStartTurnedAway =
         let oneShell = shell("one");
         let #(startsAfter, captured) = Test.capture(fn() = Process.run(fn() = {
             let size = Terminal.Size(rows = 24, columns = 80);
-            admitted(holding(1, starts), "a", "192.0.2.1", size, oneShell).starts
+            admit(holding(1, starts), "a", "192.0.2.1", size, oneShell).starts
         }));
         Test.equal(#(startsAfter, next("one"), written(captured)),
                    #(Right(starts),
@@ -594,7 +594,7 @@ let prunesTheStarts =
                                   #("192.0.2.3", [now - 1000, old])]));
         let #(counted, captured) = Test.capture(fn() = Process.run(fn() = {
             let size = Terminal.Size(rows = 24, columns = 80);
-            let held = admitted(held, "a", "192.0.2.1", size, oneShell);
+            let held = admit(held, "a", "192.0.2.1", size, oneShell);
             Map.forEach(held.live, fn(_, session) = send(session, Session.End(1001)));
             stopping(held);
             List.sort(Map.toList(Map.map(held.starts, fn(_, times) = List.size(times))))
@@ -782,7 +782,7 @@ fn terminated(pid : String) : Bool =
 // cookie.
 fn liveSessions() : List(Process) =
     List.filter(Process.live(), fn(process) = match Process.status(process) {
-        Some(status) -> String.startsWith(status.site, "ErnestHttpd.Sessions.admitted:")
+        Some(status) -> String.startsWith(status.site, "ErnestHttpd.Sessions.admit:")
       | None -> false
     })
 

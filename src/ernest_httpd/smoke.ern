@@ -11,13 +11,15 @@
 //! - over TLS on the port of its first `tls` listener, the far end's
 //!   certificate verified against the host's bundle,
 //!   `/etc/ssl/certs/ca-certificates.crt`;
-//! - over plain HTTP on the port of its first `redirect` listener, the host
-//!   dialed without a port it names;
+//! - over plain HTTP on the port of its first `redirect` listener;
 //! - and the shell's, where the configuration has a `shell`, at its path,
 //!   with the origin a page of the site sends. The origin is `https://`
 //!   and the canonical host as `Config.host` reads it, written in ASCII
 //!   lower case, an IPv6 address in its brackets. Where the port of the first
 //!   `tls` listener is not 443, `:` and that port follow.
+//!
+//! The host may name a port, which is not the one dialed, since each check
+//! dials its listener's own.
 //!
 //! It prints each check's line as the check ends, the check's name and
 //! `: ok`, or `: failed: ` and what came, and exits with the status 0 where
@@ -26,6 +28,9 @@
 //!
 //! - another count of arguments, with
 //!   `usage: smoke host config.json [line answer]`;
+//! - an empty line, with `smoke: the line must not be empty`, and an empty
+//!   answer, with `smoke: the answer must not be empty`, before it reads the
+//!   configuration;
 //! - a line that holds a control character, with
 //!   `smoke: the line must hold no control character: ` and the line, and
 //!   one that holds the answer, which the terminal's echo of the line would
@@ -47,8 +52,7 @@
 //! names is checked: those files are on the deployed machine.
 //!
 //! `checks` gives the same checks of any site, a `Deployed`, over its
-//! `scheme`, each run by its `run`, dialing the host without a port it
-//! names and asking for it as it is given:
+//! `scheme`, each run by its `run`. Each asks for the host as it is given:
 //!
 //! - `/` answered 200;
 //! - `/` on the redirect port, and `/` for the redirect host, each answered
@@ -139,9 +143,9 @@ export type Check = Check(name : String, run : () -> Either(String, Unit))
 /// the fourth, each check's line printed, and the status 0 where every one
 /// passed and 1 otherwise.
 export fn main() : Unit =
-    match asked(Os.arguments) {
+    match takeArguments(Os.arguments) {
         Right(site) -> {
-            let passed = List.map(checks(site), passes);
+            let passed = List.map(checks(site), runCheck);
             Os.exit(if List.all(passed, fn(ok) = ok) then 0 else 1)
         }
       | Left(refusal) -> {
@@ -152,7 +156,7 @@ export fn main() : Unit =
 
 // The site the arguments ask the checks of, or the refusal as main says it:
 // the usage, the line's, or the configuration's after its path.
-fn asked(arguments : List(String)) : Either(String, Deployed) = {
+fn takeArguments(arguments : List(String)) : Either(String, Deployed) = {
     let #(host, path, typed) <- match arguments {
         [host, path] ->
             Right(#(host, path, None))
@@ -161,14 +165,19 @@ fn asked(arguments : List(String)) : Either(String, Deployed) = {
       | _ ->
             Left("usage: smoke host config.json [line answer]")
     };
-    Either.mapLeft(deployed(host, path, typed), fn(refusal) = "smoke: \{path}: \{refusal}")
+    Either.mapLeft(readDeployed(host, path, typed), fn(refusal) = "smoke: \{path}: \{refusal}")
 }
 
-// The line and its answer, or why the line is not typed: a control character
-// in it is a key of its own to the terminal, and the terminal's echo of a
-// line that holds the answer would pass the check.
+// The line and its answer, or why the line is not typed: an empty line asks
+// nothing, any output holds an empty answer, a control character in the line
+// is a key of its own to the terminal, and the terminal's echo of a line that
+// holds the answer would pass the check.
 fn typeable(line : String, answer : String) : Either(String, #(String, String)) =
-    if List.any(String.toList(line), Char.isControl) then
+    if String.isEmpty(line) then
+        Left("smoke: the line must not be empty")
+    else if String.isEmpty(answer) then
+        Left("smoke: the answer must not be empty")
+    else if List.any(String.toList(line), Char.isControl) then
         Left("smoke: the line must hold no control character: \{Io.show(line)}")
     else if String.contains(line, answer) then
         Left("smoke: the line must not hold the answer: \{Io.show(answer)}")
@@ -176,7 +185,7 @@ fn typeable(line : String, answer : String) : Either(String, #(String, String)) 
         Right(#(line, answer))
 
 // Whether the check passes, run and its line printed as it ends.
-fn passes(check : Check) : Bool = {
+fn runCheck(check : Check) : Bool = {
     let result = check.run();
     Io.println(line(check.name, result));
     result == Right(Unit)
@@ -190,10 +199,10 @@ fn passes(check : Check) : Bool = {
 // file Config refuses, and the smoke test's own words for a configuration
 // without a redirect host or without either listener, and for a line and a
 // shell of which one is there alone.
-fn deployed(host : String,
-            path : String,
-            typed : Option(#(String, String))) : Either(String, Deployed) = {
-    let config <- Either.mapLeft(parsed(path), Config.errorText);
+fn readDeployed(host : String,
+                path : String,
+                typed : Option(#(String, String))) : Either(String, Deployed) = {
+    let config <- Either.mapLeft(readConfiguration(path), Config.errorText);
     let redirectHost <- match config.redirectHosts {
         first :: _ -> Right(first)
       | [] -> Left("redirect-hosts must not be empty: []")
@@ -229,7 +238,7 @@ fn deployed(host : String,
 
 // The configuration of the file's text, read within fileMs, as Config.parse
 // reads it.
-fn parsed(path : String) : Either(Config.Error, Config.Config) = {
+fn readConfiguration(path : String) : Either(Config.Error, Config.Config) = {
     let bytes <- Either.mapLeft(Fs.read(Path(path), fileMs), Config.Unreadable);
     let text <- Either.fromOption(String.fromUtf8(bytes), Config.Unreadable(Io.NotUtf8(bytes)));
     Config.parse(text)
@@ -301,8 +310,8 @@ let closeMs : Int = 5000
 /// scheme on its port, and the redirect listener's over plain HTTP on its
 /// own.
 export fn checks(site : Deployed) : List(Check) = {
-    // the host dialed without a port it names, each check dialing its
-    // listener's, and asked for as it is given
+    // the host may name a port, which is not the one dialed, each check
+    // dialing its listener's own, and it is asked for as it is given
     let host = site.host;
     let dialed = Option.withDefault(Config.host(host), host);
     let canonical = "https://\{site.canonicalHost}/";
@@ -312,22 +321,23 @@ export fn checks(site : Deployed) : List(Check) = {
     };
     let pages = "\{scheme}://\{dialed}:\{site.port}";
     let redirect = "http://\{dialed}:\{site.redirectPort}";
-    let page = fn() = opened(site.scheme, dialed, site.port);
-    let moved = fn() = opened(PlainHttp, dialed, site.redirectPort);
-    [Check(name = "\{pages}/ answers 200", run = fn() = answered(page(), host, "200")),
+    let connectToPages = fn() = connect(site.scheme, dialed, site.port);
+    let connectToRedirect = fn() = connect(PlainHttp, dialed, site.redirectPort);
+    [Check(name = "\{pages}/ answers 200",
+           run = fn() = checkResponse(connectToPages(), host, "200")),
      Check(name = "\{redirect}/ answers 301 to \{canonical}",
-           run = fn() = answered(moved(), host, "301 \{canonical}")),
+           run = fn() = checkResponse(connectToRedirect(), host, "301 \{canonical}")),
      Check(name = "\{pages}/ for \{site.redirectHost} answers 301 to \{canonical}",
-           run = fn() = answered(page(), site.redirectHost, "301 \{canonical}")),
+           run = fn() = checkResponse(connectToPages(), site.redirectHost, "301 \{canonical}")),
      Check(name = "\{pages}/ for elsewhere answers 421",
-           run = fn() = answered(page(), "elsewhere", "421"))]
+           run = fn() = checkResponse(connectToPages(), "elsewhere", "421"))]
         <> match site.shell {
             Some(shell) ->
                 [Check(name = "\{pages}\{shell.client} answers 200 as \{javascript}",
-                       run = fn() = clientAnswered(page(), shell.client, host)),
+                       run = fn() = checkClient(connectToPages(), shell.client, host)),
                  Check(name = "\{pages}\{shell.path} runs \{shell.line} and closes with 4004 at a "
                            <> "stop",
-                       run = fn() = shellAnswered(page(), shell, host))]
+                       run = fn() = checkShell(connectToPages(), shell, host))]
           | None ->
                 []
         }
@@ -337,7 +347,7 @@ export fn checks(site : Deployed) : List(Check) = {
 let javascript : String = "text/javascript; charset=utf-8"
 
 // A connection to the host's port over the scheme.
-fn opened(scheme : Scheme, host : String, port : Int) : Either(String, Address(Tcp.SocketMsg)) =
+fn connect(scheme : Scheme, host : String, port : Int) : Either(String, Address(Tcp.SocketMsg)) =
     Either.mapLeft(match scheme {
         Https -> Tcp.connectTls(host, port, Tcp.Verified(bundle), socketMs)
       | PlainHttp -> Tcp.connect(host, port, socketMs)
@@ -346,9 +356,9 @@ fn opened(scheme : Scheme, host : String, port : Int) : Either(String, Address(T
 // What a GET of / naming the host answers over the connection, which is
 // then closed, compared with what is wanted: its status, and its Location
 // after a space where it has one.
-fn answered(connection : Either(String, Address(Tcp.SocketMsg)),
-            host : String,
-            wanted : String) : Either(String, Unit) = {
+fn checkResponse(connection : Either(String, Address(Tcp.SocketMsg)),
+                 host : String,
+                 wanted : String) : Either(String, Unit) = {
     let socket <- connection;
     let got = Either.map(get(socket, "/", host, socketMs), shown);
     Tcp.close(socket);
@@ -359,9 +369,9 @@ fn answered(connection : Either(String, Address(Tcp.SocketMsg)),
 // What a GET of the client's path naming the host answers over the
 // connection, which is then closed: its status and its Content-Type, 200
 // and JavaScript wanted.
-fn clientAnswered(connection : Either(String, Address(Tcp.SocketMsg)),
-                  client : String,
-                  host : String) : Either(String, Unit) = {
+fn checkClient(connection : Either(String, Address(Tcp.SocketMsg)),
+               client : String,
+               host : String) : Either(String, Unit) = {
     let socket <- connection;
     let got = get(socket, client, host, socketMs);
     Tcp.close(socket);
@@ -381,11 +391,11 @@ fn shown(#(response, _) : #(Http.Response, Bytes)) : String =
     }
 
 // The shell's check over the connection, which is then closed.
-fn shellAnswered(connection : Either(String, Address(Tcp.SocketMsg)),
-                 shell : Paths,
-                 host : String) : Either(String, Unit) = {
+fn checkShell(connection : Either(String, Address(Tcp.SocketMsg)),
+              shell : Paths,
+              host : String) : Either(String, Unit) = {
     let socket <- connection;
-    let result = shellOver(socket, shell, host);
+    let result = checkShellOver(socket, shell, host);
     Tcp.close(socket);
     result
 }
@@ -397,13 +407,13 @@ fn shellAnswered(connection : Either(String, Address(Tcp.SocketMsg)),
 // before the stop reads on until the shell has closed, since a close with
 // bytes unread resets the connection, and the shell may then lose the stop
 // (Appendix E.18).
-fn shellOver(socket : Address(Tcp.SocketMsg),
-             shell : Paths,
-             host : String) : Either(String, Unit) = {
+fn checkShellOver(socket : Address(Tcp.SocketMsg),
+                  shell : Paths,
+                  host : String) : Either(String, Unit) = {
     let #(response, carried) <-
         Either.mapLeft(upgrade(socket, shell.path, host, shell.origin, socketMs), Io.errorText);
     let _ <- if response.status == 101 then Right(Unit) else Left(shown(#(response, <<>>)));
-    let answer = newSession(socket, shell, carried);
+    let answer = typeLine(socket, shell, carried);
     let stopped =
         Either.mapLeft(Tcp.write(socket, masked(WebSocket.Text('{"stop": true}')), socketMs),
                        Io.errorText);
@@ -411,7 +421,7 @@ fn shellOver(socket : Address(Tcp.SocketMsg),
     match answer {
         Right(decoder) -> {
             let _ <- stopped;
-            let code <- closeCode(socket, decoder, <<>>, time);
+            let code <- readCloseCode(socket, decoder, <<>>, time);
             if code == 4004 then Right(Unit) else Left("Close(\{code})")
         }
       | Left(came) -> {
@@ -424,9 +434,9 @@ fn shellOver(socket : Address(Tcp.SocketMsg),
 // The terminal resized to 24 by 80 and the shell's line and a line feed
 // typed, answered within answerMs by the attach of a new session and output
 // that holds its answer: the decoder after them.
-fn newSession(socket : Address(Tcp.SocketMsg),
-              shell : Paths,
-              carried : Bytes) : Either(String, WebSocket.Decoder) = {
+fn typeLine(socket : Address(Tcp.SocketMsg),
+            shell : Paths,
+            carried : Bytes) : Either(String, WebSocket.Decoder) = {
     let typed =
         masked(WebSocket.Text('{"resize": [24, 80]}'))
             <> masked(WebSocket.Binary(String.toUtf8("\{shell.line}\n")));
@@ -473,10 +483,10 @@ let styling : Regex.Pattern = match Regex.compile("\u{1b}\\[[0-9;:]*m") {
 // monotonic one, the bytes carried first and the binary messages before it
 // passed over; what came instead where another message, an error, the time or
 // the connection's end comes first.
-fn closeCode(socket : Address(Tcp.SocketMsg),
-             decoder : WebSocket.Decoder,
-             carried : Bytes,
-             time : Int) : Either(String, Int) = {
+fn readCloseCode(socket : Address(Tcp.SocketMsg),
+                 decoder : WebSocket.Decoder,
+                 carried : Bytes,
+                 time : Int) : Either(String, Int) = {
     let #(messages, decoder) <- Either.mapLeft(WebSocket.decode(decoder, carried), Io.show);
     match List.filter(messages, fn(message) = !isBinary(message)) {
         WebSocket.Close(code = Some(code)) :: _ ->
@@ -485,7 +495,7 @@ fn closeCode(socket : Address(Tcp.SocketMsg),
             Left(Io.show(message))
       | [] ->
             match Tcp.read(socket, left(time)) {
-                Right(bytes) -> closeCode(socket, decoder, bytes, time)
+                Right(bytes) -> readCloseCode(socket, decoder, bytes, time)
               | Left(Io.Closed) -> Left("closed")
               | Left(error) -> Left(Io.errorText(error))
             }
@@ -563,17 +573,17 @@ export fn readOutput(socket : Address(Tcp.SocketMsg),
                      carried : Bytes,
                      test : (Bytes) -> Bool,
                      ms : Int) : Either(String, #(String, Bytes, WebSocket.Decoder)) =
-    outputUntil(socket, decoder, carried, test, None, <<>>, Clock.monotonic() + ms)
+    readOutputUntil(socket, decoder, carried, test, None, <<>>, Clock.monotonic() + ms)
 
 // The attach's word and the output read on until the test passes or the
 // time, a monotonic one, comes.
-fn outputUntil(socket : Address(Tcp.SocketMsg),
-               decoder : WebSocket.Decoder,
-               carried : Bytes,
-               test : (Bytes) -> Bool,
-               attached : Option(String),
-               acc : Bytes,
-               time : Int) : Either(String, #(String, Bytes, WebSocket.Decoder)) = {
+fn readOutputUntil(socket : Address(Tcp.SocketMsg),
+                   decoder : WebSocket.Decoder,
+                   carried : Bytes,
+                   test : (Bytes) -> Bool,
+                   attached : Option(String),
+                   acc : Bytes,
+                   time : Int) : Either(String, #(String, Bytes, WebSocket.Decoder)) = {
     let #(messages, decoder) <-
         Either.mapLeft(WebSocket.decode(decoder, carried),
                        fn(error) = following(acc, Io.show(error)));
@@ -583,7 +593,7 @@ fn outputUntil(socket : Address(Tcp.SocketMsg),
             Right(#(said, output, decoder))
       | _ ->
             match Tcp.read(socket, left(time)) {
-                Right(bytes) -> outputUntil(socket, decoder, bytes, test, word, output, time)
+                Right(bytes) -> readOutputUntil(socket, decoder, bytes, test, word, output, time)
               | Left(Io.Timeout) -> Left(following(output, "nothing more within the time"))
               | Left(error) -> Left(following(output, Io.errorText(error)))
             }
@@ -665,7 +675,7 @@ export fn launch(path : String,
                  ms : Int) : Either(Io.Error, #(Address(Os.ProgramMsg), List(Int))) = {
     let time = Clock.monotonic() + ms;
     let program <- Os.start(launcher(path, limit));
-    let lines <- said(program, List.size(kinds), time, <<>>, <<>>);
+    let lines <- readLines(program, List.size(kinds), time, <<>>, <<>>);
     let ports <- List.tryMap(List.zip(lines, kinds), fn(#(line, kind)) = portSaid(line, kind));
     if List.size(lines) == List.size(kinds) then
         Right(#(program, ports))
@@ -688,20 +698,20 @@ fn launcher(path : String, limit : Option(Int)) : Os.Command =
 // The lines the running program writes to standard output, once they are at
 // least the count and whole, before the time, a monotonic one: `out` and
 // `errors` hold what it has written to standard output and to standard error.
-fn said(program : Address(Os.ProgramMsg),
-        count : Int,
-        time : Int,
-        out : Bytes,
-        errors : Bytes) : Either(Io.Error, List(String)) = {
+fn readLines(program : Address(Os.ProgramMsg),
+             count : Int,
+             time : Int,
+             out : Bytes,
+             errors : Bytes) : Either(Io.Error, List(String)) = {
     let text = String.fromUtf8Lossy(out);
     let lines = String.lines(text);
     if List.size(lines) >= count && String.endsWith(text, "\n") then
         Right(lines)
     else match Os.read(program, left(time)) {
         Right(Os.Stdout(bytes)) ->
-            said(program, count, time, out <> bytes, errors)
+            readLines(program, count, time, out <> bytes, errors)
       | Right(Os.Stderr(bytes)) ->
-            said(program, count, time, out, errors <> bytes)
+            readLines(program, count, time, out, errors <> bytes)
       | Right(Os.Exited(status)) ->
             Left(Io.Other("exited with \{status} after \{text}\{String.fromUtf8Lossy(errors)}"))
       | Left(error) ->
@@ -730,17 +740,17 @@ fn portSaid(line : String, kind : String) : Either(Io.Error, Int) = {
 export fn terminate(program : Address(Os.ProgramMsg), ms : Int) : Either(Io.Error, Int) = {
     let time = Clock.monotonic() + ms;
     match Os.signal(program, Os.Termination) {
-        Right(Unit) or Left(Io.Closed) -> exited(program, time)
+        Right(Unit) or Left(Io.Closed) -> waitForExit(program, time)
       | Left(error) -> Left(error)
     }
 }
 
 // The running program's status once it has exited, before the time, a
 // monotonic one.
-fn exited(program : Address(Os.ProgramMsg), time : Int) : Either(Io.Error, Int) =
+fn waitForExit(program : Address(Os.ProgramMsg), time : Int) : Either(Io.Error, Int) =
     match Os.read(program, left(time)) {
         Right(Os.Exited(status)) -> Right(status)
-      | Right(_) -> exited(program, time)
+      | Right(_) -> waitForExit(program, time)
       | Left(error) -> Left(error)
     }
 
@@ -1089,6 +1099,40 @@ let checksAShell =
                             fn(answered) = Right(#(answered, sent))))
     })
 
+// design §13: the shell's check looks for the answer in the output, and does
+// not take any output for it: a shell that attaches a new session, answers
+// the line otherwise and ends fails with the output and the close. The attach
+// and the output are the bytes carried, so that they are searched before the
+// close, the one thing on the socket, is read.
+let looksForTheAnswer =
+    Test.Case(name = "looks for the answer in the shell's output", run = fn() = {
+        let carried =
+            [WebSocket.Text('{"attached": "new"}'),
+             WebSocket.Binary(String.toUtf8("not found\r\n"))]
+                |> List.map(WebSocket.encode)
+                |> Bytes.join(<<>>);
+        let close = WebSocket.Close(code = Some(1000), reason = "");
+        let shell =
+            Paths(path = "/shell/session",
+                  client = "/shell/client.js",
+                  origin = "http://localhost",
+                  line = typedLine,
+                  answer = typedAnswer);
+        let result = {
+            let listener <- Tcp.listen("127.0.0.1", 0);
+            let port <- Tcp.port(listener);
+            let socket <- Tcp.connect("127.0.0.1", port, 5000);
+            let far <- Tcp.accept(listener, 5000);
+            let _ <- Tcp.write(far, WebSocket.encode(close), 5000);
+            let came = Either.map(typeLine(socket, shell, carried), fn(_) = "held");
+            Tcp.close(socket);
+            Tcp.close(far);
+            Tcp.closeListener(listener);
+            Right(came)
+        };
+        Test.equal(result, Right(Left('output "not found\\r\\n" then \{Io.show(close)}')))
+    })
+
 // design §13: the wait for a close's code, and the read to the close after a
 // check that failed, end at their time though the shell never stops writing,
 // each read bringing more well before it: a writer of a message at a time
@@ -1104,7 +1148,7 @@ let endsAWaitAtItsTime = Test.Case(name = "waits for a close within one deadline
         });
         let socket <- Tcp.connect("127.0.0.1", port, 5000);
         let decoder = WebSocket.decoder(WebSocket.FromServer, 1024);
-        let code = closeCode(socket, decoder, <<>>, Clock.monotonic() + 200);
+        let code = readCloseCode(socket, decoder, <<>>, Clock.monotonic() + 200);
         readToTheClose(socket, Clock.monotonic() + 200);
         let still = Either.map(Tcp.read(socket, 5000), fn(_) = "open");
         Tcp.close(socket);
@@ -1169,8 +1213,8 @@ let waitsOnAProgramWithinOneDeadline =
         let loop = "i=0; while [ $i -lt 100 ]; do echo line; i=$((i + 1)); sleep 0.1; done";
         let result = {
             let program <- Os.start(Os.command("sh", ["-c", "trap '' TERM; echo ready; \{loop}"]));
-            let _ <- said(program, 1, Clock.monotonic() + 30000, <<>>, <<>>);
-            let lines = said(program, 1000, Clock.monotonic() + 300, <<>>, <<>>);
+            let _ <- readLines(program, 1, Clock.monotonic() + 30000, <<>>, <<>>);
+            let lines = readLines(program, 1000, Clock.monotonic() + 300, <<>>, <<>>);
             let status = terminate(program, 300);
             kill(Process.fromAddress(program));
             Right(#(lines, status))
@@ -1261,7 +1305,7 @@ let answersAnEndedProgram =
     Test.Case(name = "answers the status of a program ended first", run = fn() = {
         let result = {
             let program <- Os.start(Os.command("sh", ["-c", "exit 3"]));
-            let first <- exited(program, Clock.monotonic() + 30000);
+            let first <- waitForExit(program, Clock.monotonic() + 30000);
             let status <- terminate(program, 30000);
             Right(#(first, status))
         };
@@ -1320,9 +1364,9 @@ let takesTheSiteOfTheConfiguration =
             let _ <- Fs.makeDir(Path(directory), 5000);
             let _ <- Fs.write(Path(moved), String.toUtf8(fixtureOn(8443, 8080)), 5000);
             let _ <- Fs.write(Path(shellless), String.toUtf8(withoutItsShell()), 5000);
-            Right(#(deployed("ernest-lang.org", "src/ernest_httpd/smoke_config.json", typed),
-                    deployed("ernest-lang.org", moved, typed),
-                    deployed("ernest-lang.org", shellless, None)))
+            Right(#(readDeployed("ernest-lang.org", "src/ernest_httpd/smoke_config.json", typed),
+                    readDeployed("ernest-lang.org", moved, typed),
+                    readDeployed("ernest-lang.org", shellless, None)))
         };
         let paths =
             Paths(path = "/shell/session",
@@ -1384,7 +1428,7 @@ let printsEachLineAsItsCheckEnds =
                                      path,
                                      typedLine,
                                      typedAnswer]));
-            let first <- said(program, 1, Clock.monotonic() + 30000, <<>>, <<>>);
+            let first <- readLines(program, 1, Clock.monotonic() + 30000, <<>>, <<>>);
             let socket <- Tcp.accept(listener, 5000);
             let _ <-
                 Either.mapLeft(Http.readRequest(socket, <<>>, Http.defaultLimits, 5000), ioError);
@@ -1429,17 +1473,19 @@ fn toItsEnd(program : Address(Os.ProgramMsg), out : Bytes) : Either(Io.Error, #(
     }
 
 // design §13: the program refuses a command line of another count of
-// arguments than two and four, none, one, three and five, with the usage; a
-// line that holds a control character, a tab, and one that holds the answer,
-// each before it reads the configuration, whose file is not there; and a
-// configuration it cannot take, a file that is not there, one whose text
-// breaks a rule, `{}`, one with no redirect host, the fixture's emptied, one
-// without a tls listener, the example site's, the fixture, which has a shell,
-// where no line is given, and the fixture without its shell where one is,
-// with `smoke: `, the path, `: ` and the refusal. Each refusal is on standard
-// error, with nothing on standard output and the status 2, before any check
-// runs; each is run by `ern run` on the module's own compiled form, as make
-// smoke runs it, at once.
+// arguments than two and four, none, one, three and five, with the usage; an
+// empty line, though the answer is empty too, an empty answer, though the
+// line holds a control character, a line that holds one, a tab, though it
+// holds the answer too, and one that holds the answer, each before it reads
+// the configuration, whose file is not there; and a configuration it cannot
+// take, a file that is not there, one whose text breaks a rule, `{}`, one
+// with no redirect host, the fixture's emptied, one without a tls listener,
+// the example site's, the fixture, which has a shell, where no line is given,
+// and the fixture without its shell where one is, with `smoke: `, the path,
+// `: ` and the refusal. Each refusal is on standard error, with nothing on
+// standard output and the status 2, before any check runs; each is run by
+// `ern run` on the module's own compiled form, as make smoke runs it, at
+// once.
 let refusesTheCommandLine = Test.Case(name = "refuses a command line it cannot take", run = fn() = {
     let directory = "build/scratch/smoke-refusal";
     let missing = "\{directory}/missing.json";
@@ -1460,7 +1506,9 @@ let refusesTheCommandLine = Test.Case(name = "refuses a command line it cannot t
                           ["ernest-lang.org"],
                           ["ernest-lang.org", given, "1 + 2"],
                           ["ernest-lang.org", given, "1 + 2", "3 : Int", "4"],
-                          ["ernest-lang.org", missing, "1 +\t2", "3 : Int"],
+                          ["ernest-lang.org", missing, "", ""],
+                          ["ernest-lang.org", missing, "1 +\t2", ""],
+                          ["ernest-lang.org", missing, "1 +\t2", "2"],
                           ["ernest-lang.org", missing, 'echo "3 : Int"', "3 : Int"],
                           ["ernest-lang.org", missing],
                           ["ernest-lang.org", empty],
@@ -1477,6 +1525,8 @@ let refusesTheCommandLine = Test.Case(name = "refuses a command line it cannot t
                         refusal,
                         refusal,
                         refusal,
+                        refused("the line must not be empty"),
+                        refused("the answer must not be empty"),
                         refused('the line must hold no control character: "1 +\\t2"'),
                         refused('the line must not hold the answer: "3 : Int"'),
                         refused("\{missing}: cannot read the file: no such file or directory"),
