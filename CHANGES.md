@@ -2,6 +2,10 @@
 
 Each release's note, newest first, from the first release on. Between releases, the first section says what the next release will change. In the repository, `docs/release.md` says what a section holds and when it is written.
 
+## 1.0.1, unreleased
+
+Nothing yet.
+
 ## 1.0.0, 2026-12-31
 
 The tenth release, built and installed with `ern 1.0.0`, where 0.8.0 was with `ern 0.17.1`, and with the package `http` 0.6.0, where 0.8.0 had 0.5.0. It closes two holes that every earlier release has: a visitor to a site with a `shell` could make the server take far more memory than the visitor sent, and a key or an access log could stand where the redirect listener serves it. With `ern 1.0.0` it closes a third, in Ernest, which a visitor cannot use.

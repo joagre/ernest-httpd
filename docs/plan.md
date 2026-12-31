@@ -11,7 +11,11 @@ What remains to be built, in order, and the milestones done. Why anything is the
 
 ## Milestone 10: Ernest's 1.0.0
 
-Release 1.0.0 stands on `main`. What remains is its publication, on the user's word, and ernest-lang.org's move to it, which Ernest's session makes once `epx`, `matrix` and `libsodium` have released too.
+The tag `v1.0.0` stands on `fbdbd24`. What remains, in order:
+
+1. **The push**, of `main` and `v1.0.0` with the release on GitHub, once Ernest's session has checked the commit, the tag and the archive and the user has said so. ernest-lang.org is mended by a setting meanwhile (the log's *A page's text has a bound*). Issue 3 is then closed, answered by design §13.
+2. **A line for Ernest**, once the release is out: the page of `Json.parse` does not say what a parse holds in memory.
+3. **ernest-lang.org's move to it**, which Ernest's session makes once `epx`, `matrix` and `libsodium` have released too.
 
 ## Outside the milestones
 

@@ -100,7 +100,7 @@ Each target that builds the program stops under an `ern` older than the release 
 
 Each release's archive stands with its checksum at https://github.com/joagre/ernest-httpd/releases. `sha256sum -c` of the checksum's file checks the archive beside it.
 
-In a checkout between releases, `VERSION` names the release the checkout works toward, with `-dev` after it, `1.0.0-dev`. `make install` there installs the build as that version. `make release` refuses there, since a `package.conf` can name only a release.
+In a checkout between releases, `VERSION` names the release the checkout works toward, with `-dev` after it, `1.0.1-dev`. `make install` there installs the build as that version. `make release` refuses there, since a `package.conf` can name only a release.
 
 `make release` carries the packages under `lib/` as they stand. It does not check that each package there is one `package.conf` names. An archive to publish is therefore made in a fresh clone.
 
