@@ -11,11 +11,12 @@ Each release's note, newest first, from the first release on. Between releases, 
 - A visitor's session ends as its program exits. It stayed, and counted toward the caps, while a job the visitor had left behind held the terminal: §12.
 - `cannot listen on` says what is wrong with an address or a name it cannot take, `cannot listen on 127.1:8080: the host "127.1" is not an address written in four numbers`, where it said `invalid argument`: §2.
 - A configuration that is not JSON is refused with the character between double quotes, `is not JSON: unexpected "o" at line 1, column 2`, where it stood between single ones: §4.
+- An `access-log` that names a named pipe or a socket is refused at the start, `access-log must name neither a named pipe nor a socket: "/dev/stdout"`, where 0.8.0 took it and lost each line. `/dev/stdout` names one where the server's output is piped or goes to systemd's journal. A device, such as `/dev/null`, is taken as before: §4.
 - `make` takes an `ERN` that begins with `~`, `make ERN=~/opt/ernest/bin/ern`, from a shell that leaves the `~` in it, as zsh and dash do: §13.
 - `make install` and `make uninstall` take a `DESTDIR`, for one who builds a package: `make install DESTDIR=stage` puts the launcher at `stage/usr/local/bin/ernest_httpd`, and the staged installation runs from wherever it is moved. A `DESTDIR` was accepted without a word, and the installation went under `PREFIX` itself. One set in your environment now takes effect: §13.
 - `make` with no `ern` it can run says which release it needs, where Ernest is found and how to name another `ern`. It said `make: ern: No such file or directory`.
 - The README says who may write in the directories of the certificate, the key and the access log: *Under a service manager*.
-- A program that calls the modules: `AccessLog.Flush` and `Sessions.Stop` carry an `Address(Unit)`, to which `Unit` is sent, where they carried a `Reply(Unit)`: §8, §12.
+- A program that calls the modules: `AccessLog.Flush` and `Sessions.Stop` carry an `Address(Unit)`, to which `Unit` is sent, where they carried a `Reply(Unit)`; and `Shell.ReaderMsg` has no `ShellEnded`, `Session.ReaderMsg` no `ReaderSessionEnded` and `Session.WriterMsg` no `WriterSessionEnded`: §8, §11, §12.
 
 ## 0.8.0, 2026-12-28
 

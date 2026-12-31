@@ -4,10 +4,4 @@ What writing Ernest felt against the principles, a line each, carried to Ernest 
 
 The lines are numbered on from those answered.
 
-Lines 123 and 128 were found on 2026-12-28 against `ern 0.17.1` by the full review at `9c129af`, each shown again by a probe, and filed the same day by the Feedback form. Ernest's 1.0.0 answers the three lines below, and each goes once the program takes its answer.
-
-123. **A helper that should end with its owner is written by hand, and the function that does it is the runtime's own.** Filed as Ernest's issue 175.
-
-128. **`Fs.stat` answers `Other` for a device and a named pipe alike, where `Fs.append` takes the one and refuses the other.** Filed as Ernest's issue 180.
-
-134. **The guide's wait for an answer or an end takes one process's end for another's when it is used on two in turn.** Found on 2026-12-29 against `ern 0.17.2` by the build of the stop's new form, and filed the same day by the Feedback form as Ernest's issue 200.
+135. **The report does not say that an owned process may run on after its owner has died, where it waits on something else the owner owns.** Found on 2026-12-31 against `ern 1.0.0` by the build that took `Process.spawnOwned`, and filed the same day by the Feedback form as Ernest's issue 207.

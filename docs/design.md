@@ -18,7 +18,7 @@ A listen or a port that fails is said on standard error as `cannot listen on `, 
 
 Each handshake on a `tls` listener reads the certificate and the key again, so that a pair written over the files is served from the next handshake on, with no restart (report Appendix E.18). A pair so read is not checked, as `Tcp.listenTls` checks one at the start. A file that cannot be read or is refused fails the handshake, and the connection says it, §6. A certificate and a key that are not a pair fail it too, and the server writes no line of it.
 
-**The end.** Told of the program's end, the entry process stops the sessions where it started them, `Sessions.Stop`, which closes every attached shell with 1001 and ends every session; then tells each listener process to stop, `Listener.Stop`, which closes every shell left with 1001, and waits for each to end; then has the access log write what it holds, `AccessLog.Flush`; and answers the end's reply. The sessions and the log answer and live on, so the entry process waits for the answer of each, or for its end where it has ended or ends before it answers, whichever comes, with no time of its own. It takes neither a late answer nor a late end of the sessions for the log's (report §6.9).
+**The end.** Told of the program's end, the entry process stops the sessions where it started them, `Sessions.Stop`, which closes every attached shell with 1001 and ends every session; then tells each listener process to stop, `Listener.Stop`, which closes every shell left with 1001, and waits for each to end; then has the access log write what it holds, `AccessLog.Flush`; and answers the end's reply. The sessions and the log answer and live on, so the entry process waits for the answer of each, or for its end where it has ended or ends before it answers, whichever comes, with no time of its own. Each wait runs in a process of its own, `Process.run` (report Appendix E.21), so that what comes second of the two reaches no mailbox.
 
 The end waits for no response's last bytes: what the kernel holds for a socket when the program ends reaches its client, and what the host holds beyond it is dropped (report §8.6, Appendix E.18).
 
@@ -26,11 +26,12 @@ A listener, the access log or the sessions that ends before the end was told is 
 
 **A listener** is one process for each listener of the configuration, §7, with an acceptor process of its own; the listener owns the count of its connections and closes the listening socket at the end, the entry process opened and owns the socket, and the acceptor alone calls `Tcp.accept` on it. **A connection** is one process for each socket a listener accepted, §6, which owns the socket. **The access log** is one process, §8, which owns the lines waiting to be written.
 
-**The sessions** are one process, §12, where the configuration has a `shell`, which owns the sessions by their cookies, their count, the visitors' starts and the attaches that wait for a session's end. **A session** is one process for each cookie whose program runs, §12, spawned by the sessions, which owns the program under its terminal, `Os.startTerminal`, its deadline and the shell attached to it, and reads the terminal through a reader process of its own, which alone calls `Os.readForever`, and writes the keys to it through a writer process of its own, which alone calls `Os.write`. **A shell** is a connection's process after an upgrade, §11, which owns the socket and writes it, and reads it through a reader process of its own, which alone calls `Tcp.read`. A reader is ended, `kill`, before what it reads is closed.
+**The sessions** are one process, §12, where the configuration has a `shell`, which owns the sessions by their cookies, their count, the visitors' starts and the attaches that wait for a session's end. **A session** is one process for each cookie whose program runs, §12, spawned by the sessions, which owns the program under its terminal, `Os.startTerminal`, its deadline and the shell attached to it, and reads the terminal through a reader process of its own, which alone calls `Os.readForever`, and writes the keys to it through a writer process of its own, which alone calls `Os.write`. **A shell** is a connection's process after an upgrade, §11, which owns the socket and writes it, and reads it through a reader process of its own, which alone calls `Tcp.read`.
+
+A session owns its reader and its writer, and a shell its reader: each is started by `Process.spawnOwned`, and so ends with its owner (report Appendix E.21). A reader is ended, `kill`, before what it reads is closed.
 
 ```
 type ErnestHttpd.MainMsg = Terminated(Reply(Unit)) | ListenerEnded(Down) | LogEnded(Down) | SessionsEnded(Down)
-  | Answered(Process) | AskedEnded(Down) // the answer of a part asked at the end, by the part's process, and the part's end
 ```
 
 ## 3. Modules
@@ -98,7 +99,7 @@ A string of the file, a member's name among them, breaks `hold no control charac
 | `limits.connections`, `limits.connections-per-address` | integers, counts: the connections open on one listener, and those of them from one counted address, §7 | each `be above 0` |
 | `content-types` | an object of strings | each name `be a dot and an extension`, `.wasm`, the extension not empty and holding neither a dot nor `/`, and `not name an extension twice, whatever its case`; each value `not be empty` |
 | `headers` | an object of strings | each name `be a token`, RFC 9110's: letters, digits and ``!#$%&'*+-.^_`|~``, and `be none of Allow, Cache-Control, Connection, Content-Length, Content-Type, Date, Last-Modified, Location, Sec-WebSocket-Accept, Sec-WebSocket-Version, Set-Cookie, Transfer-Encoding and Upgrade`, compared in ASCII case, which the server writes itself, and `not name a header twice, whatever its case` |
-| `access-log` | a string, a path | `not be empty`, `stand in a directory that exists`, `name no directory`, as a path that ends in `/` does, and `not stand under root` |
+| `access-log` | a string, a path | `not be empty`, `stand in a directory that exists`, `name no directory`, as a path that ends in `/` does, `name neither a named pipe nor a socket`, which `Fs.append` refuses, and `not stand under root` |
 | `shell` | an object, or absent where no WebSocket is served | |
 | `shell.path` | a string | `begin with /` and `hold only ASCII letters, digits and - . _ ~ ! $ & ' ( ) * + , ; = : @ /` |
 | `shell.client` | a string, the client's path, §14 | `begin with /` and `hold only ASCII letters, digits and - . _ ~ ! $ & ' ( ) * + , ; = : @ /`, as `shell.path`, and `not be shell.path` |
@@ -112,7 +113,7 @@ A string of the file, a member's name among them, breaks `hold no control charac
 
 A field that breaks a rule is answered as `Invalid`, its `field` the field's name from the file's top, `listeners[0].port`, and its `rule` the rule's text as the table writes it. An object's member whose name holds a control character is answered first, `hold no control character` with the object's field, `the configuration` at the top, and the name as its value; then its members of no field, the first by its name's code points, a listener's after its kind; then the fields are checked in the table's order, a row's rules in the order it writes them, an array's elements in theirs and an object of strings' members by their names' code points, each name before its value, of two names that differ in case alone the second refused, each string's control characters before its rule, and the first rule broken is answered.
 
-`read` checks the rules of the file system's after every other, in the table's order. `not stand under root` is one of them, and compares the two paths as text, each made absolute from the working directory and its `.` and `..` resolved, and follows no link.
+`read` checks the rules of the file system's after every other, in the table's order. `not stand under root` is one of them, and compares the two paths as text, each made absolute from the working directory and its `.` and `..` resolved, and follows no link. The kind of what `access-log` names is read with links followed, and a path that names nothing yet, or whose kind the file system does not tell, breaks neither rule on it.
 
 **The errors.** `read` answers `Unreadable(error)` where the file cannot be read, `Io.NotUtf8` among them, and `NotJson(error)` where its text is not one JSON value or names a member twice in one object. A byte-order mark at the text's start is passed over, as `Json.parse` passes over one (Appendix G.6).
 
@@ -293,7 +294,7 @@ type Refusal = Refusal(status : Int, headers : List(Http.Header))
 type Accepted = Accepted(response : Http.Response, cookie : String)
 type ShellMsg = Received(List(WebSocket.Message)) | Failed(WebSocket.Error) | Idle | Closed | ReaderEnded(Down)
   | Told(Session.Told) | SessionEnded(Down)
-type ReaderMsg = Read | ShellEnded(Down)
+type ReaderMsg = Read
 Shell.handshake : (Config.Shell, Http.Request) -> Either(Refusal, Accepted)
 Shell.serve : (Address(Tcp.SocketMsg), Bytes, Sessions.Sessions, String, String, Config.Timeouts) -> Unit receiving ShellMsg
 ```
@@ -304,9 +305,9 @@ The shell's page sends its own `Origin` where a page of another site frames it, 
 
 **The cookie.** The request's cookie is the first value of 32 lower-case hexadecimal digits among the cookies `__Host-shell` of its `Cookie` headers, `Http.cookies`, a `__Host-shell` cookie of another form before it passed over. For a request with no such value, one whose every `__Host-shell` cookie is of another form among them, the cookie is drawn: 16 bytes of `Crypto.randomBytes` in lower-case hexadecimal.
 
-**The reader.** The shell spawns the reader, monitored, which answers each `Read` the shell sends with one message: the first from `carried` alone, empty or not, with no read, and each after it from one read of the socket, `Tcp.read` within the idle deadline, `timeouts.idle`. It decodes the bytes with `WebSocket.decoder(FromClient, shell.message-limit)` and tells the shell `Received` with the messages they completed, in order, the empty list where they completed none; `Idle` for a read that took its whole time; `Failed` for an error; and `Closed` for the connection's close or a read that fails otherwise.
+**The reader.** The shell starts the reader, `Process.spawnOwned`, and monitors it. The reader answers each `Read` the shell sends with one message: the first from `carried` alone, empty or not, with no read, and each after it from one read of the socket, `Tcp.read` within the idle deadline, `timeouts.idle`. It decodes the bytes with `WebSocket.decoder(FromClient, shell.message-limit)` and tells the shell `Received` with the messages they completed, in order, the empty list where they completed none; `Idle` for a read that took its whole time; `Failed` for an error; and `Closed` for the connection's close or a read that fails otherwise.
 
-The reader waits for the next `Read` after `Received` and `Idle`, and returns after `Failed` and `Closed`, and, where it waits for a `Read`, at the end of the shell, which it monitors, `ShellEnded`, since a process the program spawns ends with no other (report §6.9); in a read, the socket ending with the shell, the read answers `Left(Closed)` and the reader returns after `Closed` (E.18).
+The reader waits for the next `Read` after `Received` and `Idle`, and returns after `Failed` and `Closed`.
 
 The shell sends `Read` at its start, and again once it has handled the answer to the last, every message of a `Received` or an `Idle` it drops. Where a `Received` leaves an attach under way, the shell sends `Read` once `Attached` comes instead, and waits meanwhile on what §12 answers an attach with, `Attached`, `Unavailable` or `Ended`, no `Read` outstanding, for the idle deadline at most from its `Sessions.Attach`, and closes with 1011 where none comes within it. So the shell's mailbox holds one answer of the reader's at most, and what a client sends faster than the shell handles waits unread.
 
@@ -337,8 +338,8 @@ type Session.SessionMsg = Attach(shell : Address(Told), size : Terminal.Size) | 
   | Written(Address(Told)) | Resize(shell : Address(Told), size : Terminal.Size) | Extend(Address(Told)) | Stop(Address(Told))
   | End(Int) | Answered(Os.Output) | ReaderEnded(Down)
   | Wrote | WriterEnded(Down) | Alarm(Int)
-type Session.ReaderMsg = Read | ReaderSessionEnded(Down)
-type Session.WriterMsg = Write(Bytes) | WriterSessionEnded(Down)
+type Session.ReaderMsg = Read
+type Session.WriterMsg = Write(Bytes)
 type Session.Ending = Ending(Reply(Unit)) // the call a session makes of the sessions as its end begins, the session's process the reply's, Process.fromReply
 Session.serve : (Config.Shell, Config.Timeouts, Terminal.Size, Address(Ending)) -> Unit receiving SessionMsg
 ```
@@ -351,11 +352,9 @@ A session is spawned, monitored, with `Session.serve` of the size, and told `Att
 
 **The stop.** `Stop` tells each attach waiting `Unavailable` and each session `End` with 1001, waits for each to end, and tells the address it carries.
 
-**The program.** The session starts `shell.command` under a terminal of the size, `Os.startTerminal`, the first word the program and the rest its arguments, its environment the server's `PATH` and `HOME` and no other variable, `Os.Only`, either left out where the server has none, and spawns the reader and the writer, monitored. A start that fails is said on standard error as a line of `cannot start `, the program, `: ` and the error as `Io.errorText` writes it, and the session ends with 4003 at its attach.
+**The program.** The session starts `shell.command` under a terminal of the size, `Os.startTerminal`, the first word the program and the rest its arguments, its environment the server's `PATH` and `HOME` and no other variable, `Os.Only`, either left out where the server has none, and starts the reader and the writer, `Process.spawnOwned`, and monitors each. A start that fails is said on standard error as a line of `cannot start `, the program, `: ` and the error as `Io.errorText` writes it, and the session ends with 4003 at its attach.
 
 The reader reads the terminal once for each `Read` the session sends, `Os.readForever`, and tells the session what it answered, `Answered`. A read that answers `Left(Closed)`, the program's process ended, ends the reader instead. The session sends `Read` when a shell attaches, and again once the attached shell has written every piece it was sent, a `Written` for each, or at once after an answer that gave the shell nothing, so that neither a detached session nor one whose page takes its output slowly reads further, its program waiting on its output as on a full terminal; the output of a read answered while none was attached is held, one piece, and written to the next shell attached.
-
-The reader and the writer each monitor the session, and one that waits for its `Read` or its `Write` returns at the session's end, `ReaderSessionEnded` or `WriterSessionEnded`, since a process the program spawns ends with no other (report §6.9); a read or a write under way answers `Left(Closed)`, the program ending with the session (Appendix E.23), and then the reader returns and the writer drops the write and waits as above.
 
 **The deadline.** The session keeps the time of the last key, `Extend` or `Attach`, its start at first, and one alarm at a time: set for the warning's time, `shell.lifetime - shell.warning` after that time, and once warned, for the end's time, `shell.lifetime` after it. An alarm that fires at the warning's time tells the attached shell `Warning` with the seconds left, `shell.warning / 1000`; one that fires at the end's time ends the session with 4001; one that fires before its time, the time having moved, is set again for the warning's time.
 

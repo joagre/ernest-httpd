@@ -6,7 +6,6 @@ The lines stand under headings by what meets them, and a new line goes in its fa
 
 ## The configuration
 
-- **An access log that is a named pipe or a socket is taken at the start.** Each response then writes `log/fifo: the wrong kind of file` on standard error, and its line is lost. `Fs.stat` answers one kind for a device, which can be written, and for a pipe and a socket, which cannot, so the start cannot tell them apart (Ernest's issue 180).
 - **A C1 control character, a format character or a line or paragraph separator in the configuration reaches standard error.** Design §4's `hold no control character` refuses U+0000 to U+001F and U+007F, where the report's control characters run on through U+009F, and no format character, a bidirectional control among them, nor U+2028 or U+2029, which §5 escapes in a path; a refusal writes a value as `Json.encode` does, which writes each of them bare, so a `root` of `"site\u202Eab"` reorders the rest of its refusal's line on a terminal, and a session's `cannot start` and the access log's line write the configuration's program and path bare too. A member named twice is written as `Io.show` writes it, so U+007F stands as `"d\u{7F}"` there and `"d\u007f"` elsewhere. Only a configuration written with one on purpose meets it, and Ernest leaves such a line's escape to the program (its issue 44).
 
 ## The site

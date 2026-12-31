@@ -547,10 +547,16 @@ fn fileRules(config : Config, ms : Int) : Either(Error, Unit) = {
              "access-log",
              "stand in a directory that exists",
              pathValue(log));
+    let kind = kindAt(log, ms);
     let _ <-
-        rule(!endsInSeparator(log) && !isDirectory(log, ms),
+        rule(!endsInSeparator(log) && kind != Some(Fs.Directory),
              "access-log",
              "name no directory",
+             pathValue(log));
+    let _ <-
+        rule(kind != Some(Fs.Other),
+             "access-log",
+             "name neither a named pipe nor a socket",
              pathValue(log));
     outsideRoot("access-log", log, config.root)
 }
@@ -577,9 +583,14 @@ fn directory(field : String, path : Path, ms : Int) : Either(Error, Unit) =
     rule(isDirectory(path, ms), field, "name a directory", pathValue(path))
 
 fn isDirectory(path : Path, ms : Int) : Bool =
+    kindAt(path, ms) == Some(Fs.Directory)
+
+// The kind of what the path leads to, its links followed; None where the
+// file system tells none, as of a path that names nothing.
+fn kindAt(path : Path, ms : Int) : Option(Fs.Kind) =
     match Fs.stat(path, ms) {
-        Right(Fs.Entry(kind = Fs.Directory)) -> true
-      | _ -> false
+        Right(entry) -> Some(entry.kind)
+      | Left(_) -> None
     }
 
 // Whether the path ends in `/`, by its last code point, as `Path` reads it:
@@ -1497,12 +1508,21 @@ let scratchFiles : List(#(String, Option(String))) =
      #("root", Some(`"build/scratch/config/site"`)),
      #("access-log", Some(`"build/scratch/config/access.log"`))]
 
-// The directories, the certificate, and a key of each mode the rows name,
-// under the scratch directory.
+// The directories, the certificate, a key of each mode the rows name, and
+// what an access log may be beside a file, under the scratch directory: a
+// named pipe, under the site's root too, and links to the pipe and to a
+// device.
 fn prepare() : Either(Io.Error, Unit) = {
     let _ <-
         List.tryForEach(["site/log", "site-old", "acme"],
                         fn(name) = Fs.makeDir(Path("\{scratch}/\{name}"), 5000));
+    let _ <- List.tryForEach(["pipe", "site/pipe"], pipe);
+    let _ <-
+        List.tryForEach([#("to-pipe", "pipe"), #("to-device", "/dev/null")], fn(#(name, to)) = {
+            let link = Path("\{scratch}/\{name}");
+            let _ = Fs.remove(link, 5000);
+            Fs.makeSymlink(link, Path(to), 5000)
+        });
     List.tryForEach([#("chain.pem", 0o644),
                      #("closed.pem", 0o000),
                      #("site/key.pem", 0o600),
@@ -1525,6 +1545,18 @@ fn prepare() : Either(Io.Error, Unit) = {
                     })
 }
 
+// A named pipe under the scratch directory in place of an earlier run's, made
+// by mkfifo, since no function of Ernest's makes one.
+fn pipe(name : String) : Either(Io.Error, Unit) = {
+    let file = "\{scratch}/\{name}";
+    let _ = Fs.remove(Path(file), 5000);
+    let finished <- Os.run(Os.command("mkfifo", [file]), 5000);
+    if finished.status == 0 then
+        Right(Unit)
+    else
+        Left(Io.Other(String.fromUtf8Lossy(finished.stderr)))
+}
+
 // The path of the scratch directory at the field, refused with it.
 fn breaksFile(field : String, name : String, rule : String) : Row =
     breaks(field, "\"\{scratch}/\{name}\"", rule)
@@ -1541,6 +1573,7 @@ let fileTable : List(List(Row)) = {
     let challenge = "listeners[1].acme-challenge";
     let keyRule = "be readable by the program's user alone";
     let underRule = "not stand under root";
+    let pipeRule = "name neither a named pipe nor a socket";
     [[breaksFile(certificate, "none.pem", "name a regular file"),
       breaksFile(certificate, "site", "name a regular file"),
       breaksFile(certificate, "closed.pem", "be readable")],
@@ -1567,6 +1600,12 @@ let fileTable : List(List(Row)) = {
       breaksFile("access-log", "acme/", "name no directory"),
       breaksFile("access-log", "new/", "name no directory"),
       breaksFile("access-log", "site/log", "name no directory"),
+      breaksFile("access-log", "pipe/", "name no directory"),
+      breaksFile("access-log", "pipe", pipeRule),
+      breaksFile("access-log", "to-pipe", pipeRule),
+      breaksFile("access-log", "site/pipe", pipeRule),
+      keeps("access-log", `"/dev/null"`),
+      keepsFile("access-log", "to-device"),
       keepsFile("access-log", "site-old/access.log"),
       keepsFile("access-log", "site/../access.log"),
       keepsFile("access-log", "site/log/../../access.log"),

@@ -46,16 +46,17 @@ use ErnestHttpd.WebSocket
 //
 
 /// What the entry process takes: the program's end, with the reply the end
-/// waits for; the end of a listener's process, of the access log's and of
-/// the sessions'; and, of a part asked at the program's end, the sessions or
-/// the access log, the process that answered, and its end.
+/// waits for; and the end of a listener's process, of the access log's and of
+/// the sessions'.
 export type MainMsg =
     Terminated(Reply(Unit))
   | ListenerEnded(Down)
   | LogEnded(Down)
   | SessionsEnded(Down)
-  | Answered(Process)
-  | AskedEnded(Down)
+
+// What the wait for a part asked at the program's end takes, the sessions or
+// the access log: its answer, or its end.
+type AskingMsg = Answered(Unit) | AskedEnded(Down)
 
 //
 // Program
@@ -236,16 +237,18 @@ fn stop(started : Started, count : Int) : Unit receiving MainMsg = {
 
 // The request asked of the part and its answer waited for, or the part's end,
 // which its monitor tells at once where it has ended before (report §6.9). The
-// guards leave the answer and the end of the part asked before: the two come
-// in no order, and the second may come while this part is waited for.
-fn ask(address : Address(m), request : (Address(Unit)) -> m) : Unit receiving MainMsg = {
-    let process = Process.fromAddress(address);
-    monitor(process, AskedEnded);
-    send(address, request(adapted(self(), fn(_) = Answered(process))));
-    receive {
-        Answered(from) when from == process -> Unit
-      | AskedEnded(down) when down.process == process -> Unit
-    }
+// two come in no order, so the wait has a process of its own: what comes
+// second is sent to a process that has ended, and no later wait takes it for
+// another part's. A wait that is itself killed is gone past.
+fn ask(address : Address(m), request : (Address(Unit)) -> m) : Unit = {
+    let _ = Process.run(fn() : Unit receiving AskingMsg = {
+        monitor(Process.fromAddress(address), AskedEnded);
+        send(address, request(adapted(self(), Answered)));
+        receive {
+            Answered(_) or AskedEnded(_) -> Unit
+        }
+    });
+    Unit
 }
 
 // Each of the count of listeners waited for to end.
@@ -565,28 +568,41 @@ type Asked = Answers | Ends | AnswersAndEnds | EndsAndAnswers
 
 // What the parts are told until the entry process waits, the first of it
 // waited for; a step told before the one ahead of it was answered shows as
-// a message more. What is told late stays in its mailbox, `late` messages.
-fn told(entry : Address(MainMsg), late : Int) : List(Part) receiving Part = {
+// a message more.
+fn told(entry : Address(MainMsg)) : List(Part) receiving Part = {
     let first = receive {
         part -> [part]
       | after 5000 -> []
     };
-    first <> toldBesides(entry, late)
+    first <> toldBesides(entry, first)
 }
 
-// What else the parts were told by the time that the entry process waits
-// with nothing in its mailbox but what is told late, or that it does not.
-fn toldBesides(entry : Address(MainMsg), late : Int) : List(Part) receiving Part = {
+// What else the parts were told by the time that the entry process waits on
+// what it told them last, or that it does not: on a part's answer in a call,
+// `Process.run`'s, while the process that call runs is in its receive, and on
+// the listeners' ends in a receive of its own, no mailbox holding a message.
+fn toldBesides(entry : Address(MainMsg), last : List(Part)) : List(Part) receiving Part = {
     let waits =
-        Test.reaches([Process.fromAddress(entry)],
+        Test.reaches(Process.fromAddress(entry) :: List.filterMap(last, asking),
                      fn(statuses) = match statuses {
-                         [Process.Status(=queued, activity = Process.Receiving)] -> queued == late
+                         [Process.Status(queued = 0, activity = Process.Receiving)] -> true
+                       | [Process.Status(queued = 0, activity = Process.Calling()),
+                          Process.Status(queued = 0, activity = Process.Receiving)] -> true
                        | _ -> false
                      },
                      5000);
     let besides = partsWaiting([]);
     if waits == Test.Passed then besides else besides <> [EntryNotWaiting]
 }
+
+// The process that waits for a part's answer, where the part was asked one.
+fn asking(part : Part) : Option(Process) =
+    match part {
+        SessionsTold(#(_, Sessions.Stop(asker))) or LogTold(#(_, AccessLog.Flush(asker))) ->
+            Some(Process.fromAddress(asker))
+      | _ ->
+            None
+    }
 
 fn partsWaiting(acc : List(Part)) : List(Part) receiving Part =
     receive {
@@ -671,25 +687,23 @@ fn steps(cause : Cause,
             1
         }
     };
-    let sessionsAsked = told(entry, 0);
+    let sessionsAsked = told(entry);
     let first = taken(sessionsAsked, asked);
-    // the sessions' end, where they answered first
-    let late = if asked == AnswersAndEnds then 1 else 0;
-    let second = taken(told(entry, late), asked);
+    let second = taken(told(entry), asked);
     let early = List.flatMap(List.range(2, living), fn(_) = {
         send(entry, ListenerEnded(ended));
-        taken(toldBesides(entry, late), asked)
+        taken(toldBesides(entry, []), asked)
     });
     send(entry, ListenerEnded(ended));
-    let logAsked = told(entry, late);
-    // the sessions' answer, where they ended first: the entry process leaves it
-    // in its mailbox and waits on for the log's
+    let logAsked = told(entry);
+    // the sessions' answer, where they ended first: the log's is waited for
+    // still
     let besides = if asked == EndsAndAnswers then {
         List.forEach(sessionsAsked, fn(part) = match part {
             SessionsTold(#(_, Sessions.Stop(asker))) -> send(asker, Unit)
           | _ -> Unit
         });
-        toldBesides(entry, 1)
+        toldBesides(entry, logAsked)
     } else
         [];
     let third = taken(logAsked <> besides, asked);
@@ -730,10 +744,10 @@ let stopsInOrder = Test.Case(name = "stops its parts in order", run = fn() = {
 
 // design §2, *The end*: the sessions, and the log, that end once asked and
 // before they answer are waited for no longer, and the end goes on; and
-// neither an end of the sessions told late, after their answer, and in the
-// entry process's mailbox before the log is asked, nor an answer of theirs
-// told late, after their end, while the entry process waits for the log, is
-// taken for the log's: the entry process waits on, with it in its mailbox.
+// neither an end of the sessions told late, after their answer, nor an
+// answer of theirs told late, after their end, while the log is waited for,
+// is taken for the log's: it reaches no mailbox, and the entry process waits
+// on.
 let waitsForAnswerOrEnd = Test.Case(name = "waits for a part's answer or its end", run = fn() = {
     let ended = Right(stopped <> [["no status 1", "the end's reply Some(Unit)"]]);
     Test.equal(List.map([Ends, AnswersAndEnds, EndsAndAnswers],

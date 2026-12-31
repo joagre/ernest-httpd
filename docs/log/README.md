@@ -4,7 +4,7 @@ The dated rationale for the design and the plan, newest last, and what was rejec
 
 ## Index
 
-**2026-12-31.** [The rise to 1.0.0](2026-12-31.md#the-rise-to-100)
+**2026-12-31.** [The rise to 1.0.0](2026-12-31.md#the-rise-to-100); [Ernest's answers taken](2026-12-31.md#ernests-answers-taken)
 
 **2026-12-29.** [The rise to 0.17.2](2026-12-29.md#the-rise-to-0172); [0.8.0 live on 0.17.2](2026-12-29.md#080-live-on-0172)
 

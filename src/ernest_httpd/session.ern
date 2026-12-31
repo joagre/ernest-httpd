@@ -49,10 +49,8 @@
 //! has not exited, with its process group, since the session owns it
 //! (Appendix E.23). What the program started outside that group, such as an
 //! interactive shell's jobs and what `setsid` starts, may outlive the
-//! session. The session's reader and its writer each monitor it, and return
-//! at its end where they wait for its next request; a read or a write under
-//! way answers `Left(Closed)`, and the reader then returns, and the writer
-//! drops the write and returns at the end.
+//! session. Its end ends its reader and its writer too, since the session
+//! owns them, `Process.spawnOwned` (Appendix E.21).
 
 use ErnestHttpd.Config
 
@@ -101,13 +99,11 @@ export type SessionMsg =
   | WriterEnded(Down)
   | Alarm(Int)
 
-/// What the reader takes: the request to read the terminal once, and the
-/// end of its session, which it monitors.
-export type ReaderMsg = Read | ReaderSessionEnded(Down)
+/// What the reader takes: the request to read the terminal once.
+export type ReaderMsg = Read
 
-/// What the writer takes: the request to write the keys to the program, and
-/// the end of its session, which it monitors.
-export type WriterMsg = Write(Bytes) | WriterSessionEnded(Down)
+/// What the writer takes: the request to write the keys to the program.
+export type WriterMsg = Write(Bytes)
 
 /// The call a session makes of the sessions as its end begins, which the
 /// sessions answer once its cookie names it no more; the session's process
@@ -167,8 +163,10 @@ export fn serve(shell : Config.Shell,
         Right(program) -> {
             let me = self();
             let write = timeouts.write;
-            let reader = spawnMonitored(fn() = startReading(program, me), ReaderEnded);
-            let writer = spawnMonitored(fn() = startWriting(program, me, write), WriterEnded);
+            let reader = Process.spawnOwned(fn() = reading(program, me));
+            let writer = Process.spawnOwned(fn() = writing(program, me, write));
+            monitor(Process.fromAddress(reader), ReaderEnded);
+            monitor(Process.fromAddress(writer), WriterEnded);
             let state =
                 Serving(attached = None,
                         attachment = New,
@@ -197,21 +195,12 @@ fn environment() : List(#(String, String)) =
     List.filterMap(["PATH", "HOME"],
                    fn(variable) = Option.map(Os.getEnv(variable), fn(value) = #(variable, value)))
 
-// The reader's start: the session monitored, since a process the program
-// spawns ends with no other (report §6.9), and the first Read waited for.
-fn startReading(program : Address(Os.ProgramMsg),
-                session : Address(SessionMsg)) : Unit receiving ReaderMsg = {
-    monitor(Process.fromAddress(session), ReaderSessionEnded);
-    reading(program, session)
-}
-
 // The reader: the terminal read once for each Read, without a limit, and
-// the output the read answered told to the session (design §12). Where it
-// waits for a Read it returns at the end of the session, which it monitors;
-// it returns too, telling the session nothing, where its read answers
-// Left(Closed), the program's process having ended, the session's end among
-// the ways, since the program ends with the session (Appendix E.23), and
-// the session, which monitors it, meets its end.
+// the output the read answered told to the session (design §12). It
+// returns, telling the session nothing, where its read answers
+// Left(Closed), the program's process having ended, and the session, which
+// monitors it, meets its end. The session owns it, so that it ends with the
+// session (Appendix E.21).
 fn reading(program : Address(Os.ProgramMsg),
            session : Address(SessionMsg)) : Unit receiving ReaderMsg =
     receive {
@@ -224,25 +213,11 @@ fn reading(program : Address(Os.ProgramMsg),
               | Left(_) ->
                     Unit
             }
-      | ReaderSessionEnded(_) ->
-            Unit
     }
-
-// The writer's start: the session monitored, as the reader's start
-// monitors it, and the first Write waited for.
-fn startWriting(program : Address(Os.ProgramMsg),
-                session : Address(SessionMsg),
-                write : Int) : Unit receiving WriterMsg = {
-    monitor(Process.fromAddress(session), WriterSessionEnded);
-    writing(program, session, write)
-}
 
 // The writer: the keys of each Write written to the program within the
 // write deadline, waited out, and the session told the write is done
-// (design §12). Where it waits for a Write it returns at the end of the
-// session, which it monitors; a write under way, or an empty write waited
-// out, answers Left(Closed) as the program ends with the session, and the
-// writer drops it and returns at the end (Appendix E.23).
+// (design §12). The session owns it, as it owns the reader.
 fn writing(program : Address(Os.ProgramMsg),
            session : Address(SessionMsg),
            write : Int) : Unit receiving WriterMsg =
@@ -252,8 +227,6 @@ fn writing(program : Address(Os.ProgramMsg),
             send(session, Wrote);
             writing(program, session, write)
         }
-      | WriterSessionEnded(_) ->
-            Unit
     }
 
 // A write waited out: one that did not end within the deadline is not
@@ -1103,7 +1076,7 @@ let waitsOutATimedOutWrite = Test.Case(name = "waits out a write past its deadli
         Right(program) -> {
             let ready = readUntil(program, "ready\r\n", "");
             let session = adapted(self(), FromWriter);
-            let writer = spawn(fn() = startWriting(program, session, 100));
+            let writer = spawn(fn() = writing(program, session, 100));
             let writing = [Process.fromAddress(writer)];
             let wrote = fn(ms) = receive {
                 FromWriter(Wrote) -> "Wrote"
@@ -1201,13 +1174,15 @@ let dropsKeysPastTheLimit =
                      "Returned"))
     })
 
+// A program that says it is ready and reads nothing.
+let readsNothing : List(String) = ["sh", "-c", "stty -echo; echo ready; exec sleep 30"]
+
 // design §12: the session's mailbox never waits on the program: under a
 // program that reads nothing, keys of 32000 bytes keep the writer waiting
 // in its write, and an End is taken at once, the writer ended, and the
 // session ends well within the write deadline of 5000 milliseconds.
 let endsWhileAWriteWaits = Test.Case(name = "ends at once while a write waits", run = fn() = {
-    let session =
-        started(["sh", "-c", "stty -echo; echo ready; exec sleep 30"], 60000, 30000, 5000);
+    let session = started(readsNothing, 60000, 30000, 5000);
     let attachedShell = shell("shell");
     send(session, attachOf(attachedShell));
     let attached = next("shell");
@@ -1719,26 +1694,49 @@ fn endOfHelper(process : Process) : String receiving Seen =
 fn helpersSpawned(session : Address(SessionMsg)) : Test.Result =
     Test.reaches([Process.fromAddress(session)], fn(_) = List.size(spawnedInServe()) == 2, 5000)
 
-// design §12: the reader and the writer each monitor the session and
-// return at its end where they wait: a session of `cat` that no shell has
-// attached to, its reader waiting for its Read and its writer for its
-// Write, the three with nothing in their mailboxes, is killed, and both
-// return. A regression test, written after the code: it does not cover a
-// session that ends while its reader is in a read, which returns at the
-// read's Left(Closed), or its writer in a write, which drops the write's
-// Left(Closed) and returns.
+// The session killed, and how it, its reader and its writer then ended.
+fn helpersEnds(session : Address(SessionMsg)) : List(String) receiving Seen = {
+    let helpers = List.filterMap([readerOf(), writerOf()], fn(helper) = helper);
+    List.forEach(helpers, fn(helper) = monitor(helper, HelperEnded));
+    kill(Process.fromAddress(session));
+    endOf() :: List.map(helpers, endOfHelper)
+}
+
+// design §12: the reader and the writer are the session's own, and are
+// killed at its end, whatever they do: the session killed first where no
+// shell has attached to it, its reader waiting for a Read and its writer for
+// a Write, and then where its reader is in a read and its writer in a write
+// of 32000 bytes under a program that reads nothing. The program ends with
+// the session too, so that the read may answer its Left(Closed) before the
+// reader is killed, and the reader then returns; the writer, whose write
+// may answer the same, waits for another Write and is killed.
 let endsItsReaderAndWriterWithIt =
     Test.Case(name = "ends its reader and its writer with it", run = fn() = {
-        let session =
-            startedUnder(configured(["cat"], 60000, 30000, 5000), adapted(self(), EndingCalled));
-        let spawned = helpersSpawned(session);
-        let waiting = Test.reaches(sessionAndHelpers(session), readerWaits, 5000);
-        let helpers = spawnedInServe();
-        List.forEach(helpers, fn(helper) = monitor(helper, HelperEnded));
-        kill(Process.fromAddress(session));
-        let ended = endOf();
-        Test.equal(#(spawned, waiting, ended, List.map(helpers, endOfHelper)),
-                   #(Test.Passed, Test.Passed, "Killed", ["Returned", "Returned"]))
+        let calling = adapted(self(), EndingCalled);
+        let idle = startedUnder(configured(["cat"], 60000, 30000, 5000), calling);
+        let spawned = helpersSpawned(idle);
+        let waiting = Test.reaches(sessionAndHelpers(idle), readerWaits, 5000);
+        let idleEnds = helpersEnds(idle);
+        let busy = startedUnder(configured(readsNothing, 60000, 30000, 5000), calling);
+        let attachedShell = shell("shell");
+        send(busy, attachOf(attachedShell));
+        let attached = next("shell");
+        let ready = heard("shell", "ready\r\n", "");
+        send(busy, keys(attachedShell, lines("a")));
+        let working = Test.reaches(sessionAndHelpers(busy), writerWaits, 5000);
+        let killed = ["Killed", "Killed", "Killed"];
+        let busyEnds = match helpersEnds(busy) {
+            ["Killed", "Returned", "Killed"] -> killed
+          | ends -> ends
+        };
+        Test.equal(#(spawned, waiting, idleEnds, attached, ready, working, busyEnds),
+                   #(Test.Passed,
+                     Test.Passed,
+                     killed,
+                     "Attached(New)",
+                     "ready\r\n",
+                     Test.Passed,
+                     killed))
     })
 
 // design §12: a write that fails is dropped, its Exited being read: keys

@@ -67,8 +67,8 @@ export type ShellMsg =
 
 /// What the reader takes: the request for its next answer, from the bytes
 /// after the request's head at the first and from one read of the socket at
-/// each after it; and the end of its shell, which it monitors.
-export type ReaderMsg = Read | ShellEnded(Down)
+/// each after it.
+export type ReaderMsg = Read
 
 // What a shell holds for its life: its socket, the sessions, its cookie,
 // its remote address, the deadlines, and its own address as its session
@@ -240,24 +240,13 @@ export fn serve(socket : Address(Tcp.SocketMsg),
                 timeouts : Config.Timeouts) : Unit receiving ShellMsg = {
     let me = self();
     let decoder = WebSocket.decoder(WebSocket.FromClient, sessions.shell.messageLimit);
-    let idle = timeouts.idle;
     let reader =
-        spawnMonitored(fn() = startReading(socket, me, decoder, carried, idle), ReaderEnded);
+        Process.spawnOwned(fn() = reading(socket, me, decoder, Some(carried), timeouts.idle));
+    monitor(Process.fromAddress(reader), ReaderEnded);
     send(reader, Read);
     serving(Connected(=socket, =sessions, =cookie, =remote, =timeouts, told = adapted(me, Told)),
             Unattached,
             Some(reader))
-}
-
-// The reader's start: the shell monitored, since a process the program
-// spawns ends with no other (report §6.9), and the first Read waited for.
-fn startReading(socket : Address(Tcp.SocketMsg),
-                shell : Address(ShellMsg),
-                decoder : WebSocket.Decoder,
-                carried : Bytes,
-                idle : Int) : Unit receiving ReaderMsg = {
-    monitor(Process.fromAddress(shell), ShellEnded);
-    reading(socket, shell, decoder, Some(carried), idle)
 }
 
 // The reader: one message to the shell for each Read it sends, the first
@@ -265,10 +254,8 @@ fn startReading(socket : Address(Tcp.SocketMsg),
 // read of the socket within the idle deadline: the messages the bytes
 // completed, Idle for a read that took the whole deadline, an error of the
 // frames, or the connection's close (design §11). It waits for the next
-// Read after the messages and after Idle, and returns after the other two,
-// and, where it waits for a Read, at the end of the shell, which it
-// monitors; in a read, the socket ending with the shell, the read answers
-// Left(Closed) and it returns after Closed (Appendix E.18).
+// Read after the messages and after Idle, and returns after the other two.
+// The shell owns it, so that it ends with the shell (Appendix E.21).
 fn reading(socket : Address(Tcp.SocketMsg),
            shell : Address(ShellMsg),
            decoder : WebSocket.Decoder,
@@ -291,8 +278,6 @@ fn reading(socket : Address(Tcp.SocketMsg),
                             send(shell, Closed)
                     }
             }
-      | ShellEnded(_) ->
-            Unit
     }
 
 // A Read answered from the bytes: the shell told the messages they
@@ -351,7 +336,9 @@ fn serving(connected : Connected,
             }
       | ReaderEnded(down) ->
             // a reader that returned has told its last message, which may
-            // come after its end (report §6.9)
+            // come after its end (report §6.9); one that had ended before the
+            // shell monitored it, `Unknown`, had been sent no Read, and so
+            // was killed
             match down.reason {
                 Returned -> serving(connected, attachState, None)
               | _ -> close(connected, attachState, None)
@@ -1770,22 +1757,43 @@ let closesAtItsReadersEndInItsAttach =
         Test.equal(result, Right(#(["closed"], "Returned")))
     })
 
-// design §11: the reader monitors its shell and returns at the shell's end:
-// the process that serves a shell is killed while the shell's attach is
-// under way, its reader having answered the first Read and waiting for the
-// next, and the reader returns. A regression test, written after the code:
-// it does not cover a shell that ends while its reader is in a read, whose
-// end the reader takes after the read.
+// The shell killed, and how it and its reader then ended.
+fn endsOf(shell : Process, reader : Process) : #(String, String) receiving Seen = {
+    monitor(reader, Ended);
+    kill(shell);
+    #(endOf(shell), endOf(reader))
+}
+
+// design §11: the reader is the shell's own, and is killed at the shell's
+// end, whatever it does: the process that serves a shell is killed first
+// while the shell's attach is under way, its reader having answered the
+// first Read and waiting for the next, and then where the shell is attached
+// and its reader in a read. The socket ends with the shell too, so that the
+// read may answer its Left(Closed) before the reader is killed, and the
+// reader then returns.
 let endsItsReaderWithIt = Test.Case(name = "ends its reader with it", run = fn() = {
     let result = {
         let _ <- opened(unanswering(), deadlines(60000), [], resizeFrame(24, 80));
-        let shell <- attachingShell();
-        let reader <- Either.fromOption(shellReader(), "no reader");
-        monitor(reader, Ended);
-        kill(shell);
-        Right(#(endOf(shell), endOf(reader)))
+        let attaching <- attachingShell();
+        let waiting <- Either.fromOption(shellReader(), "no reader");
+        let waitingEnds = endsOf(attaching, waiting);
+        let #(sessions, _) = standingIn();
+        let AttachedClient(=shell) <- attachedClient(sessions, deadlines(60000));
+        let reading <- Either.fromOption(shellReader(), "no reader");
+        let inARead =
+            Test.reaches([reading],
+                         fn(statuses) = match statuses {
+                             [Process.Status(activity = Process.Calling())] -> true
+                           | _ -> false
+                         },
+                         5000);
+        let readingEnds = match endsOf(Process.fromAddress(shell), reading) {
+            #("Killed", "Returned") -> #("Killed", "Killed")
+          | ends -> ends
+        };
+        Right(#(waitingEnds, inARead, readingEnds))
     };
-    Test.equal(result, Right(#("Killed", "Returned")))
+    Test.equal(result, Right(#(#("Killed", "Killed"), Test.Passed, #("Killed", "Killed"))))
 })
 
 // The wait until the process has taken what came: waiting with nothing in
