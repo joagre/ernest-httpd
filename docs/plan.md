@@ -11,9 +11,8 @@ What remains to be built, in order, and the milestones done. Why anything is the
 
 ## Milestone 10: Ernest's 1.0.0
 
-What remains is the release, as [`release.md`](release.md) says, once the user has made two decisions:
+What remains is release 1.0.0, as [`release.md`](release.md) says, once the user has made a decision:
 
-- **Decision: the release's number.** From 1.0.0 on, a program's version promises what its own documents say (report §11.9). A release 1.0.0 therefore needs documents that say what an operator can count on from one release to the next.
 - **Decision: the smoke test's line.** Whether an operator can give the smoke test the line it types into the shell and the text its answer holds, this repository's issue 3, and whether the release waits for it.
 
 ## Outside the milestones

@@ -99,7 +99,7 @@ Each target that builds the program stops under an `ern` older than the release 
 
 Each release's archive stands with its checksum at https://github.com/joagre/ernest-httpd/releases. `sha256sum -c` of the checksum's file checks the archive beside it.
 
-In a checkout between releases, `VERSION` names the release the checkout works toward, with `-dev` after it, `0.8.1-dev`. `make install` there installs the build as that version. `make release` refuses there, since a `package.conf` can name only a release.
+In a checkout between releases, `VERSION` names the release the checkout works toward, with `-dev` after it, `1.0.0-dev`. `make install` there installs the build as that version. `make release` refuses there, since a `package.conf` can name only a release.
 
 `make release` carries the packages under `lib/` as they stand. It does not check that each package there is one `package.conf` names. An archive to publish is therefore made in a fresh clone.
 
@@ -189,6 +189,17 @@ The server runs in the foreground and is left to the operating system's service 
   - It runs `podman run` in the background and waits for it, since a shell runs no trap until its foreground command has ended. A command in the background is given no terminal, so the wrapper keeps its own as descriptor 3, `exec 3<&0`, and gives it to `podman run` by `<&3`.
   - It runs the removal in a session of its own, by `setsid`, since the server kills the wrapper's process group once `shell.hangup` has passed.
 - **A killed server.** A server or a wrapper that is killed removes no container. Before the server starts, `podman ps -a --external` lists what is left. `podman run --timeout` ends a container after a time, one in use among them.
+
+### What a release keeps
+
+From 1.0.0 on, a later release with the same major number keeps what you build on the server:
+
+- **The configuration.** Every member keeps its name and its meaning, and a new member is optional. A release may refuse a value that an earlier one took, but only where the server never did what the member says, or lost or exposed something. The release's note in [`CHANGES.md`](CHANGES.md) names each such value.
+- **The command line**, `ernest_httpd [--config-dir dir] config.json`.
+- **What other programs read.** The `listening on` lines and the lines of the access log keep their forms.
+- **The shell's client.** What the JavaScript module exports, and what it tells a page, stay as the design's §14, *The interface*, lists them.
+
+A release may add to each of these. Nothing else is promised. The words of an error, the names the modules export and the release of Ernest 1.x that the server needs may change in any release, so read its note before you move to it.
 
 ## The documents
 

@@ -2,8 +2,9 @@
 
 Each release's note, newest first, from the first release on. Between releases, the first section says what the next release will change. In the repository, `docs/release.md` says what a section holds and when it is written.
 
-## 0.8.1, unreleased
+## 1.0.0, unreleased
 
+- From this release on, every later 1.x release keeps the configuration's members, the command line, the `listening on` line, the access log's line and the client's interface. The README's *What a release keeps* says what that means and what is not promised: §1.
 - The least `ern` is 1.0.0, and the package `http` is 0.6.0. An operator attaches to a node of the server with an `ern` of the same minor release, 1.0.x. A checkout moved from 0.8.0 fetches `http` 0.6.0 as the README's *Building* says, and removes `lib/http` before `make`.
 - That `ern` closes a hole in Ernest's file functions, in every release of this program before this one: another user of the machine who may write in the site's directory could stop the server from serving any file until it was started again. A visitor cannot use it. Ernest published it as [GHSA-xj6c-4c28-grvw](https://github.com/ernest-language/ernest/security/advisories/GHSA-xj6c-4c28-grvw). 0.8.0 installed again under `ern 0.17.2`, by `make install` from its own archive, and started again, is closed too.
 - A certificate and a key written over a `tls` listener's files are served from the next handshake on, where it took up to 2 minutes, so `make smoke` can run right after a renewal: §2. A named pipe put in place of either file fails the handshakes, where it kept the listener from accepting anyone.
