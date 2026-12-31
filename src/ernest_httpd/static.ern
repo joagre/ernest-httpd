@@ -2,19 +2,19 @@
 //! file, its content type and its modification time, or with an error
 //! (design §5).
 //!
-//! A connection makes the site once, with `site`, from the configuration's
-//! root and content types, and answers each request with `serve`, whatever
-//! its method and target; it adds `Date` and the configuration's headers to
-//! the response before it writes it. A body is in hand, `Whole`, or is a
-//! file larger than a piece, `piece` bytes, `Pieces`: its first piece in
-//! hand, and the file, open, with its path and its size, whose later pieces
-//! the connection reads and writes one at a time and which it then closes
-//! (design §6). `error` is the response of a status the connection answers
-//! itself, `methodNotAllowed` the one of a method it does not serve, and
-//! `withoutBody` makes either a `HEAD`'s, which `withoutBodyForHead` does
-//! where the request is a `HEAD`. `pathAndQuery` reads a target as `serve`
-//! reads it, for what a request's host decides before the site serves it
-//! (design §9).
+//! The program makes the site once, at its start, with `site`, from the
+//! configuration's root and content types. Each connection answers its
+//! requests with `serve`, whatever their method and target, and adds `Date`
+//! and the configuration's headers to a response before it writes it. A
+//! body is in hand, `Whole`, or is a file larger than a piece, `piece`
+//! bytes, `Pieces`: its first piece in hand, and the file, open, with its
+//! path and its size, whose later pieces the connection reads and writes
+//! one at a time and which it then closes (design §6). `error` is the
+//! response of a status the connection answers itself, `methodNotAllowed`
+//! the one of a method it does not serve, and `withoutBody` makes either a
+//! `HEAD`'s, which `withoutBodyForHead` does where the request is a `HEAD`.
+//! `pathAndQuery` reads a target as `serve` reads it, for what a request's
+//! host decides before the site serves it (design §9).
 //!
 //! `serve` reads the file system for each request, each call bounded by the
 //! milliseconds given, and keeps nothing between requests: a file is opened
@@ -286,7 +286,7 @@ fn serveOpen(site : Site,
              file : Address(Fs.FileMsg),
              ms : Int) : Response = {
     let outcome = match Fs.statOpen(file, ms) {
-        Right(entry) -> answered(site, request, file, entry, ms)
+        Right(entry) -> serveEntry(site, request, file, entry, ms)
       | Left(ioError) -> refuse(path, ioError)
     };
     match outcome {
@@ -303,11 +303,11 @@ fn serveOpen(site : Site,
 // and otherwise its first piece, in pieces with the file open and that size
 // as Content-Length. A read the file system refuses is refused. The file is
 // left open, for the caller to close.
-fn answered(site : Site,
-            request : Http.Request,
-            file : Address(Fs.FileMsg),
-            entry : Fs.Entry,
-            ms : Int) : Response =
+fn serveEntry(site : Site,
+              request : Http.Request,
+              file : Address(Fs.FileMsg),
+              entry : Fs.Entry,
+              ms : Int) : Response =
     if isUnmodified(request, entry) then
         #(response(304, []), Whole(<<>>))
     else {
@@ -783,7 +783,7 @@ let answersClosedFiles =
             let entry <- Fs.statOpen(file, 5000);
             Fs.close(file);
             Right([compared(serveOpen(withPage, get, path, file, 5000)),
-                   compared(answered(withPage, get, file, entry, 5000))])
+                   compared(serveEntry(withPage, get, file, entry, 5000))])
         });
         Test.equal(#(result, String.fromUtf8(captured.stderr)),
                    #(Right([plainError(500), plainError(500)]),
@@ -937,7 +937,7 @@ let servesPieces = Test.Case(name = "serves a file larger than a piece in pieces
         let entry <- Fs.statOpen(file, 5000);
         let stated = Fs.Entry(..entry, size = 10);
         let grownServed =
-            pieced(answered(withPage, request("GET", "/grown.bin", []), file, stated, 5000),
+            pieced(serveEntry(withPage, request("GET", "/grown.bin", []), file, stated, 5000),
                    Bytes.slice(grown, 0, 10));
         Fs.close(file);
         Right([pieced(serve(withPage, request("GET", "/piece.bin", []), 5000), whole),

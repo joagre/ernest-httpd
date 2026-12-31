@@ -6,22 +6,6 @@ A line says what is decided for its finding: *build*, an agent's, *edit*, the se
 
 ## The lines
 
-The configuration and the start:
-
-- C1-1, no test holds that `limits.request-line` bounds each header's line: build, with the connection's.
-- C1-4, rules that no test holds, the deadlines swapped among them: build. The configuration's row is held.
-
-The connection, the listener and the site:
-
-- C1-2, a test compares a wait with the constant it tests: build.
-- C1-5, a comment says who makes the site wrongly: edit.
-- C1-6, a failed part is said after the whole stop: build, §2 says the line first.
-- C1-8, C1-10, a name of two things and a function of one value: build.
-
-The shell and the sessions:
-
-- C2-3, no test holds that the connection gives the shell the visitor's address: build, with the listener's. The shell's own part is held.
-
 The smoke test and the Makefile:
 
 - C2-2, no test holds that the smoke test looks for the answer: build.
@@ -33,15 +17,11 @@ The smoke test and the Makefile:
 
 The names:
 
-- C1-7, C2-12, functions that act and are not named by a verb: build, each word searched first.
+- C2-12, functions that act and are not named by a verb, in the shell, the sessions, a session and the smoke test: build, each word searched first.
 
 The README and the defect form:
 
 - C1-11, the defect form's placeholders: edit, at the release.
-
-Ernest's and `http`'s:
-
-- K16, C1-12, C1-15: each a line of `language_feedback.md` or dropped.
 
 ## The lists
 

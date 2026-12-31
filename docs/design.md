@@ -33,7 +33,7 @@ Each handshake on a `tls` listener reads the certificate and the key again, so t
 
 The end waits for no response's last bytes: what the kernel holds for a socket when the program ends reaches its client, and what the host holds beyond it is dropped (report §8.6, Appendix E.18).
 
-A listener, the access log or the sessions that ends before the end was told is a failure of the program: the entry process, which monitors each, stops the others and has the log, where it runs, write what it holds, as at the end, and then says `a listener ended: `, `the access log ended: ` or `the sessions ended: ` and the reason as `Io.show` writes it on standard error and ends the program with the status 1.
+A listener, the access log or the sessions that ends before the end was told is a failure of the program: the entry process, which monitors each, says `a listener ended: `, `the access log ended: ` or `the sessions ended: ` and the reason as `Io.show` writes it on standard error; then it stops the others and has the log, where it runs, write what it holds, as at the end, and ends the program with the status 1.
 
 **A listener** is one process for each listener of the configuration, §7, with an acceptor process of its own; the listener owns the count of its connections and closes the listening socket at the end, the entry process opened and owns the socket, and the acceptor alone calls `Tcp.accept` on it. **A connection** is one process for each socket a listener accepted, §6, which owns the socket. **The access log** is one process, §8, which owns the lines waiting to be written.
 
@@ -106,7 +106,7 @@ A string of the file, a member's name among them, breaks `hold no control charac
 | `canonical-host` | a string | `not be empty`, and `be a host, with or without a port`: a text `Config.host` reads, its host not empty and holding no `%`, its port, where it has one, 1 to 65535 |
 | `redirect-hosts` | an array of strings | each `not be empty`, `be a host, with or without a port`, as `canonical-host`, and `not be the canonical host`, compared as §9 compares hosts |
 | `timeouts.head`, `timeouts.idle`, `timeouts.write`, `timeouts.file` | integers, milliseconds: a request's head, an idle connection, a write, a file's piece among them, and a read or an append of the file system, a file's piece among them | each `be above 0` |
-| `limits.request-line`, `limits.headers` | integers, bytes: the request line, and each header's line too, and the headers together | each `be above 0` |
+| `limits.request-line`, `limits.headers` | integers, bytes: the request line, and each header's line too, the line's end counted, and the headers together | each `be above 0` |
 | `limits.connections`, `limits.connections-per-address` | integers, counts: the connections open on one listener, and those of them from one counted address, §7 | each `be above 0` |
 | `content-types` | an object of strings | each name `be a dot and an extension`, `.wasm`, the extension not empty and holding neither a dot nor `/`, and `not name an extension twice, whatever its case`; each value `not be empty` |
 | `headers` | an object of strings | each name `be a token`, RFC 9110's: letters, digits and ``!#$%&'*+-.^_`|~``, and `be none of Allow, Cache-Control, Connection, Content-Length, Content-Type, Date, Last-Modified, Location, Sec-WebSocket-Accept, Sec-WebSocket-Version, Set-Cookie, Transfer-Encoding and Upgrade`, compared in ASCII case, which the server writes itself, and `not name a header twice, whatever its case` |

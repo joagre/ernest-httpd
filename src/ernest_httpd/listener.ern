@@ -128,31 +128,32 @@ fn waiting(listening : Listening,
            asking : Asking) : Unit receiving ListenerMsg =
     receive {
         Accepted(Right(socket)) ->
-            asked(listening, admitted(listening, connections, socket))
+            askForAccept(listening, admit(listening, connections, socket))
       | Accepted(Left(_)) -> {
             let _ = Clock.alarm(retryMs, Retry);
             waiting(listening, connections, Retrying)
         }
       | Retry(_) ->
-            asked(listening, connections)
+            askForAccept(listening, connections)
       | Told(told) ->
             waiting(listening, recorded(connections, told), asking)
       | ConnectionEnded(down) -> {
-            let open = Map.remove(connections, down.process);
+            let remaining = Map.remove(connections, down.process);
             match asking {
-                AtCap -> asked(listening, open)
-              | Asked or Retrying -> waiting(listening, open, asking)
+                AtCap -> askForAccept(listening, remaining)
+              | Asked or Retrying -> waiting(listening, remaining, asking)
             }
         }
       | AcceptorEnded(_) ->
             Tcp.closeListener(listening.socket)
       | Stop ->
-            ending(listening, connections)
+            stop(listening, connections)
     }
 
 // The next accept asked for where fewer connections than the cap are open,
 // and otherwise none until one ends.
-fn asked(listening : Listening, connections : Map(Process, Open)) : Unit receiving ListenerMsg =
+fn askForAccept(listening : Listening,
+                connections : Map(Process, Open)) : Unit receiving ListenerMsg =
     if Map.size(connections) < listening.server.config.limits.connections then {
         send(listening.acceptor, Accept);
         waiting(listening, connections, Asked)
@@ -164,9 +165,9 @@ fn asked(listening : Listening, connections : Map(Process, Open)) : Unit receivi
 // open. The host cannot tell the remote address of a connection that has
 // closed already (Appendix E.18), which is given to its process under no
 // address: one read of it answers why it closed, and ends it.
-fn admitted(listening : Listening,
-            connections : Map(Process, Open),
-            socket : Address(Tcp.SocketMsg)) : Map(Process, Open) receiving ListenerMsg = {
+fn admit(listening : Listening,
+         connections : Map(Process, Open),
+         socket : Address(Tcp.SocketMsg)) : Map(Process, Open) receiving ListenerMsg = {
     let server = listening.server;
     let counted = match Tcp.remote(socket) {
         Right(endpoint) -> Some(Remote.counted(endpoint.host))
@@ -215,34 +216,34 @@ fn recorded(connections : Map(Process, Open),
 // what the connections told taken, each that is no shell ended, so that
 // the end cuts every response under way where it stands, and each shell
 // told to close with 1001, until every connection has ended.
-fn ending(listening : Listening, connections : Map(Process, Open)) : Unit receiving ListenerMsg = {
+fn stop(listening : Listening, connections : Map(Process, Open)) : Unit receiving ListenerMsg = {
     kill(Process.fromAddress(listening.acceptor));
-    let open = acceptorEnded(connections);
+    let remaining = waitForAcceptor(connections);
     Tcp.closeListener(listening.socket);
-    let current = taken(open);
+    let current = takeWaiting(remaining);
     Map.forEach(current, fn(process, connection) = match connection.shell {
         None -> kill(process)
-      | Some(shell) -> closingShell(shell)
+      | Some(shell) -> closeShell(shell)
     });
-    allEnded(current)
+    waitForConnections(current)
 }
 
 // A shell told to close with 1001, as a session tells its shell at the
 // end; one that has closed already takes nothing (report §6.2).
-fn closingShell(shell : Address(Shell.ShellMsg)) : Unit =
+fn closeShell(shell : Address(Shell.ShellMsg)) : Unit =
     send(shell, Shell.Told(Session.Ended(1001)))
 
 // The wait for the acceptor's end, what comes meanwhile taken.
-fn acceptorEnded(connections : Map(Process, Open)) : Map(Process, Open) receiving ListenerMsg =
+fn waitForAcceptor(connections : Map(Process, Open)) : Map(Process, Open) receiving ListenerMsg =
     receive {
         AcceptorEnded(_) -> connections
-      | message -> acceptorEnded(messageTaken(connections, message))
+      | message -> waitForAcceptor(takeMessage(connections, message))
     }
 
 // What has come taken, while any waits.
-fn taken(connections : Map(Process, Open)) : Map(Process, Open) receiving ListenerMsg =
+fn takeWaiting(connections : Map(Process, Open)) : Map(Process, Open) receiving ListenerMsg =
     receive {
-        message -> taken(messageTaken(connections, message))
+        message -> takeWaiting(takeMessage(connections, message))
       | after 0 -> connections
     }
 
@@ -250,16 +251,16 @@ fn taken(connections : Map(Process, Open)) : Map(Process, Open) receiving Listen
 // nothing: a connection tells it once, and one that had not told it by the
 // time the end took what had come was ended then, so that it is a killed
 // connection's word, which its end follows.
-fn allEnded(connections : Map(Process, Open)) : Unit receiving ListenerMsg =
+fn waitForConnections(connections : Map(Process, Open)) : Unit receiving ListenerMsg =
     if Map.isEmpty(connections) then
         Unit
     else receive {
-        message -> allEnded(messageTaken(connections, message))
+        message -> waitForConnections(takeMessage(connections, message))
     }
 
 // A message taken at the end: what a connection told and its end
 // recorded, a socket the acceptor gave closed, and the rest dropped.
-fn messageTaken(connections : Map(Process, Open), message : ListenerMsg) : Map(Process, Open) =
+fn takeMessage(connections : Map(Process, Open), message : ListenerMsg) : Map(Process, Open) =
     match message {
         Told(told) ->
             recorded(connections, told)
@@ -272,7 +273,7 @@ fn messageTaken(connections : Map(Process, Open), message : ListenerMsg) : Map(P
       | Accepted(Left(_)) or Retry(_) or Stop ->
             connections
       | AcceptorEnded(_) ->
-            fault("the acceptor ends once, and acceptorEnded takes its end itself")
+            fault("the acceptor ends once, and waitForAcceptor takes its end itself")
     }
 
 //
@@ -297,12 +298,13 @@ fn prepared() : Either(Io.Error, Unit) = {
     Fs.write(Path("\{scratch}/site/a.txt"), String.toUtf8("alpha"), 5000)
 }
 
-// The tests' configuration, with the idle deadline and the caps given.
+// The tests' configuration, with the idle deadline and the caps given, each
+// deadline with a value of its own.
 fn configuration(idle : Int, connections : Int, perAddress : Int) : String =
     '{"listeners": [{"kind": "plain", "address": "127.0.0.1", "port": 0}],\n'
         <> ' "root": "\{scratch}/site",\n'
         <> ' "canonical-host": "localhost", "redirect-hosts": [],\n'
-        <> ' "timeouts": {"head": 5000, "idle": \{idle}, "write": 5000, "file": 5000},\n'
+        <> ' "timeouts": {"head": 10000, "idle": \{idle}, "write": 20000, "file": 30000},\n'
         <> ' "limits": {"request-line": 1024, "headers": 4096, "connections": \{connections}, '
         <> '"connections-per-address": \{perAddress}},\n'
         <> ' "content-types": {}, "headers": {},\n'
@@ -432,7 +434,7 @@ let capsAddresses = Test.Case(name = "closes a connection past an address's cap"
 })
 
 // Whether a process was spawned in the function of this module named, as
-// the acceptor is in serve and a connection in admitted.
+// the acceptor is in serve and a connection in admit.
 fn spawnedIn(function : String) : (Process) -> Bool =
     fn(process) = match Process.status(process) {
         Some(status) -> String.startsWith(status.site, "ErnestHttpd.Listener.\{function}:")
@@ -514,6 +516,40 @@ let capsA64 = Test.Case(name = "counts the addresses of one /64 together", run =
         Right(#(one, refused, prompt(stopped(listener))))
     };
     Test.equal(result, Right(#(#(200, 5), "closed", #("Returned", true))))
+})
+
+// What a listener holds of sockets given to it in turn, the count of them,
+// each socket's connection closed before the listener has it: the counted
+// address of each one placed, and whether the process it was given has
+// ended.
+fn admitClosed(server : Connection.Server,
+               count : Int)
+    : Either(Io.Error, List(#(Option(String), Test.Result))) receiving ListenerMsg = {
+    let socket <- Tcp.listen("127.0.0.1", 0);
+    let me = self();
+    let acceptor = spawn(fn() = accepting(socket, me));
+    let listening = Listening(=socket, =server, told = adapted(me, Told), =acceptor);
+    let connections <- List.tryFold(List.range(1, count), Map.empty, fn(connections, _) = {
+        let #(_, given) <- connectedPair();
+        Tcp.close(given);
+        Right(admit(listening, connections, given))
+    });
+    kill(Process.fromAddress(acceptor));
+    Right(List.map(Map.toList(connections),
+                   fn(#(process, open)) = #(open.counted, Test.ends(process, 5000))))
+}
+
+// design §7: a socket whose remote address the host cannot tell, its
+// connection closed already, is given to a connection of its own and counted
+// under no address, so that a second one is too, though the cap of one
+// address is one.
+let countsNoAddress = Test.Case(name = "counts a closed connection under no address", run = fn() = {
+    let result = {
+        let config <- Either.mapLeft(Config.parse(configuration(60000, 4, 1)), Config.errorText);
+        let server = serverOf(config);
+        Either.mapLeft(Process.run(fn() = admitClosed(server, 2)), Io.show)
+    };
+    Test.equal(result, Right(Right([#(None, Test.Passed), #(None, Test.Passed)])))
 })
 
 // A self-signed certificate for localhost, EC P-256, made once with openssl
@@ -653,7 +689,7 @@ fn countedToTheClose(socket : Address(Tcp.SocketMsg), count : Int) : Either(Stri
 // later pieces at once, `kill`, and does not wait for its response: a
 // client asks for the long file and reads its head alone, so that the
 // connection's writes wait on it once the buffers hold what the kernels
-// will not; the stop then takes well within the write deadline, 5000
+// will not; the stop then takes well within the write deadline, 20000
 // milliseconds, no entry is told, and the client reads fewer bytes of the
 // body than the file's size, and the close.
 let endsWritingPieces =
@@ -739,8 +775,7 @@ let endsAWaitingWrite =
                     ["no response told"]
             };
             let connection <-
-                Either.fromOption(List.find(Process.live(), spawnedIn("admitted")),
-                                  "no connection");
+                Either.fromOption(List.find(Process.live(), spawnedIn("admit")), "no connection");
             monitor(connection, Watched);
             let waits = waitsOnItsSocket(connection);
             let end = prompt(stopped(listener));
@@ -888,7 +923,7 @@ let retriesAtTheLimit =
             let waiting <- client(port);
             List.forEach(held, Tcp.close);
             let answer = got(waiting, "/a.txt", [closing], 30000);
-            let waited = Clock.monotonic() - since >= retryMs;
+            let waited = Clock.monotonic() - since >= 1000;
             let status <- Either.mapLeft(Smoke.terminate(program, 30000), Io.errorText);
             let said = Smoke.untimed(line);
             Right(#(said, said != line, answer, waited, status))
@@ -929,9 +964,9 @@ fn endingWithAShell(me : Address(Seen),
     let listener = self();
     let acceptor = spawnMonitored(fn() = accepting(socket, listener), AcceptorEnded);
     send(me, ShellSpawned(shell));
-    ending(Listening(=socket, =server, told = adapted(listener, Told), =acceptor),
-           Map.fromList([#(Process.fromAddress(shell),
-                           Open(counted = Some("192.0.2.7"), shell = Some(shell)))]))
+    stop(Listening(=socket, =server, told = adapted(listener, Told), =acceptor),
+         Map.fromList([#(Process.fromAddress(shell),
+                         Open(counted = Some("192.0.2.7"), shell = Some(shell)))]))
 }
 
 // design §7: at the end a connection that told Upgraded, a shell, is not
@@ -988,9 +1023,9 @@ fn endingAsOneUpgrades(me : Address(Seen),
     };
     send(listener, Told(Connection.Upgraded(shell)));
     send(me, ShellSpawned(shell));
-    ending(Listening(=socket, =server, told = adapted(listener, Told), =acceptor),
-           Map.fromList([#(Process.fromAddress(shell),
-                           Open(counted = Some("192.0.2.7"), shell = None))]))
+    stop(Listening(=socket, =server, told = adapted(listener, Told), =acceptor),
+         Map.fromList([#(Process.fromAddress(shell),
+                         Open(counted = Some("192.0.2.7"), shell = None))]))
 }
 
 // design §7: a connection that told Upgraded before the listener ends its
@@ -1037,9 +1072,9 @@ fn stoppingFirst(me : Address(Seen),
     send(me, ShellSpawned(shell));
     receive {
         Stop ->
-            ending(Listening(=socket, =server, told = adapted(listener, Told), =acceptor),
-                   Map.fromList([#(Process.fromAddress(shell),
-                                   Open(counted = Some("192.0.2.7"), shell = Some(shell)))]))
+            stop(Listening(=socket, =server, told = adapted(listener, Told), =acceptor),
+                 Map.fromList([#(Process.fromAddress(shell),
+                                 Open(counted = Some("192.0.2.7"), shell = Some(shell)))]))
     }
 }
 

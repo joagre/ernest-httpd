@@ -106,7 +106,7 @@ export fn serve(socket : Address(Tcp.SocketMsg),
     let remote = Tcp.remote(socket);
     match #(Tcp.read(socket, server.config.timeouts.idle), remote) {
         #(Right(bytes), Right(endpoint)) ->
-            nextRequest(Connection(=socket, =server, =listener, remote = endpoint.host), bytes)
+            waitForRequest(Connection(=socket, =server, =listener, remote = endpoint.host), bytes)
       | #(Left(Io.BadFile(text)), _) -> {
             Io.log("a handshake failed: \{text}");
             Tcp.close(socket)
@@ -121,14 +121,14 @@ export fn serve(socket : Address(Tcp.SocketMsg),
 // line stays before what follows it, since Http.readRequest passes over one.
 // The connection closes where no more come, the client closes or the read
 // fails.
-fn nextRequest(connection : Connection, carried : Bytes) : Unit receiving Shell.ShellMsg =
+fn waitForRequest(connection : Connection, carried : Bytes) : Unit receiving Shell.ShellMsg =
     if List.contains(emptyLines, carried) then
         match Tcp.read(connection.socket, connection.server.config.timeouts.idle) {
-            Right(bytes) -> nextRequest(connection, carried <> bytes)
+            Right(bytes) -> waitForRequest(connection, carried <> bytes)
           | Left(_) -> Tcp.close(connection.socket)
         }
     else
-        head(connection, carried)
+        readHead(connection, carried)
 
 // Nothing, and an empty line, its line feed with a carriage return before it
 // or without one, as Http reads a line's end.
@@ -137,7 +137,7 @@ let emptyLines : List(Bytes) = [<<>>, <<13, 10>>, <<10>>]
 // The head read within the head deadline and the request answered, or the
 // head refused, or the connection closed where the client went away or
 // the read fails.
-fn head(connection : Connection, carried : Bytes) : Unit receiving Shell.ShellMsg = {
+fn readHead(connection : Connection, carried : Bytes) : Unit receiving Shell.ShellMsg = {
     let config = connection.server.config;
     let limits =
         Http.Limits(line = config.limits.requestLine,
@@ -145,15 +145,15 @@ fn head(connection : Connection, carried : Bytes) : Unit receiving Shell.ShellMs
                     headerCount = Http.defaultLimits.headerCount);
     match Http.readRequest(connection.socket, carried, limits, config.timeouts.head) {
         Right(#(request, rest)) ->
-            answered(connection, request, rest)
+            answerRequest(connection, request, rest)
       | Left(Http.Socket(Io.Timeout)) ->
-            headRefused(connection, 408)
+            refuseHead(connection, 408)
       | Left(Http.Protocol(Http.LineTooLong)) ->
-            headRefused(connection, 414)
+            refuseHead(connection, 414)
       | Left(Http.Protocol(Http.HeadersTooLarge)) ->
-            headRefused(connection, 431)
+            refuseHead(connection, 431)
       | Left(Http.Protocol(Http.Malformed)) ->
-            headRefused(connection, 400)
+            refuseHead(connection, 400)
       | Left(Http.Protocol(Http.BodyTooLarge)) ->
             fault("a head's read answers no BodyTooLarge, which a body's read alone finds")
       | Left(Http.Socket(_)) ->
@@ -163,45 +163,45 @@ fn head(connection : Connection, carried : Bytes) : Unit receiving Shell.ShellMs
 
 // A head refused before it was read whole: the error's response, and the
 // connection closed.
-fn headRefused(connection : Connection, status : Int) : Unit receiving Shell.ShellMsg = {
+fn refuseHead(connection : Connection, status : Int) : Unit receiving Shell.ShellMsg = {
     let config = connection.server.config;
-    responded(connection,
-              None,
-              Static.error(connection.server.site, status, config.timeouts.file),
-              Close)
+    respond(connection,
+            None,
+            Static.error(connection.server.site, status, config.timeouts.file),
+            Close)
 }
 
 // The request refused, or answered as its host decides, and where its
 // host is served, by the shell on the shell's path and by the client on the
 // client's where the server has sessions, and otherwise from the site.
-fn answered(connection : Connection,
-            request : Http.Request,
-            rest : Bytes) : Unit receiving Shell.ShellMsg = {
+fn answerRequest(connection : Connection,
+                 request : Http.Request,
+                 rest : Bytes) : Unit receiving Shell.ShellMsg = {
     let server = connection.server;
     let ms = server.config.timeouts.file;
     let next = if closes(request) then Close else ReadNext(rest);
     match refusal(connection.socket, request) {
         Some(status) ->
-            responded(connection,
-                      Some(request),
-                      Static.withoutBodyForHead(Static.error(server.site, status, ms), request),
-                      Close)
+            respond(connection,
+                    Some(request),
+                    Static.withoutBodyForHead(Static.error(server.site, status, ms), request),
+                    Close)
       | None ->
             match Hosts.decide(server.config, server.site, server.challenge, request, ms) {
                 Hosts.Served ->
                     match routed(server, request) {
                         ByShell(sessions) ->
-                            upgraded(connection, request, rest, sessions)
+                            answerUpgrade(connection, request, rest, sessions)
                       | ByClient(shell) ->
-                            responded(connection, Some(request), Client.serve(shell, request), next)
+                            respond(connection, Some(request), Client.serve(shell, request), next)
                       | BySite ->
-                            responded(connection,
-                                      Some(request),
-                                      Static.serve(server.site, request, ms),
-                                      next)
+                            respond(connection,
+                                    Some(request),
+                                    Static.serve(server.site, request, ms),
+                                    next)
                     }
               | Hosts.Answered(response) ->
-                    responded(connection, Some(request), response, next)
+                    respond(connection, Some(request), response, next)
             }
     }
 }
@@ -235,25 +235,25 @@ fn pathOf(target : String) : String =
 // with the error's response of its status and the refusal's headers added,
 // closing the connection, or the 101, after which the connection is the
 // shell's.
-fn upgraded(connection : Connection,
-            request : Http.Request,
-            rest : Bytes,
-            sessions : Sessions.Sessions) : Unit receiving Shell.ShellMsg =
+fn answerUpgrade(connection : Connection,
+                 request : Http.Request,
+                 rest : Bytes,
+                 sessions : Sessions.Sessions) : Unit receiving Shell.ShellMsg =
     match Shell.handshake(sessions.shell, request) {
         Left(Shell.Refusal(=status, =headers)) -> {
             let ms = connection.server.config.timeouts.file;
             let #(response, body) = Static.error(connection.server.site, status, ms);
             let refused = Http.Response(..response, headers = response.headers <> headers);
-            responded(connection,
-                      Some(request),
-                      Static.withoutBodyForHead(#(refused, body), request),
-                      Close)
+            respond(connection,
+                    Some(request),
+                    Static.withoutBodyForHead(#(refused, body), request),
+                    Close)
         }
       | Right(Shell.Accepted(=response, =cookie)) ->
-            responded(connection,
-                      Some(request),
-                      #(response, Static.Whole(<<>>)),
-                      Upgrade(carried = rest, =sessions, =cookie))
+            respond(connection,
+                    Some(request),
+                    #(response, Static.Whole(<<>>)),
+                    Upgrade(carried = rest, =sessions, =cookie))
     }
 
 // The response written with the headers every response carries, and
@@ -263,10 +263,10 @@ fn upgraded(connection : Connection,
 // log, a 101 then to the listener as Upgraded, and what follows it done; a
 // write that fails or does not end in time, and a piece that is not read
 // whole, close the connection, not told to the log.
-fn responded(connection : Connection,
-             request : Option(Http.Request),
-             #(response, body) : Static.Response,
-             next : Next) : Unit receiving Shell.ShellMsg = {
+fn respond(connection : Connection,
+           request : Option(Http.Request),
+           #(response, body) : Static.Response,
+           next : Next) : Unit receiving Shell.ShellMsg = {
     let config = connection.server.config;
     let time = Clock.now();
     let persistence = match #(next, request) {
@@ -274,7 +274,7 @@ fn responded(connection : Connection,
             [Http.Header(name = "Connection", value = "Upgrade, close")]
       | #(Close, _) ->
             [Http.Header(name = "Connection", value = "close")]
-      | #(ReadNext(_), Some(read)) when read.version == version(1, 0) ->
+      | #(ReadNext(_), Some(read)) when read.version == http10 ->
             [Http.Header(name = "Connection", value = "keep-alive")]
       | #(ReadNext(_), _) or #(Upgrade(), _) ->
             []
@@ -284,7 +284,7 @@ fn responded(connection : Connection,
             <> config.headers
             <> response.headers
             <> persistence;
-    match sent(connection, Http.Response(..response, =headers), body) {
+    match writeHeadAndBody(connection, Http.Response(..response, =headers), body) {
         Some(size) -> {
             send(connection.server.log,
                  AccessLog.Append(AccessLog.Entry(remote = connection.remote,
@@ -294,7 +294,7 @@ fn responded(connection : Connection,
                                                   =size)));
             match next {
                 ReadNext(rest) ->
-                    nextRequest(connection, rest)
+                    waitForRequest(connection, rest)
               | Close ->
                     Tcp.close(connection.socket)
               | Upgrade(=carried, =sessions, =cookie) -> {
@@ -319,7 +319,9 @@ fn responded(connection : Connection,
 // closed once they are written or one closes the connection; None where a
 // write fails or does not end within the write deadline, or a piece is not
 // read whole.
-fn sent(connection : Connection, response : Http.Response, body : Static.Body) : Option(Int) = {
+fn writeHeadAndBody(connection : Connection,
+                    response : Http.Response,
+                    body : Static.Body) : Option(Int) = {
     let socket = connection.socket;
     let ms = connection.server.config.timeouts.write;
     match body {
@@ -330,7 +332,7 @@ fn sent(connection : Connection, response : Http.Response, body : Static.Body) :
       | Static.Pieces(=first, =file, =path, =size) -> {
             let written = {
                 let _ <- Either.toOption(Http.writeResponse(socket, response, first, ms));
-                piecesSent(connection, file, path, size, Bytes.size(first))
+                writePieces(connection, file, path, size, Bytes.size(first))
             };
             Fs.close(file);
             written
@@ -346,11 +348,11 @@ fn sent(connection : Connection, response : Http.Response, body : Static.Body) :
 // path the file was opened by, or where a write fails or does not end in
 // time. A read that fails is not made again, since one that timed out is
 // still made and a later one waits behind it (Appendix E.17).
-fn piecesSent(connection : Connection,
-              file : Address(Fs.FileMsg),
-              path : Path,
-              size : Int,
-              written : Int) : Option(Int) =
+fn writePieces(connection : Connection,
+               file : Address(Fs.FileMsg),
+               path : Path,
+               size : Int,
+               written : Int) : Option(Int) =
     if written >= size then
         Some(size)
     else {
@@ -358,7 +360,7 @@ fn piecesSent(connection : Connection,
         let count = Int.min(Static.piece, size - written);
         let bytes <- readPiece(file, path, written, count, timeouts.file);
         let _ <- Either.toOption(Http.writeBody(connection.socket, bytes, timeouts.write));
-        piecesSent(connection, file, path, size, written + count)
+        writePieces(connection, file, path, size, written + count)
     }
 
 // A piece of the open file, the count of its bytes at the offset, read
@@ -393,7 +395,7 @@ fn readPiece(file : Address(Fs.FileMsg),
 // that frames none is Malformed.
 fn refusal(socket : Address(Tcp.SocketMsg), request : Http.Request) : Option(Int) = {
     let hosts = Http.headers(request.headers, "Host");
-    if request.version != version(1, 0) && request.version != Http.http11 then
+    if request.version != http10 && request.version != Http.http11 then
         Some(505)
     else if request.version == Http.http11 && List.isEmpty(hosts)
         || List.size(hosts) > 1
@@ -414,8 +416,7 @@ fn refusal(socket : Address(Tcp.SocketMsg), request : Http.Request) : Option(Int
     }
 }
 
-fn version(major : Int, minor : Int) : Http.Version =
-    Http.Version(=major, =minor)
+let http10 : Http.Version = Http.Version(major = 1, minor = 0)
 
 // Whether the connection closes after the request's response: a request
 // that lists `close`, and a 1.0 one that does not list `keep-alive`.
@@ -440,7 +441,8 @@ fn requestLine(request : Http.Request) : String =
 // What a test's process takes: the entries its connection tells the log,
 // what it tells its listener, the word of the connection's process that its
 // serve has returned, its end, a client's socket a process of its own
-// connected, and the answer to the sessions' stop.
+// connected, the answer to the sessions' stop, and what a shell tells the
+// sessions the test stands in for.
 type Seen =
     Logged(AccessLog.LogMsg)
   | Heard(Told)
@@ -448,6 +450,7 @@ type Seen =
   | Ended(Down)
   | Connected(Either(Io.Error, Address(Tcp.SocketMsg)))
   | SessionsStopped(Unit)
+  | SessionsTold(Sessions.SessionsMsg)
 
 // The scratch directory the tests serve their site from.
 let scratch : String = "build/scratch/connection"
@@ -464,12 +467,15 @@ fn prepared() : Either(Io.Error, Unit) = {
 
 // The tests' configuration, with the idle and the head deadlines given: the
 // scratch site, a redirect host, small limits, and two headers, which every
-// response carries in the order of their names.
+// response carries in the order of their names. Each deadline has a value of
+// its own, and one that a test does not wait for is well past the 5000
+// milliseconds a test's own waits take, so that a deadline read in place of
+// another fails the test that waits for that other.
 fn configuration(idle : Int, head : Int) : String =
     '{"listeners": [{"kind": "plain", "address": "127.0.0.1", "port": 0}],\n'
         <> ' "root": "\{scratch}/site",\n'
         <> ' "canonical-host": "localhost", "redirect-hosts": ["www.localhost"],\n'
-        <> ' "timeouts": {"head": \{head}, "idle": \{idle}, "write": 5000, "file": 5000},\n'
+        <> ' "timeouts": {"head": \{head}, "idle": \{idle}, "write": 40000, "file": 50000},\n'
         <> ' "limits": {"request-line": 64, "headers": 256,\n'
         <> '            "connections": 4, "connections-per-address": 4},\n'
         <> ' "content-types": {},\n'
@@ -503,15 +509,23 @@ fn socketsAfter(server : Server,
                 bytes : Bytes)
     : Either(String, #(Address(Tcp.SocketMsg), Address(Tcp.SocketMsg), Process)) receiving Seen =
     Either.mapLeft({
-        let listening <- Tcp.listen(address, 0);
-        let port <- Tcp.port(listening);
-        let client <- Tcp.connect(address, port, 5000);
+        let #(client, socket) <- connectedPair(address);
         let _ <- Tcp.write(client, bytes, 5000);
-        let socket <- Tcp.accept(listening, 5000);
-        Tcp.closeListener(listening);
         let connection = serving(socket, server);
         Right(#(client, socket, connection))
     }, Io.errorText)
+
+// A client's socket over the loopback's address given, and the socket of its
+// connection, accepted on a listening socket that is then closed.
+fn connectedPair(address : String)
+    : Either(Io.Error, #(Address(Tcp.SocketMsg), Address(Tcp.SocketMsg))) = {
+    let listening <- Tcp.listen(address, 0);
+    let port <- Tcp.port(listening);
+    let client <- Tcp.connect(address, port, 5000);
+    let socket <- Tcp.accept(listening, 5000);
+    Tcp.closeListener(listening);
+    Right(#(client, socket))
+}
 
 // The server of the scratch site, with the deadlines given, on a listener
 // that is not the redirect listener; the test's process is its log.
@@ -585,7 +599,7 @@ type Client = TlsClient | PlainClient
 // its own, since a TLS client's connect waits for the handshake that the
 // connection's first read runs.
 fn tlsConnected(client : Client) : Either(String, Address(Tcp.SocketMsg)) receiving Seen = {
-    let server <- served(5000, 5000);
+    let server <- served(20000, 30000);
     let certificateFile = Path("\{scratch}/certificate.pem");
     let keyFile = Path("\{scratch}/key.pem");
     let me = self();
@@ -676,7 +690,7 @@ fn request(method : String,
            target : String,
            minor : Int,
            headers : List(Http.Header)) : Http.Request =
-    Http.Request(=method, =target, version = version(1, minor), =headers)
+    Http.Request(=method, =target, version = Http.Version(major = 1, =minor), =headers)
 
 let host : Http.Header = Http.Header(name = "Host", value = "localhost")
 
@@ -750,7 +764,7 @@ fn shownEntry(message : AccessLog.LogMsg) : String =
 // to the log.
 let keepsAlive = Test.Case(name = "serves requests over one connection", run = fn() = {
     let result = {
-        let client <- connected(5000, 5000);
+        let client <- connected(20000, 30000);
         let one <-
             exchanged(client,
                       [request("GET", "/a.txt", 1, [host]), request("HEAD", "/a.txt", 1, [host])]);
@@ -787,7 +801,7 @@ let keepsAlive = Test.Case(name = "serves requests over one connection", run = f
 let tellsTheTimeAndTheAddress =
     Test.Case(name = "tells the time of the Date and the client's address", run = fn() = {
         let result = {
-            let server <- served(5000, 5000);
+            let server <- served(20000, 30000);
             let before = Clock.now();
             let bytes = Http.renderRequest(request("GET", "/a.txt", 1, [host, closing]), <<>>);
             let #(client, _, _) <- socketsAfter(server, "::1", bytes);
@@ -809,7 +823,7 @@ let tellsTheTimeAndTheAddress =
 // what its socket answers after them, and the lines told to the log.
 fn answersTo(requests : List(Http.Request))
     : Either(String, #(List(Answer), String, List(String))) receiving Seen = {
-    let client <- connected(5000, 5000);
+    let client <- connected(20000, 30000);
     let answers <- exchanged(client, requests);
     let entries = told(List.size(answers));
     Right(#(answers, next(client), entries))
@@ -838,7 +852,7 @@ let keepsOrCloses = Test.Case(name = "keeps or closes by the version and Connect
         fileAnswer([Http.Header(name = "Connection", value = "keep-alive"),
                     Http.Header(name = "Content-Length", value = "5")]);
     let kept = {
-        let client <- connected(5000, 5000);
+        let client <- connected(20000, 30000);
         let one <-
             exchanged(client,
                       [request("GET",
@@ -882,7 +896,7 @@ let readsConnectionElements =
             fileAnswer([Http.Header(name = "Connection", value = "keep-alive"),
                         Http.Header(name = "Content-Length", value = "5")]);
         let kept = {
-            let client <- connected(5000, 5000);
+            let client <- connected(20000, 30000);
             let answers <-
                 exchanged(client,
                           [request("GET",
@@ -939,15 +953,15 @@ let refusesRequests = Test.Case(name = "refuses a request it does not serve", ru
     fn raw(lengths : String)
         : Either(String, #(List(Answer), String, List(String))) receiving Seen = {
         let head = "GET /a.txt HTTP/1.1\r\nHost: localhost\r\n\{lengths}\r\n";
-        Either.map(answerToBytes(5000, 5000, String.toUtf8(head)),
+        Either.map(answerToBytes(20000, 30000, String.toUtf8(head)),
                    fn(#(answer, end, entries)) = #([answer], end, entries))
     };
     let twoHosts = request("GET", "/a.txt", 1, [host, host]);
     let emptyBody =
         request("GET", "/a.txt", 1, [host, Http.Header(name = "Content-Length", value = "0")]);
     let chunked = Http.Header(name = "Transfer-Encoding", value = "chunked");
-    Test.equal([answersTo([Http.Request(..twoHosts, version = version(2, 0))]),
-                answersTo([Http.Request(..twoHosts, version = version(1, 2))]),
+    Test.equal([answersTo([Http.Request(..twoHosts, version = Http.Version(major = 2, minor = 0))]),
+                answersTo([Http.Request(..twoHosts, version = Http.Version(major = 1, minor = 2))]),
                 answersTo(get(1, [])),
                 answersTo(get(1, [chunked])),
                 answersTo([twoHosts]),
@@ -1001,13 +1015,33 @@ let refusesHeads = Test.Case(name = "refuses a head it cannot read", run = fn() 
     let long = "GET /\{String.repeat('a', 64)} HTTP/1.1\r\n\r\n";
     let padding = "X-Padding: \{String.repeat('p', 48)}\r\n";
     let large = "GET / HTTP/1.1\r\n\{String.repeat(padding, 5)}\r\n";
-    Test.equal([answerToBytes(5000, 5000, String.toUtf8("garbage\r\n\r\n")),
-                answerToBytes(5000, 5000, String.toUtf8(long)),
-                answerToBytes(5000, 5000, String.toUtf8(large))],
+    Test.equal([answerToBytes(20000, 30000, String.toUtf8("garbage\r\n\r\n")),
+                answerToBytes(20000, 30000, String.toUtf8(long)),
+                answerToBytes(20000, 30000, String.toUtf8(large))],
                [Right(#(refused(400), "closed", [unreadEntry(400)])),
                 Right(#(refused(414), "closed", [unreadEntry(414)])),
                 Right(#(refused(431), "closed", [unreadEntry(431)]))])
 })
+
+// design §4, §6: limits.request-line bounds each header's line too, its line
+// end counted: a request with a line of the limit's 64 bytes is served, and
+// one with a line of 65 is refused with 431, closing the connection and told
+// with no request, though its headers together are well under theirs.
+let boundsHeaderLines =
+    Test.Case(name = "refuses a header line past the request line's limit", run = fn() = {
+        fn answerToLine(size : Int)
+            : Either(String, #(Answer, String, List(String))) receiving Seen = {
+            let line = "X-Long: \{String.repeat('x', size - 10)}\r\n";
+            let head = "GET /a.txt HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\{line}\r\n";
+            answerToBytes(20000, 30000, String.toUtf8(head))
+        };
+        Test.equal(#(answerToLine(64), answerToLine(65)),
+                   #(Right(#(fileAnswer([closing,
+                                         Http.Header(name = "Content-Length", value = "5")]),
+                             "closed",
+                             ["127.0.0.1 GET /a.txt HTTP/1.1 200 5"])),
+                     Right(#(refused(431), "closed", [unreadEntry(431)]))))
+    })
 
 // The entry of a head refused before it was read whole, as `told` shows it.
 fn unreadEntry(status : Int) : String =
@@ -1020,7 +1054,7 @@ fn unreadEntry(status : Int) : String =
 let countsHeaders = Test.Case(name = "refuses a head of more than 100 headers", run = fn() = {
     fn answeredWith(count : Int)
         : Either(String, #(List(Answer), String, List(String))) receiving Seen = {
-        let server <- served(5000, 5000);
+        let server <- served(20000, 30000);
         let limits = Config.Limits(..server.config.limits, headers = 4096);
         let client <-
             connectedTo(Server(..server, config = Config.Config(..server.config, =limits)));
@@ -1041,7 +1075,7 @@ let countsHeaders = Test.Case(name = "refuses a head of more than 100 headers", 
 let answersSlowHeads =
     Test.Case(name = "answers a head that stalls with 408",
               run = fn() =
-                  Test.equal(answerToBytes(5000, 200, String.toUtf8("GET /a.txt HTTP/1.1\r\n")),
+                  Test.equal(answerToBytes(20000, 200, String.toUtf8("GET /a.txt HTTP/1.1\r\n")),
                              Right(#(refused(408), "closed", ["127.0.0.1 - 408 20"]))))
 
 // The bytes of a head that never ends, within the tests' limits: a request
@@ -1085,7 +1119,7 @@ fn trickled(client : Address(Tcp.SocketMsg), bytes : Bytes, index : Int) : Eithe
 let answersTricklingHeads =
     Test.Case(name = "answers a head that trickles past its deadline with 408", run = fn() = {
         let result = {
-            let client <- connected(5000, 200);
+            let client <- connected(20000, 200);
             let first <- trickled(client, endless, 0);
             let #(response, _) <- received(client, first, "GET");
             let end = next(client);
@@ -1128,13 +1162,13 @@ fn ended() : String receiving Seen =
 // response and without a line, and the connection returns.
 let closesSilently = Test.Case(name = "closes a silent connection", run = fn() = {
     let idle = {
-        let client <- connected(200, 5000);
+        let client <- connected(200, 30000);
         let answered = next(client);
         Right(#(answered, ended()))
     };
     let kept = silentAfter(Http.renderRequest(request("GET", "/a.txt", 1, [host]), <<>>), <<>>, 1);
     let gone = {
-        let client <- connected(5000, 5000);
+        let client <- connected(20000, 30000);
         let _ <-
             Either.mapLeft(Tcp.write(client, String.toUtf8("GET /a.txt HT"), 5000), Io.errorText);
         Tcp.close(client);
@@ -1147,7 +1181,7 @@ let closesSilently = Test.Case(name = "closes a silent connection", run = fn() =
 })
 
 // A connection with an idle deadline of 200 milliseconds and a head
-// deadline of 5000, whose client has written the first bytes before it is
+// deadline of 30000, whose client has written the first bytes before it is
 // served, reads the responses of the count, and then writes the last bytes,
 // which a connection closed already takes as well: the responses, what the
 // client's socket answers after them, the lines told to the log, and the
@@ -1156,7 +1190,7 @@ fn silentAfter(first : Bytes,
                last : Bytes,
                count : Int)
     : Either(String, #(List(Answer), String, List(String), String)) receiving Seen = {
-    let server <- served(200, 5000);
+    let server <- served(200, 30000);
     let #(client, _, _) <- socketsAfter(server, "127.0.0.1", first);
     let answers <- answersRead(client, List.repeat("GET", count));
     let _ = Tcp.write(client, last, 5000);
@@ -1180,7 +1214,7 @@ let servedThenSilent : Either(String, #(List(Answer), String, List(String), Stri
 // connection; a request that follows it is served. A second empty line is
 // not waited on, and is refused at once, so that nobody holds a connection by
 // sending them. A line taken for a request begun would be answered 408 at
-// the head deadline, 5000 milliseconds, the connection's idle deadline 200
+// the head deadline, 30000 milliseconds, the connection's idle deadline 200
 // where it closes silently.
 let waitsPastAnEmptyLine =
     Test.Case(name = "waits past an empty line as past nothing", run = fn() = {
@@ -1188,7 +1222,7 @@ let waitsPastAnEmptyLine =
         let last = Http.renderRequest(request("GET", "/a.txt", 1, [host, closing]), <<>>);
         let line = String.toUtf8("\r\n");
         let followed = {
-            let client <- connected(5000, 5000);
+            let client <- connected(20000, 30000);
             let _ <- Either.mapLeft(Tcp.write(client, get <> line, 5000), Io.errorText);
             let one <- answersRead(client, ["GET"]);
             let _ <- Either.mapLeft(Tcp.write(client, last, 5000), Io.errorText);
@@ -1241,7 +1275,7 @@ let largeAsked : Int = mostUnread / largeSize + 1
 // connection's and the connection's process.
 fn pipelined(write : Int)
     : Either(String, #(Address(Tcp.SocketMsg), Address(Tcp.SocketMsg), Process)) receiving Seen = {
-    let server <- served(5000, 5000);
+    let server <- served(20000, 30000);
     let _ <-
         Either.mapLeft(Fs.write(Path("\{scratch}/site/large.bin"),
                                 Bytes.repeat(<<0x6c>>, largeSize),
@@ -1461,7 +1495,7 @@ let writesPieces =
     Test.Case(name = "writes a file larger than a piece a piece at a time", run = fn() = {
         let content = patterned(piecesSize);
         let result = {
-            let server <- served(5000, 5000);
+            let server <- served(20000, 30000);
             let _ <- siteFile("pieces.bin", content);
             let #(client, _, connection) <- sockets(server);
             let get = request("GET", "/pieces.bin", 1, [host]);
@@ -1520,7 +1554,7 @@ let writesPieces =
 fn longConnected(write : Int,
                  content : Bytes)
     : Either(String, #(Address(Tcp.SocketMsg), Address(Tcp.SocketMsg), Process)) receiving Seen = {
-    let server <- served(5000, 5000);
+    let server <- served(20000, 30000);
     let _ <- siteFile("long.bin", content);
     let timeouts = Config.Timeouts(..server.config.timeouts, =write);
     sockets(Server(..server, config = Config.Config(..server.config, =timeouts)))
@@ -1726,6 +1760,56 @@ let servesTheFileOpened =
                    [whole, whole])
     })
 
+// design §4, §6: the site and a file's later piece are read within the file
+// deadline: one of 0 milliseconds passes as each call of the file system
+// begins (report Appendix E.0), so that a file is answered 500, and a later
+// piece is not read, the file's path said for each, where any other deadline
+// would serve the file and write the piece.
+let readsWithinTheFileDeadline =
+    Test.Case(name = "reads a file within the file deadline", run = fn() = {
+        let path = Path("\{scratch}/site/pieces.bin");
+        let #(result, captured) = Test.capture(fn() = {
+            let server <- served(20000, 30000);
+            let _ <- siteFile("pieces.bin", patterned(piecesSize));
+            let hurried =
+                Server(..server, config = Config.Config(..server.config, timeouts.file = 0));
+            let client <- connectedTo(hurried);
+            let answers <- exchanged(client, [request("GET", "/pieces.bin", 1, [host, closing])]);
+            let file <- Either.mapLeft(Fs.open(path, 5000), Io.errorText);
+            let #(_, socket) <- Either.mapLeft(connectedPair("127.0.0.1"), Io.errorText);
+            let connection =
+                Connection(=socket,
+                           server = hurried,
+                           listener = adapted(self(), Heard),
+                           remote = "127.0.0.1");
+            let written = writePieces(connection, file, path, piecesSize, piecesSize - 1);
+            Right(#(answers, written))
+        });
+        Test.equal(#(result, String.fromUtf8(captured.stderr)),
+                   #(Right(#([refused(500)], None)),
+                     Some(String.repeat("\{path}: timed out\n", 2))))
+    })
+
+// design §4, §6: a response's head is written, with its body or its first
+// piece, within the write deadline: one of 0 milliseconds passes as the
+// write begins (report Appendix E.18), so that the connection closes with
+// no response and tells the log nothing, for a file in hand and for one in
+// pieces, where any other deadline would write the response.
+let writesWithinTheWriteDeadline =
+    Test.Case(name = "writes a response within the write deadline", run = fn() = {
+        let answerFor = fn(target) = {
+            let server <- served(20000, 30000);
+            let _ <- siteFile("pieces.bin", patterned(piecesSize));
+            let get = Http.renderRequest(request("GET", target, 1, [host, closing]), <<>>);
+            let hurried =
+                Server(..server, config = Config.Config(..server.config, timeouts.write = 0));
+            let #(client, _, _) <- socketsAfter(hurried, "127.0.0.1", get);
+            Right(#(next(client), ended()))
+        };
+        let unwritten = Right(#("closed", "Returned, told nothing"));
+        Test.equal(List.map(["/a.txt", "/pieces.bin"], answerFor), [unwritten, unwritten])
+    })
+
 // What a client of a TLS listener that wrote plain text reads first: `no
 // response` where it is a TLS alert, a record of type 21, or the close, and
 // otherwise what came.
@@ -1811,7 +1895,7 @@ let answersByHost = Test.Case(name = "answers a request as its host decides", ru
 // The tests' configuration with a shell on the path `/shell`, whose command
 // is `cat`.
 let withShell : String =
-    String.replace(configuration(5000, 5000),
+    String.replace(configuration(20000, 30000),
                    '/access.log"}\n',
                    '/access.log",\n'
                        <> ' "shell": {"path": "/shell", "client": "/shell/client.js",\n'
@@ -1863,15 +1947,16 @@ fn upgrade(target : String, key : String, cookie : String) : Http.Request =
              Http.Header(name = "Sec-WebSocket-Key", value = key),
              Http.Header(name = "Cookie", value = "__Host-shell=\{cookie}")])
 
+// What a client that upgrades with the cookie and resizes at once writes.
+fn attachBytes(cookie : String) : Bytes =
+    Http.renderRequest(upgrade("/shell", Base64.encode(Crypto.randomBytes(16)), cookie), <<>>)
+        <> Smoke.masked(WebSocket.Text('{"resize": [24, 80]}'))
+
 // The word a client that upgrades with the cookie and resizes is told at its
 // attach, `new` or `joined`.
 fn attachedWord(server : Server, cookie : String) : Either(String, String) receiving Seen = {
     let client <- connectedTo(server);
-    let key = Base64.encode(Crypto.randomBytes(16));
-    let bytes =
-        Http.renderRequest(upgrade("/shell", key, cookie), <<>>)
-            <> Smoke.masked(WebSocket.Text('{"resize": [24, 80]}'));
-    let _ <- Either.mapLeft(Tcp.write(client, bytes, 5000), Io.errorText);
+    let _ <- Either.mapLeft(Tcp.write(client, attachBytes(cookie), 5000), Io.errorText);
     let #(_, rest) <-
         Either.mapLeft(Http.readResponse(client, <<>>, Http.defaultLimits, 5000),
                        Http.socketErrorText);
@@ -1912,6 +1997,40 @@ let keepsVisitorsApart =
         };
         Test.equal(result, Right(#(Right(["new", "new", "joined"]), true)))
     })
+
+// design §6, §11: the shell is served with the client's own remote address,
+// under which the sessions count it: the test stands in for the sessions,
+// and a client over each of the loopback's two addresses attaches with its
+// own. Told that no session is to be had, each shell closes, and its
+// connection returns.
+let givesTheRemoteAddress = Test.Case(name = "gives the shell its client's address", run = fn() = {
+    let addresses = ["127.0.0.1", "::1"];
+    let result = {
+        let server <- served(20000, 30000);
+        let config <- Either.mapLeft(Config.parse(withShell), Config.errorText);
+        let shell <- Either.fromOption(config.shell, "the configuration has no shell");
+        let sessions = Sessions.Sessions(=shell, address = adapted(self(), SessionsTold));
+        List.tryMap(addresses, fn(address) = {
+            let _ <-
+                socketsAfter(Server(..server, sessions = Some(sessions)),
+                             address,
+                             attachBytes(String.repeat("a", 32)));
+            let remote <- receive {
+                SessionsTold(Sessions.Attach(=remote, =shell)) -> {
+                    send(shell, ErnestHttpd.Session.Unavailable);
+                    Right(remote)
+                }
+              | after 5000 ->
+                    Left("no attach")
+            };
+            Right(#(remote, toldToTheEnd([])))
+        })
+    };
+    let told =
+        fn(address : String) =
+            #(address, #(["\{address} GET /shell HTTP/1.1 101 0", "Upgraded"], "Returned"));
+    Test.equal(result, Right(List.map(addresses, told)))
+})
 
 // design §6, §11: a request on the shell's path where the server has
 // sessions is answered as Shell.handshake says. A refusal is the error's

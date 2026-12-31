@@ -20,8 +20,8 @@
 //! configuration refused and a listen that fails, a port below 1024 denied
 //! naming the capability it needs, and the signal's at the end. A
 //! listener's process, the access log's or the sessions' that ends before
-//! the end is a failure: the entry process, which monitors each, stops the
-//! others, as at the end, says which ended and why on standard error, and
+//! the end is a failure: the entry process, which monitors each, says which
+//! ended and why on standard error, stops the others, as at the end, and
 //! exits with the status 1.
 //!
 //! ## Examples
@@ -214,11 +214,12 @@ fn waiting(started : Started) : Unit receiving MainMsg = {
 }
 
 // The end of a program one of whose parts ended before it was told to, the
-// count of listeners that live given: the others stopped as at the end,
-// then the part and its reason said on standard error, and the status 1.
+// count of listeners that live given: the part and its reason said on
+// standard error, then the others stopped as at the end, which may take as
+// long as a shell's close, and the status 1.
 fn fail(started : Started, count : Int, part : String, down : Down) : Unit receiving MainMsg = {
-    stop(started, count);
     Io.log("\{part} ended: \{Io.show(down.reason)}");
+    stop(started, count);
     Os.exit(1)
 }
 
@@ -267,12 +268,12 @@ fn waitForListeners(count : Int) : Unit receiving MainMsg =
 let scratch : String = "build/scratch/ernest_httpd"
 
 // A configuration of the scratch site, with the listeners given, as JSON,
-// and a redirect host.
+// and a redirect host, each deadline with a value of its own.
 fn configuration(listeners : String) : String =
     '{"listeners": [\{listeners}],\n'
         <> ' "root": "\{scratch}/site", "canonical-host": "localhost", "redirect-hosts": '
         <> '["www.localhost"],\n'
-        <> ' "timeouts": {"head": 5000, "idle": 60000, "write": 5000, "file": 5000},\n'
+        <> ' "timeouts": {"head": 10000, "idle": 60000, "write": 20000, "file": 30000},\n'
         <> ' "limits": {"request-line": 1024, "headers": 4096,\n'
         <> '            "connections": 8, "connections-per-address": 8},\n'
         <> ' "content-types": {}, "headers": {},\n'
@@ -650,7 +651,8 @@ type Cause = EndTold | PartEnded((Down) -> MainMsg)
 // the entry process waits and meets the cause: `living` listeners are then
 // ended by hand, one after the other, the sessions and the log do as given
 // once asked, and the last step is how the entry process ends, and the end's
-// reply where it was told the end.
+// reply where it was told the end. The first step begins with the lines
+// that stood on standard error by the time the sessions were told to stop.
 fn steps(cause : Cause,
          living : Int,
          asked : Asked) : Either(String, List(List(String))) receiving Part = {
@@ -671,18 +673,21 @@ fn steps(cause : Cause,
       | after 5000 -> Left("no entry process")
     };
     let ended = Down(process = Process.current(), reason = Returned, site = "");
-    let last = match cause {
-        EndTold -> {
-            let _ = spawn(fn() = send(me, EndAnswered(Address.call(entry, Terminated, 30000))));
-            2
-        }
-      | PartEnded(wrap) -> {
-            send(entry, wrap(ended));
-            1
-        }
-    };
-    let sessionsAsked = told(entry);
-    let first = taken(sessionsAsked, asked);
+    let #(#(last, sessionsAsked), captured) = Test.capture(fn() = {
+        let last = match cause {
+            EndTold -> {
+                let _ = spawn(fn() = send(me, EndAnswered(Address.call(entry, Terminated, 30000))));
+                2
+            }
+          | PartEnded(wrap) -> {
+                send(entry, wrap(ended));
+                1
+            }
+        };
+        #(last, told(entry))
+    });
+    let said = String.lines(String.fromUtf8Lossy(captured.stderr));
+    let first = said <> taken(sessionsAsked, asked);
     let second = taken(told(entry), asked);
     let early = List.flatMap(List.range(2, living), fn(_) = {
         send(entry, ListenerEnded(ended));
@@ -709,17 +714,24 @@ fn steps(cause : Cause,
     Right([first, second, early, third, List.sort(ends)])
 }
 
-// The steps of a server of two listeners, up to how its entry process ends.
-let stopped : List(List(String)) =
-    [["the sessions' stop"], ["a listener's stop", "a listener's stop"], [], ["the log's flush"]]
+// The steps of a server of two listeners, the lines said before the first
+// given, and the last how its entry process ends.
+fn stopped(said : List(String), ends : List(String)) : List(List(String)) =
+    [said <> ["the sessions' stop"],
+     ["a listener's stop", "a listener's stop"],
+     [],
+     ["the log's flush"],
+     ends]
 
 // design §2, *The end*: told of the end, the entry process stops the
 // sessions and waits for their answer, then tells every listener to stop and
 // waits for each that lives to end, then has the log write what it holds,
 // and then answers the end's reply; and where a part ends before the end was
-// told, it does the same, no reply answered, and exits with the status 1.
-// Each step is told once the one before it is answered, and not before:
-// nothing else is told by the time the entry process waits.
+// told, it says so first, which part and its reason, then does the same, no
+// reply answered, and exits with the status 1. Each step is told once the
+// one before it is answered, and not before: nothing else is told by the
+// time the entry process waits. The line stands on standard error by the
+// time the sessions are told to stop, and nothing is said after it.
 let stopsInOrder = Test.Case(name = "stops its parts in order", run = fn() = {
     let #(came, captured) =
         Test.capture(fn() =
@@ -728,13 +740,11 @@ let stopsInOrder = Test.Case(name = "stops its parts in order", run = fn() = {
                           steps(PartEnded(LogEnded), 2, Answers),
                           steps(PartEnded(SessionsEnded), 2, Answers)]);
     Test.equal(#(came, String.fromUtf8(captured.stderr)),
-               #([Right(stopped <> [["no status 1", "the end's reply Some(Unit)"]]),
-                  Right(stopped <> [["the status 1"]]),
-                  Right(stopped <> [["the status 1"]]),
-                  Right(stopped <> [["the status 1"]])],
-                 Some("a listener ended: Returned\n"
-                          <> "the access log ended: Returned\n"
-                          <> "the sessions ended: Returned\n")))
+               #([Right(stopped([], ["no status 1", "the end's reply Some(Unit)"])),
+                  Right(stopped(["a listener ended: Returned"], ["the status 1"])),
+                  Right(stopped(["the access log ended: Returned"], ["the status 1"])),
+                  Right(stopped(["the sessions ended: Returned"], ["the status 1"]))],
+                 Some("")))
 })
 
 // design §2, *The end*: the sessions, and the log, that end once asked and
@@ -744,7 +754,7 @@ let stopsInOrder = Test.Case(name = "stops its parts in order", run = fn() = {
 // is taken for the log's: it reaches no mailbox, and the entry process waits
 // on.
 let waitsForAnswerOrEnd = Test.Case(name = "waits for a part's answer or its end", run = fn() = {
-    let ended = Right(stopped <> [["no status 1", "the end's reply Some(Unit)"]]);
+    let ended = Right(stopped([], ["no status 1", "the end's reply Some(Unit)"]));
     Test.equal(List.map([Ends, AnswersAndEnds, EndsAndAnswers],
                         fn(asked) = steps(EndTold, 2, asked)),
                [ended, ended, ended])
@@ -806,8 +816,8 @@ fn endSessions(started : Started) : Unit =
 
 // design §2, *The end*: a listener, here by the end of its listening socket,
 // the access log or the sessions that ends before the end was told is a
-// failure of the program: the listeners are stopped, and say no socket
-// closed under them, the line says which part ended and why, and the status
+// failure of the program: the line says which part ended and why, the
+// listeners are stopped, and say no socket closed under them, and the status
 // is 1; and so it is where another part ends too, of which nothing is said.
 // The log and the sessions that so ended before they were asked are not
 // waited for, each alone and both.
@@ -848,6 +858,52 @@ let saysItsAddress = Test.Case(name = "says the address it listens on", run = fn
     Test.equal([afterPort(lineOf("127.0.0.1"), "listening on 127.0.0.1:"),
                 afterPort(lineOf("::1"), "listening on [::1]:")],
                [#(Right(Unit), Some(" (plain)\n")), #(Right(Unit), Some(" (plain)\n"))])
+})
+
+// design §4, §8: the access log appends within the file deadline: one of 0
+// milliseconds passes as each append begins (report Appendix E.0), so that
+// the entry is lost, and said, where any other deadline would write it.
+let logsWithinTheFileDeadline =
+    Test.Case(name = "appends the log within the file deadline", run = fn() = {
+        let #(result, captured) = Test.capture(fn() = {
+            let config <- Config.parse(configuration(plain(0)));
+            let started = startServer(Config.Config(..config, timeouts.file = 0));
+            let entry =
+                AccessLog.Entry(remote = "127.0.0.1",
+                                time = 0,
+                                request = None,
+                                status = 408,
+                                size = 20);
+            send(started.log, AccessLog.Append(entry));
+            stop(started, 1);
+            endProcess(Process.fromAddress(started.log));
+            Right(Unit)
+        });
+        Test.equal(#(result, String.fromUtf8(captured.stderr)),
+                   #(Right(Unit), Some("\{scratch}/access.log: timed out\n")))
+    })
+
+// design §9: the redirect listener's challenge site is its directory's
+// .well-known/acme-challenge with the configuration's content types, and
+// another listener has none.
+let typesChallenges = Test.Case(name = "types a challenge by the configuration", run = fn() = {
+    let text =
+        String.replace(configuration("\{plain(0)}, \{redirect}"),
+                       '"content-types": {}',
+                       '"content-types": {".key": "text/x-key"}');
+    let sites =
+        Either.map(Config.parse(text),
+                   fn(config) =
+                       List.map(config.listeners,
+                                fn(listener) =
+                                    Option.map(challenge(config, listener),
+                                               fn(site) =
+                                                   #(site.root,
+                                                     Map.get(site.contentTypes, ".key")))));
+    Test.equal(sites,
+               Right([None,
+                      Some(#(Path("\{scratch}/acme/.well-known/acme-challenge"),
+                             Some("text/x-key")))]))
 })
 
 // The response to a GET of the target naming the host, written to the
