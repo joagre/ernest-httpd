@@ -5,17 +5,9 @@ What remains to be built, in order, and the milestones done. Why anything is the
 ## Where we are
 
 - **Live:** release 0.8.0 serves Ernest's site at https://ernest-lang.org, with the shell, on `ern 0.17.2`, installed again under it by Ernest's session from the release archive on 2026-12-29 (the log's *0.8.0 live on 0.17.2*).
-- **Next:** milestone 10, Ernest's 1.0.0, below.
+- **Next:** release 1.0.0, published on 2026-12-31, goes live when Ernest's session deploys it, once `epx`, `matrix` and `libsodium` have released too. ernest-lang.org is mended by a setting meanwhile (the log's *A page's text has a bound*). What else comes stands under *Outside the milestones*, with what it waits on.
 - **Ernest:** floor 1.0.0, built against it from its release archive since 2026-12-31, and `http` 0.6.0. Lines 135 to 138 of the language feedback, Ernest's issues 207 to 210, are taken for 1.1.0 and change nothing here. 1.0.0 came straight after 0.17.2 and holds what was built for 0.18.0 (the log's *The rise to 1.0.0*).
 - **The site's deployment** is Ernest's since 2026-11-30, its `site/deploy/`, and the shell's cap read is its plan's item 185 (the log's *The split*).
-
-## Milestone 10: Ernest's 1.0.0
-
-The tag `v1.0.0` stands on `fbdbd24`. What remains, in order:
-
-1. **The push**, of `main` and `v1.0.0` with the release on GitHub, once Ernest's session has checked the commit, the tag and the archive and the user has said so. ernest-lang.org is mended by a setting meanwhile (the log's *A page's text has a bound*). Issue 3 is then closed, answered by design §13.
-2. **A line for Ernest**, once the release is out: the page of `Json.parse` does not say what a parse holds in memory.
-3. **ernest-lang.org's move to it**, which Ernest's session makes once `epx`, `matrix` and `libsodium` have released too.
 
 ## Outside the milestones
 
@@ -42,3 +34,4 @@ What comes when its condition does.
 | 7 | Ernest's 0.15.0: the template's v0.14.5 to v0.15.1, the rise to it with `Json.errorText`, `http` 0.3.0, the release review at `cef0069` and its two rounds, and release 0.6.0 | 2026-12-20 | the log's entries *The template's v0.14.5* to *Release 0.6.0* |
 | 8 | Ernest's 0.16.0: the rise to it with `http` 0.4.0, the template's v0.15.3, the release review at `57c42b4` and its two rounds, and release 0.7.0 | 2026-12-23 | the log's entries *The template's v0.15.3* to *Release 0.7.0 live* |
 | 9 | Ernest's 0.17.0 and 0.17.1: the rise to them with `http` 0.5.0, the template's v0.17.1, the full review at `9c129af` with its three builds and its two rounds, and release 0.8.0 | 2026-12-28 | the log's entries *The template's v0.17.0 and v0.17.1* to *Release 0.8.0 live* |
+| 10 | Ernest's 1.0.0: the rise to it with `http` 0.6.0, the promise of what a release keeps, the smoke test's line and answer, the release review at `bf06de7` with its two rounds, and release 1.0.0 | 2026-12-31 | the log's entries *The rise to 1.0.0* to *Release 1.0.0 published* |
