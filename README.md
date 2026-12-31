@@ -142,7 +142,7 @@ The site is the configuration's `root`, served as the design's §5 says. A direc
 
 A file's `Content-Type` comes from the built-in table, §5's *The table*, by its extension, whatever its case. The configuration's `content-types` adds to the table, and wins for an extension both name. An extension the table lacks, such as `.md` or `.mp4`, is served as `application/octet-stream` until it is added.
 
-Every file under the root is served, except under a name that begins with `.`, so nothing private stands there: a `tls` listener's key, the access log and the configuration stand outside it. The server refuses to start where the path of a key or of the access log leads under the root, and does not follow links to find out, nor look at the configuration's own path. Let nobody but the operator write there, since what stands there is the site's own word to its visitors. A file is served with `Last-Modified` and no `Cache-Control`, so a browser may show a page it holds without asking for it again, for a time of its own choosing. A reload asks.
+Every file under the root is served, except under a name that begins with `.`, so nothing private stands there: a `tls` listener's key, the access log and the configuration stand outside it. The same holds for the `.well-known/acme-challenge` that a redirect listener serves. The server refuses to start where the path of a key or of the access log leads under either, and does not follow links to find out, nor look at the configuration's own path. Let nobody but the operator write there, since what stands there is the site's own word to its visitors. A file is served with `Last-Modified` and no `Cache-Control`, so a browser may show a page it holds without asking for it again, for a time of its own choosing. A reload asks.
 
 `make run` serves the example site under `examples/site/`, its pages and its shell, on localhost; [`examples/README.md`](examples/README.md) says what it shows and how to try it.
 
@@ -230,11 +230,12 @@ WantedBy=multi-user.target
 From 1.0.0 on, a later release with the same major number keeps what you build on the server:
 
 - **The configuration.** Every member keeps its name and its meaning, and a new member is optional. A release may refuse a value that an earlier one took, but only where the server never did what the member says, or lost or exposed something. The release's note in [`CHANGES.md`](CHANGES.md) names each such value.
-- **The command line**, `ernest_httpd [--config-dir dir] config.json`.
-- **What other programs read.** The `listening on` lines and the lines of the access log keep their forms.
-- **The shell's client.** What the JavaScript module exports, and what it tells a page, stay as the design's §14, *The interface*, lists them.
+- **The command line**, `ernest_httpd [--config-dir dir] config.json`. A release may add an option.
+- **What other programs read.** The `listening on` lines and the lines of the access log stay as they are, with nothing added to a line.
+- **What a service manager's unit and its scripts use.** `make install` puts the server at `PREFIX/bin/ernest_httpd`. The server ends in order at the termination signal, and with the status 1, 2 or 127 where *What it writes* says so. A certificate and a key written over the old ones are served without a restart, and the access log is rotated by a rename.
+- **The shell's client.** What the JavaScript module exports, and what it tells a page, stay as the design's §14, *The interface*, lists them. A release may add to them.
 
-A release may add to each of these. Nothing else is promised. The words of an error, the names the modules export and the release of Ernest 1.x that the server needs may change in any release, so read its note before you move to it.
+Nothing else is promised. The words of an error, `make smoke`, the other files of an installation, the names the modules export and the release of Ernest 1.x that the server needs may change in any release, so read its note before you move to it.
 
 ## The documents
 

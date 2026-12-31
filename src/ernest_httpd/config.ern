@@ -65,9 +65,10 @@ export type Kind = Plain | Tls(certificate : Path, key : Path) | Redirect(acmeCh
 /// connection, for a write, and for a read or an append of the file system.
 export type Timeouts = Timeouts(head : Int, idle : Int, write : Int, file : Int)
 
-/// The limits: the most bytes of a request line and of the headers
-/// together, and the most connections open on one listener, in all and from
-/// one counted address.
+/// The limits: `requestLine`, the most bytes of a request line, and of each
+/// header's line too; `headers`, the most bytes of the headers together; and
+/// the most connections open on one listener, in all and from one counted
+/// address.
 export type Limits =
     Limits(requestLine : Int, headers : Int, connections : Int, connectionsPerAddress : Int)
 
@@ -471,29 +472,36 @@ fn isOrigin(text : String) : Bool =
       | _ -> false
     }
 
-// Whether the authority is an origin's, its scheme's own port given: a host
-// `host` reads, not empty, in lower case and with no `%`, with no port or one
-// of 1 to 65535 that is not the scheme's own, and nothing after it; so the
-// authority is what its host and its port write, an IPv6 address in its
-// brackets and the port in digits with no leading zero, as a browser
-// writes them.
+// Whether the authority is an origin's, its scheme's own port given: one a
+// browser can ask for, its host in lower case and its port, where it has
+// one, not the scheme's own, and nothing after it; so the authority is what
+// its host and its port write, an IPv6 address in its brackets and the port
+// in digits with no leading zero, as a browser writes them.
 fn isOriginAuthority(authority : String, own : Int) : Bool =
-    match Uri.parseAuthority(authority) {
-        Some(Uri.Authority(userinfo = None, =host, =port)) -> {
+    match browserAuthority(authority) {
+        Some(Uri.Authority(=host, =port)) -> {
             let bracketed = if String.contains(host, ":") then "[\{host}]" else host;
             let portText = match port {
                 Some(number) -> ":\{number}"
               | None -> ""
             };
-            !String.isEmpty(host)
-                && host == String.toAsciiLower(host)
-                && !String.contains(host, "%")
-                && isPort(port)
+            host == String.toAsciiLower(host)
                 && port != Some(own)
                 && authority == bracketed <> portText
         }
-      | _ ->
+      | None ->
             false
+    }
+
+// The authority a text writes, where it is one a browser can ask for: it
+// names no userinfo, its host is not empty and holds no `%`, which a browser
+// would have decoded, and its port is one a browser connects to, or none.
+fn browserAuthority(text : String) : Option(Uri.Authority) =
+    match Uri.parseAuthority(text) {
+        Some(Uri.Authority(userinfo = None, =host, =port) as authority) when !String.isEmpty(host)
+            && !String.contains(host, "%")
+            && isPort(port) -> Some(authority)
+      | _ -> None
     }
 
 // Whether an authority's port is one a browser connects to, or none.
@@ -508,7 +516,7 @@ fn isPort(port : Option(Int)) : Bool =
 //
 
 // The rules of the file system's, in the table's order: each listener's
-// files, the root, and the access log's directory and the log itself.
+// files, the root, and the access log.
 fn fileRules(config : Config, ms : Int) : Either(Error, Unit) = {
     let _ <- List.tryForEach(List.indexed(config.listeners), fn(#(index, listener)) = {
         let field = element("listeners", index);
@@ -524,13 +532,20 @@ fn fileRules(config : Config, ms : Int) : Either(Error, Unit) = {
                          member(field, "key"),
                          "be readable by the program's user alone",
                          pathValue(key));
-                outsideRoot(member(field, "key"), key, config.root)
+                let _ <- outsideRoot(member(field, "key"), key, config.root);
+                outsideChallenges(member(field, "key"), key, config.listeners)
             }
           | Redirect(=acmeChallenge) ->
                 directory(member(field, "acme-challenge"), acmeChallenge, ms)
         }
     });
     let _ <- directory("root", config.root, ms);
+    logRules(config, ms)
+}
+
+// The access log's rules of the file system's: its directory's, and then
+// those of the log itself.
+fn logRules(config : Config, ms : Int) : Either(Error, Unit) = {
     let log = config.accessLog;
     let parent = Option.withDefault(Path.parent(log), Path("."));
     let _ <-
@@ -549,8 +564,21 @@ fn fileRules(config : Config, ms : Int) : Either(Error, Unit) = {
              "access-log",
              "name neither a named pipe nor a socket",
              pathValue(log));
-    outsideRoot("access-log", log, config.root)
+    let _ <- outsideRoot("access-log", log, config.root);
+    let _ <- outsideChallenges("access-log", log, config.listeners);
+    rule(!List.any(List.flatMap(config.listeners, tlsFiles), fn(file) = isSame(log, file)),
+         "access-log",
+         "not be a listener's certificate or key",
+         pathValue(log))
 }
+
+// The files a listener reads for TLS, its certificate and its key; none of
+// a listener of another kind.
+fn tlsFiles(listener : Listener) : List(Path) =
+    match listener.kind {
+        Tls(=certificate, =key) -> [certificate, key]
+      | Plain or Redirect() -> []
+    }
 
 fn regularFile(field : String, path : Path, ms : Int) : Either(Error, Fs.Entry) =
     match Fs.stat(path, ms) {
@@ -594,10 +622,31 @@ fn endsInSeparator(path : Path) : Bool =
 fn outsideRoot(field : String, path : Path, root : Path) : Either(Error, Unit) =
     rule(!isUnder(path, root), field, "not stand under root", pathValue(path))
 
-// Whether the path stands under the root, the two compared as text, their
-// links not followed.
-fn isUnder(path : Path, root : Path) : Bool =
-    Option.isSome(Path.from(resolved(path), resolved(root)))
+// A path that stands under no challenge directory of the listeners', whose
+// files the redirect listeners serve (design §9).
+fn outsideChallenges(field : String,
+                     path : Path,
+                     listeners : List(Listener)) : Either(Error, Unit) = {
+    let isServed = fn(listener : Listener) = match listener.kind {
+        Redirect(=acmeChallenge) ->
+            isUnder(path, acmeChallenge <> Path(".well-known/acme-challenge"))
+      | Plain or Tls() ->
+            false
+    };
+    rule(!List.any(listeners, isServed),
+         field,
+         "not stand under what acme-challenge serves",
+         pathValue(path))
+}
+
+// Whether the path stands under the directory, the two compared as text,
+// their links not followed.
+fn isUnder(path : Path, dir : Path) : Bool =
+    Option.isSome(Path.from(resolved(path), resolved(dir)))
+
+// Whether the two paths are one, compared as `isUnder` compares them.
+fn isSame(path : Path, other : Path) : Bool =
+    resolved(path) == resolved(other)
 
 // The path made absolute from the working directory, each `.` dropped and
 // each `..` with the segment before it, where there is one after `/`, whose
@@ -734,15 +783,11 @@ fn redirectHost(field : String,
     Right(text)
 }
 
-// The host a host of the file names, `host`'s, which a browser can ask for:
-// it is not empty and holds no `%`, which a browser would have decoded, and
-// its port is one a browser connects to, or none.
+// The host a host of the file names, `host`'s, which a browser can ask for.
 fn configuredHost(field : String, text : String) : Either(Error, String) =
-    match Uri.parseAuthority(text) {
-        Some(Uri.Authority(userinfo = None, =host, =port)) when !String.isEmpty(host)
-            && !String.contains(host, "%")
-            && isPort(port) -> Right(host)
-      | _ -> Left(invalid(field, "be a host, with or without a port", Json.Text(text)))
+    match browserAuthority(text) {
+        Some(authority) -> Right(authority.host)
+      | None -> Left(invalid(field, "be a host, with or without a port", Json.Text(text)))
     }
 
 fn string(object : Map(String, Json.Value),
@@ -1490,7 +1535,10 @@ let scratchFiles : List(#(String, Option(String))) =
 // device.
 fn prepare() : Either(Io.Error, Unit) = {
     let _ <-
-        List.tryForEach(["site/log", "site-old", "acme"],
+        List.tryForEach(["site/log",
+                         "site-old",
+                         "site/.well-known/acme-challenge",
+                         "acme/.well-known/acme-challenge"],
                         fn(name) = Fs.makeDir(Path("\{scratch}/\{name}"), 5000));
     let _ <- List.tryForEach(["pipe", "site/pipe"], pipe);
     let _ <-
@@ -1503,6 +1551,13 @@ fn prepare() : Either(Io.Error, Unit) = {
                      #("closed.pem", 0o000),
                      #("site/key.pem", 0o600),
                      #("site-old/key.pem", 0o600),
+                     #("site/key-640.pem", 0o640),
+                     #("site/.well-known/acme-challenge/key.pem", 0o600),
+                     #("acme/key.pem", 0o600),
+                     #("acme/.well-known/key.pem", 0o600),
+                     #("acme/.well-known/acme-challenge/key.pem", 0o600),
+                     #("acme/.well-known/acme-challenge/key-640.pem", 0o640),
+                     #("acme/.well-known/acme-challenge/chain.pem", 0o644),
                      #("key-600.pem", 0o600),
                      #("key-400.pem", 0o400),
                      #("key-200.pem", 0o200),
@@ -1627,6 +1682,92 @@ let rootRows : List(Row) = {
      keyAndRoot("/", "\{scratch}/key-600.pem", true)]
 }
 
+// The row's configuration with changes made before the row's own.
+fn withChanges(changes : List(#(String, Option(String))), row : Row) : Row =
+    Row(..row, changes = changes <> row.changes)
+
+// A `tls` listener with the scratch directory's certificate and the key
+// named, and a `redirect` one with the directory named, as JSON.
+fn tlsJson(key : String) : String =
+    '{"kind": "tls", "address": "::1", "port": 443, "certificate": "\{scratch}/chain.pem", '
+        <> '"key": "\{scratch}/\{key}"}'
+
+fn redirectJson(dir : String) : String =
+    '{"kind": "redirect", "address": "::1", "port": 80, "acme-challenge": "\{scratch}/\{dir}"}'
+
+let challengeRule : String = "not stand under what acme-challenge serves"
+
+// The rows of `not stand under what acme-challenge serves`: a key and a log
+// under what the redirect listener serves, written plainly and with a `..`,
+// and elsewhere in its directory; the redirect listener after the `tls` one,
+// as the example has them, and before it; and one of two redirect
+// listeners, the second.
+let challengeRows : List(Row) = {
+    let key = "listeners[0].key";
+    let redirectFirst =
+        [#("listeners[0]", Some(redirectJson("acme"))),
+         #("listeners[1]", Some(tlsJson("key-600.pem")))];
+    let twoRedirects =
+        [#("listeners[1]", Some(redirectJson("site-old"))),
+         #("listeners[2]", Some(redirectJson("acme")))];
+    let served = "acme/.well-known/acme-challenge";
+    [breaksFile(key, "\{served}/key.pem", challengeRule),
+     breaksFile(key, "site/log/../../\{served}/key.pem", challengeRule),
+     breaksFile(key, "\{served}/../acme-challenge/key.pem", challengeRule),
+     keepsFile(key, "acme/key.pem"),
+     keepsFile(key, "acme/.well-known/key.pem"),
+     keepsFile(key, "\{served}/../key.pem"),
+     withChanges(redirectFirst, breaksFile("listeners[1].key", "\{served}/key.pem", challengeRule)),
+     withChanges(redirectFirst, keepsFile("listeners[1].key", "acme/key.pem")),
+     withChanges(twoRedirects, breaksFile(key, "\{served}/key.pem", challengeRule)),
+     breaksFile("access-log", "\{served}/access.log", challengeRule),
+     breaksFile("access-log", "site/log/../../\{served}/access.log", challengeRule),
+     keepsFile("access-log", "acme/access.log"),
+     keepsFile("access-log", "acme/.well-known/access.log"),
+     keepsFile("access-log", "\{served}/../access.log"),
+     withChanges(redirectFirst, breaksFile("access-log", "\{served}/access.log", challengeRule)),
+     withChanges(twoRedirects, breaksFile("access-log", "\{served}/access.log", challengeRule))]
+}
+
+let tlsFileRule : String = "not be a listener's certificate or key"
+
+// The rows of `not be a listener's certificate or key`: each of the two,
+// written as the listener writes it and otherwise, a later listener's, and
+// a file that is no listener's.
+let tlsFileRows : List(Row) = {
+    let absolute = Path.toString(Os.workingDirectory <> Path(scratch));
+    [breaksFile("access-log", "chain.pem", tlsFileRule),
+     breaksFile("access-log", "key-600.pem", tlsFileRule),
+     breaksFile("access-log", "./chain.pem", tlsFileRule),
+     breaksFile("access-log", "site/../key-600.pem", tlsFileRule),
+     breaks("access-log", '"\{absolute}/key-600.pem"', tlsFileRule),
+     withChanges([#("listeners[0].key", Some('"\{scratch}/acme/../key-600.pem"'))],
+                 breaksFile("access-log", "key-600.pem", tlsFileRule)),
+     keepsFile("access-log", "key-400.pem"),
+     withChanges([#("listeners[2]", Some(tlsJson("key-400.pem")))],
+                 breaksFile("access-log", "key-400.pem", tlsFileRule))]
+}
+
+// The rows of a field that breaks two of its rules, refused by the first in
+// the order design §4 writes them: a key's mode, the root, what
+// `acme-challenge` serves, here the root's own `.well-known/acme-challenge`,
+// and the listeners' files.
+let orderRows : List(Row) = {
+    let key = "listeners[0].key";
+    let keyRule = "be readable by the program's user alone";
+    let underRule = "not stand under root";
+    let served = "acme/.well-known/acme-challenge";
+    let challengeInRoot = [#("listeners[1].acme-challenge", Some('"\{scratch}/site"'))];
+    [breaksFile(key, "site/key-640.pem", keyRule),
+     breaksFile(key, "\{served}/key-640.pem", keyRule),
+     withChanges(challengeInRoot,
+                 breaksFile(key, "site/.well-known/acme-challenge/key.pem", underRule)),
+     withChanges(challengeInRoot,
+                 breaksFile("access-log", "site/.well-known/acme-challenge/access.log", underRule)),
+     withChanges([#("listeners[0].certificate", Some('"\{scratch}/\{served}/chain.pem"'))],
+                 breaksFile("access-log", "\{served}/chain.pem", challengeRule))]
+}
+
 // The text as `read` reads it, from a file under the scratch directory.
 fn readText(text : String) : Either(Error, Config) = {
     let file = Path("\{scratch}/config.json");
@@ -1639,10 +1780,13 @@ fn readText(text : String) : Either(Error, Config) = {
 let holdsTheFiles =
     Test.Case(name = "holds each rule of the file system's", run = fn() = match prepare() {
         Right(_) -> {
-            let inScratch =
-                fn(rows) =
-                    List.map(rows, fn(row) = Row(..row, changes = scratchFiles <> row.changes));
-            let rows = inScratch(List.flatMap(fileTable, fn(rows) = rows) <> rootRows);
+            let inScratch = fn(rows) = List.map(rows, fn(row) = withChanges(scratchFiles, row));
+            let rows =
+                inScratch(List.flatMap(fileTable, fn(rows) = rows)
+                              <> rootRows
+                              <> challengeRows
+                              <> tlsFileRows
+                              <> orderRows);
             let withHangup = List.map(rows, fn(row) = {
                 let hangup = breaks("shell.hangup", `0`, "be above 0");
                 Row(..hangup, changes = row.changes <> hangup.changes)

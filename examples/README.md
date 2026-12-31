@@ -42,7 +42,7 @@ A site over TLS has a `tls` listener among its `listeners`, with its certificate
   "key": "/etc/ernest-httpd/privkey.pem" }
 ```
 
-A redirect listener's `acme-challenge` names the directory that holds `.well-known/acme-challenge/`, the one certbot's `--webroot-path` is given. The key, the access log and the configuration stand outside `root`, since what is under it is served.
+A redirect listener's `acme-challenge` names the directory that holds `.well-known/acme-challenge/`, the one certbot's `--webroot-path` is given. The key, the access log and the configuration stand outside `root` and outside `.well-known/acme-challenge/`, since what is under either is served.
 
 A site with a `shell` has `frame-ancestors 'none'` in the `Content-Security-Policy` of its `headers`, as the example has. Without it a page of another site can hold the shell's page in a frame that its reader does not see, and what that reader types goes to the shell.
 

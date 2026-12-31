@@ -8,11 +8,8 @@ A line says what is decided for its finding: *build*, an agent's, *edit*, the se
 
 The configuration and the start:
 
-- K5, an `access-log` that is a listener's certificate or key is taken: build, a rule of §4.
-- C1-1, `limits.request-line` bounds each header line too, and nothing says so: edit, §4 and the page of `Config.Limits`.
-- C1-4, rules that no test holds, the deadlines swapped among them: build.
-- K9, §4 gives the shell's members no meaning: edit.
-- C1-9, a rule written twice: build, where one helper is shorter.
+- C1-1, no test holds that `limits.request-line` bounds each header's line: build, with the connection's.
+- C1-4, rules that no test holds, the deadlines swapped among them: build. The configuration's row is held.
 
 The connection, the listener and the site:
 
@@ -40,12 +37,11 @@ The names:
 
 The README and the defect form:
 
-- K7, whether the promise names the exit statuses, the stop at the signal and the installed paths: user.
 - C1-11, the defect form's placeholders: edit, at the release.
 
 Ernest's and `http`'s:
 
-- K15, K16, C1-12 to C1-15, C2-16, C2-17: each searched for on its tracker, then a line of `language_feedback.md` or dropped.
+- K16, C1-12, C1-15: each a line of `language_feedback.md` or dropped.
 
 ## The lists
 

@@ -9,9 +9,13 @@ ernest_httpd serves one static site, the files under a root, and, where its conf
 **What a release keeps.** From 1.0.0 on, a release keeps these as every earlier release with the same major number has them (report §11.9):
 
 - Each member of the configuration, §4, keeps its name and its meaning. A member added is optional. A value that was taken is refused only where the server under it never did what the member says, or lost or exposed something, and the release's note in `CHANGES.md` names it.
-- The command line, §2, §13, the `listening on` line, §2, the line of the access log, §8, and the client's interface, §14, stay.
+- The command line, §2, §13, and the client's interface, §14, stay, and a release may add to each.
+- The `listening on` line, §2, and the line of the access log, §8, stay as they are, and nothing is added to either.
+- The statuses 1, 2 and 127 keep their meanings, §2, §13, and the program ends in order at the host's termination signal, §2.
+- A pair written over a `tls` listener's files is served with no restart, §2, and the access log is rotated by a rename, §8.
+- `make install` puts the launcher in `PREFIX/bin/ernest_httpd`, §13.
 
-A release may add to each. Nothing else is promised: not the wording of an error, nor what the modules export, nor which release of Ernest 1.x the program needs.
+Nothing else is promised: not the wording of an error, nor the smoke test and the other files of an installation, nor what the modules export, nor which release of Ernest 1.x the program needs.
 
 ## 2. Processes
 
@@ -96,31 +100,31 @@ A string of the file, a member's name among them, breaks `hold no control charac
 | `listeners[i].kind` | a string | `be one of plain, tls and redirect` |
 | `listeners[i].address` | a string, an address or a name, which `Tcp.listen` looks up (E.18); an IPv6 address stands without brackets, `::1` | `not be empty` |
 | `listeners[i].port` | an integer | `be 0 to 65535` |
-| `listeners[i].certificate`, `listeners[i].key` | strings, paths, with `"tls"` alone | `name a regular file`; the certificate also `be readable`, which `read` reads it whole to check; the key also `be readable by the program's user alone`: its user is the program's and its mode has the bit `0o400` and none of the bits `0o077`; a key that is not the certificate's is refused as its listener starts, §2, `Tcp.listenTls` answering `key.pem: not the certificate's key` (E.18); the key also `not stand under root` |
+| `listeners[i].certificate`, `listeners[i].key` | strings, paths, with `"tls"` alone | `name a regular file`; the certificate also `be readable`, which `read` reads it whole to check; the key also `be readable by the program's user alone`: its user is the program's and its mode has the bit `0o400` and none of the bits `0o077`; a key that is not the certificate's is refused as its listener starts, §2, `Tcp.listenTls` answering `key.pem: not the certificate's key` (E.18); the key also `not stand under root` and `not stand under what acme-challenge serves` |
 | `listeners[i].acme-challenge` | a string, a path, with `"redirect"` alone | `name a directory` |
 | `root` | a string, a path | `name a directory` |
 | `canonical-host` | a string | `not be empty`, and `be a host, with or without a port`: a text `Config.host` reads, its host not empty and holding no `%`, its port, where it has one, 1 to 65535 |
 | `redirect-hosts` | an array of strings | each `not be empty`, `be a host, with or without a port`, as `canonical-host`, and `not be the canonical host`, compared as §9 compares hosts |
 | `timeouts.head`, `timeouts.idle`, `timeouts.write`, `timeouts.file` | integers, milliseconds: a request's head, an idle connection, a write, a file's piece among them, and a read or an append of the file system, a file's piece among them | each `be above 0` |
-| `limits.request-line`, `limits.headers` | integers, bytes | each `be above 0` |
+| `limits.request-line`, `limits.headers` | integers, bytes: the request line, and each header's line too, and the headers together | each `be above 0` |
 | `limits.connections`, `limits.connections-per-address` | integers, counts: the connections open on one listener, and those of them from one counted address, §7 | each `be above 0` |
 | `content-types` | an object of strings | each name `be a dot and an extension`, `.wasm`, the extension not empty and holding neither a dot nor `/`, and `not name an extension twice, whatever its case`; each value `not be empty` |
 | `headers` | an object of strings | each name `be a token`, RFC 9110's: letters, digits and ``!#$%&'*+-.^_`|~``, and `be none of Allow, Cache-Control, Connection, Content-Length, Content-Type, Date, Last-Modified, Location, Sec-WebSocket-Accept, Sec-WebSocket-Version, Set-Cookie, Transfer-Encoding and Upgrade`, compared in ASCII case, which the server writes itself, and `not name a header twice, whatever its case` |
-| `access-log` | a string, a path | `not be empty`, `stand in a directory that exists`, `name no directory`, as a path that ends in `/` does, `name neither a named pipe nor a socket`, which `Fs.append` refuses, and `not stand under root` |
+| `access-log` | a string, a path | `not be empty`, `stand in a directory that exists`, `name no directory`, as a path that ends in `/` does, `name neither a named pipe nor a socket`, which `Fs.append` refuses, `not stand under root`, `not stand under what acme-challenge serves`, and `not be a listener's certificate or key` |
 | `shell` | an object, or absent where no WebSocket is served | |
-| `shell.path` | a string | `begin with /` and `hold only ASCII letters, digits and - . _ ~ ! $ & ' ( ) * + , ; = : @ /` |
+| `shell.path` | a string, the WebSocket's path, §11 | `begin with /` and `hold only ASCII letters, digits and - . _ ~ ! $ & ' ( ) * + , ; = : @ /` |
 | `shell.client` | a string, the client's path, §14 | `begin with /` and `hold only ASCII letters, digits and - . _ ~ ! $ & ' ( ) * + , ; = : @ /`, as `shell.path`, and `not be shell.path` |
 | `shell.origins` | an array of strings, each as a browser writes `Origin`: `http://` or `https://`, then a host with or without a port that `Config.host` reads, in lower case and holding no `%`, its port, where it has one, 1 to 65535 and not its scheme's own, 80 for `http` and 443 for `https`, and nothing after it | `not be empty`; each `be an origin as a browser writes it, http:// or https://, a host in lower case, a port where it is not the scheme's own, and nothing after` |
-| `shell.command` | an array of strings | `not be empty`; the first is the program, and `not be empty` |
-| `shell.most-at-once` | an integer, a count | `be above 0` |
+| `shell.command` | an array of strings: the program a session runs and its arguments, §12 | `not be empty`; the first is the program, and `not be empty` |
+| `shell.most-at-once` | an integer, a count: the sessions that live at once, §12 | `be above 0` |
 | `shell.per-address` | an integer, a count: the sessions one counted address may have started, §12 | `be above 0` |
-| `shell.starts.count`, `shell.starts.within` | integers, a count and milliseconds | each `be above 0` |
-| `shell.lifetime`, `shell.warning`, `shell.message-limit` | integers, milliseconds, milliseconds and bytes | each `be above 0`, and the warning `be a multiple of 1000` and `be at most half the lifetime` |
+| `shell.starts.count`, `shell.starts.within` | integers, a count and milliseconds: the sessions one counted address may start within that time, §12 | each `be above 0` |
+| `shell.lifetime`, `shell.warning`, `shell.message-limit` | integers, milliseconds, milliseconds and bytes: how long a session lasts after its last key, extension or attach, how long before its end its page is warned, §12, and the most bytes of a client's message, §11, and of the keys held for a program, §12 | each `be above 0`, and the warning `be a multiple of 1000` and `be at most half the lifetime` |
 | `shell.hangup` | an integer, milliseconds: what a program has to exit after its terminal is hung up | `be above 0` |
 
 A field that breaks a rule is answered as `Invalid`, its `field` the field's name from the file's top, `listeners[0].port`, and its `rule` the rule's text as the table writes it. An object's member whose name holds a control character is answered first, `hold no control character` with the object's field, `the configuration` at the top, and the name as its value; then its members of no field, the first by its name's code points, a listener's after its kind; then the fields are checked in the table's order, a row's rules in the order it writes them, an array's elements in theirs and an object of strings' members by their names' code points, each name before its value, of two names that differ in case alone the second refused, each string's control characters before its rule, and the first rule broken is answered.
 
-`read` checks the rules of the file system's after every other, in the table's order. `not stand under root` is one of them, and compares the two paths as text, each made absolute from the working directory and its `.` and `..` resolved, and follows no link. The kind of what `access-log` names is read with links followed, and a path that names nothing yet, or whose kind the file system does not tell, breaks neither rule on it.
+`read` checks the rules of the file system's after every other, in the table's order. Three of them compare two paths as text, each made absolute from the working directory and its `.` and `..` resolved, and follow no link: `not stand under root`; `not stand under what acme-challenge serves`, which is `.well-known/acme-challenge` below any listener's `acme-challenge`, §9; and `not be a listener's certificate or key`. The kind of what `access-log` names is read with links followed, and a path that names nothing yet, or whose kind the file system does not tell, breaks neither rule on it.
 
 **The errors.** `read` answers `Unreadable(error)` where the file cannot be read, `Io.NotUtf8` among them, and `NotJson(error)` where its text is not one JSON value or names a member twice in one object. A byte-order mark at the text's start is passed over, as `Json.parse` passes over one (Appendix G.6).
 
