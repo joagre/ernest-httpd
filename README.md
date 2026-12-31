@@ -79,7 +79,8 @@ make run        # runs the example site through the launcher, bin/ernest_httpd, 
                 # no log directory
 make smoke      # the smoke test against a deployed site: HOST names its canonical host
                 # and CONFIG its configuration, which decides the checks:
-                # make smoke HOST=ernest-lang.org CONFIG=...; it needs a tls listener, a
+                # make smoke HOST=ernest-lang.org CONFIG=..., and where the configuration has
+                # a shell LINE= and ANSWER= too, as *Running* says; it needs a tls listener, a
                 # redirect listener, a redirect host and a certificate the system's bundle
                 # verifies, as the Smoke module's page, build/doc/ernest_httpd/smoke.md
                 # after make doc, says
@@ -115,13 +116,21 @@ bin/ernest_httpd [--config-dir dir] config.json
 
 Once `make install` has put it under a prefix, the installed `ernest_httpd` runs the same way, by its path or by a link to it. It runs the `ern` on `PATH`, or the one `ERN=path/to/ern` names, and ends with the status 127 where that one cannot be run, as *What it writes* says. `PREFIX/lib/ernest_httpd/VERSION` holds the release installed. An installed program runs only under the `ern` that built it. Another refuses the program, as 1.0.0 refuses an installation that 0.17.2 built, `compiled by ern 0.17.2, and this is ern 1.0.0; ern build compiles it again`. An installation does not hold the program's sources, so `ern build` compiles nothing there. After a change of `ern`, run `make install` again from the program's archive, which builds the program for the new one. In a checkout or an unpacked archive, run `make`.
 
-An installation runs the smoke test too, with no archive and from any directory. It takes the host and the configuration's path that `make smoke` takes, and reads a relative path from the directory you run it in:
+An installation runs the smoke test too, with no archive and from any directory. It takes the host and the configuration's path that `make smoke` takes, then the line and the answer below where there is a `shell`, and reads a relative path from the directory you run it in:
 
 ```
 ern run --package-dir PREFIX/lib/ernest_httpd PREFIX/lib/ernest_httpd/build/ernest_httpd/smoke.erc ernest-lang.org config.json
 ```
 
 `--package-dir` names the installation, where the package `http` stands; without it, `ern run` started elsewhere refuses the file, and names the option. It needs what `make smoke` needs, as the design's §13 says.
+
+Where the configuration has a `shell`, the smoke test types a line into it and looks for an answer in what the program writes. Only you know what your program answers, so you give both. For `ern shell`:
+
+```
+make smoke HOST=ernest-lang.org CONFIG=config.json LINE='1 + 2' ANSWER='3 : Int'
+```
+
+For a shell that runs `sh`, `LINE='expr 1200 + 34' ANSWER=1234` does. Write the answer as the screen shows it, since the test drops the colors before it looks. Choose one that the program does not write at its start, since the test passes at the first place it finds it. A line that holds its own answer is refused, since the terminal echoes the line. The answer has 15 seconds to come, the program's start among them.
 
 `--config-dir dir` makes the run a node, as *Running Ernest*, the deployment guide of the installation, says. The directory is made once, before the first run, by `ern config --config-dir dir --listen host:port`. There `host:port` is the node's own address, which its peers and an operator's shell dial. It takes a port of its own, not the port of one of the configuration's listeners. As a node the server writes its process number to `ernest.pid` in the directory, and `ern stop --config-dir dir` stops it. `ern reload --config-dir dir` has it read the node's `ernest.conf` again, and an operator's shell attaches to it, as the guide's *Looking in* says.
 

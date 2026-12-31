@@ -21,8 +21,11 @@
 #                 a library: has nothing to run, and says so
 #   make smoke    the smoke test against a deployed site: HOST names its
 #                 canonical host and CONFIG its configuration, which decides
-#                 the checks: make smoke HOST=ernest-lang.org
-#                 CONFIG=path/to/config.json
+#                 the checks; where the configuration has a shell, LINE is
+#                 the line typed into it and ANSWER what the shell's output
+#                 then holds, each passed on as it is written:
+#                 make smoke HOST=ernest-lang.org CONFIG=path/to/config.json
+#                 LINE='1 + 2' ANSWER='3 : Int'
 #   make lib      fills lib/: each package package.conf names unpacked there
 #                 from its archive by ern unpack, and then, in a checkout and
 #                 wherever erl/ stands, each Erlang application ERL_DEPS names
@@ -96,6 +99,10 @@ CONFIG     ?= examples/site/config.json
 # terminal and its access log's directory.
 RUN_ARGS    = $(CONFIG)
 RUN_NEEDS   = $(if $(filter $(abspath examples/site/config.json),$(abspath $(CONFIG))),xterm build/examples/site)
+# What make smoke types and looks for, kept from the environment of every
+# command: make would expand a $ in one given on its command line to put it
+# there, and so run a $(shell ...) in it.
+unexport LINE ANSWER
 
 # The ern on PATH, or ERN=path/to/ern, whose directory then stands first on
 # PATH for every target, so that whatever names ern by its name, a test or an
@@ -235,6 +242,13 @@ lib:
 
 # This program's own targets, make xterm and make smoke.
 .PHONY: xterm smoke
+
+# Whether LINE and ANSWER, which make smoke takes, are both given or neither
+# is: yes, or nothing. An empty one is not given.
+line_paired = $(if $(value LINE),$(if $(value ANSWER),yes),$(if $(value ANSWER),,yes))
+# The text of the variable $(1) as one word of the shell, as it was written:
+# make expands no $ in it, and the shell reads nothing in it.
+as_written = '$(subst ','\'',$(value $(1)))'
 
 # Each archive of XTERM, where its package's script is not in the site's
 # xterm/, fetched by curl into a file under build/, NAME-VERSION.tgz, and
@@ -400,13 +414,15 @@ build/examples/site:
 
 # The smoke test, design §13: Smoke's own compiled form run with the host
 # and the deployed configuration as its arguments, since ern run's --main
-# names a function of the file's own module alone. A missing HOST, or a
-# CONFIG not given, empty or make run's default, is refused before the
-# build.
-smoke: $(if $(and $(HOST),$(CONFIG),$(filter-out file,$(origin CONFIG))),all)
+# names a function of the file's own module alone, and with LINE and ANSWER
+# after them where both are given. A missing HOST, a CONFIG not given, empty
+# or make run's default, or one of LINE and ANSWER without the other, is
+# refused before the build.
+smoke: $(if $(and $(HOST),$(CONFIG),$(filter-out file,$(origin CONFIG)),$(line_paired)),all)
 	@test -n "$(HOST)" || { echo "HOST is required: make smoke HOST=ernest-lang.org CONFIG=path/to/config.json"; exit 1; }
 	@test -n "$(CONFIG)" && test "$(origin CONFIG)" != file || { echo "CONFIG is required: make smoke HOST=ernest-lang.org CONFIG=path/to/config.json"; exit 1; }
-	$(ERN) run $(RUN_LIBS) build/ernest_httpd/smoke.erc "$(HOST)" "$(CONFIG)"
+	@test -n "$(line_paired)" || { echo "LINE and ANSWER are given together: make smoke HOST=ernest-lang.org CONFIG=path/to/config.json LINE='1 + 2' ANSWER='3 : Int'"; exit 1; }
+	$(ERN) run $(RUN_LIBS) build/ernest_httpd/smoke.erc "$(HOST)" "$(CONFIG)"$(if $(value LINE), $(call as_written,LINE) $(call as_written,ANSWER))
 
 # The module pages, a CommonMark document for each module under build/doc/
 # at its module's path and their listing, build/doc/_index.md, and then the

@@ -6,14 +6,12 @@ What remains to be built, in order, and the milestones done. Why anything is the
 
 - **Live:** release 0.8.0 serves Ernest's site at https://ernest-lang.org, with the shell, on `ern 0.17.2`, installed again under it by Ernest's session from the release archive on 2026-12-29 (the log's *0.8.0 live on 0.17.2*).
 - **Next:** milestone 10, Ernest's 1.0.0, below.
-- **Ernest:** floor 1.0.0, built against it from its release archive since 2026-12-31, and `http` 0.6.0. Lines 135 and 136 of the language feedback, Ernest's issues 207 and 208, are taken for 1.1.0 and change nothing here. 1.0.0 came straight after 0.17.2 and holds what was built for 0.18.0 (the log's *The rise to 1.0.0*).
+- **Ernest:** floor 1.0.0, built against it from its release archive since 2026-12-31, and `http` 0.6.0. Lines 135 to 137 of the language feedback, Ernest's issues 207 to 209, are taken for 1.1.0 and change nothing here. 1.0.0 came straight after 0.17.2 and holds what was built for 0.18.0 (the log's *The rise to 1.0.0*).
 - **The site's deployment** is Ernest's since 2026-11-30, its `site/deploy/`, and the shell's cap read is its plan's item 185 (the log's *The split*).
 
 ## Milestone 10: Ernest's 1.0.0
 
-What remains is release 1.0.0, as [`release.md`](release.md) says, once the user has made a decision:
-
-- **Decision: the smoke test's line.** Whether an operator can give the smoke test the line it types into the shell and the text its answer holds, this repository's issue 3, and whether the release waits for it.
+What remains is release 1.0.0, as [`release.md`](release.md) says.
 
 ## Outside the milestones
 

@@ -1072,7 +1072,9 @@ let verifiesTheCertificate = Test.Case(name = "verifies a site's certificate", r
                                         redirectHost = "www.localhost",
                                         shell = Some(Smoke.Paths(path = "/shell",
                                                                  client = "/shell/client.js",
-                                                                 origin = "https://localhost"))));
+                                                                 origin = "https://localhost",
+                                                                 line = "1 + 2",
+                                                                 answer = "3 : Int"))));
         let came = List.map(checks, fn(check) = match check.run() {
             Right(Unit) ->
                 "ok"
@@ -1158,8 +1160,8 @@ fn described(socket : Address(Tcp.SocketMsg),
 // the smoke test's checks, run over plain HTTP against its two ports, for
 // its first redirect host, at its client's path and at its shell's path from
 // its shell's origin, each passed, `ern shell` the program its shell's check
-// types `1 + 2` to; and the access log holds the line of the root with its
-// query.
+// types `1 + 2` to and reads `3 : Int` from; and the access log holds the
+// line of the root with its query.
 let servesTheExample = Test.Case(name = "serves the example site", run = fn() = {
     let challengeTarget = "/.well-known/acme-challenge/LoqXcYV8q5ONbJQxbmR7SCTNo3tiAXDfowyjxAjEuX0";
     let result = {
@@ -1209,7 +1211,9 @@ let servesTheExample = Test.Case(name = "serves the example site", run = fn() = 
                                               fn(shell) =
                                                   Smoke.Paths(path = shell.path,
                                                               client = shell.client,
-                                                              origin = "http://localhost:8080")));
+                                                              origin = "http://localhost:8080",
+                                                              line = "1 + 2",
+                                                              answer = "3 : Int")));
         // each check that does not pass, its name and what came
         let failed = List.filterMap(Smoke.checks(deployed), fn(check) = match check.run() {
             Right(Unit) -> None

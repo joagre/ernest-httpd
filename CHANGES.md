@@ -16,8 +16,9 @@ Each release's note, newest first, from the first release on. Between releases, 
 - `make` takes an `ERN` that begins with `~`, `make ERN=~/opt/ernest/bin/ern`, from a shell that leaves the `~` in it, as zsh and dash do: §13.
 - `make install` and `make uninstall` take a `DESTDIR`, for one who builds a package: `make install DESTDIR=stage` puts the launcher at `stage/usr/local/bin/ernest_httpd`, and the staged installation runs from wherever it is moved. A `DESTDIR` was accepted without a word, and the installation went under `PREFIX` itself. One set in your environment now takes effect: §13.
 - `make` with no `ern` it can run says which release it needs, where Ernest is found and how to name another `ern`. It said `make: ern: No such file or directory`.
+- `make smoke` types the line you give into the shell and looks for the answer you give, `LINE='1 + 2' ANSWER='3 : Int'`, and needs both where the configuration has a `shell`. It typed `1 + 2` and looked for `3 : Int` whatever the shell ran, so it failed over a working shell that runs another program than `ern shell`. An installation's smoke test takes the two after the configuration's path. The answer has 15 seconds to come, where it had 5: §13.
 - The README says who may write in the directories of the certificate, the key and the access log: *Under a service manager*.
-- A program that calls the modules: `AccessLog.Flush` and `Sessions.Stop` carry an `Address(Unit)`, to which `Unit` is sent, where they carried a `Reply(Unit)`; and `Shell.ReaderMsg` has no `ShellEnded`, `Session.ReaderMsg` no `ReaderSessionEnded` and `Session.WriterMsg` no `WriterSessionEnded`: §8, §11, §12.
+- A program that calls the modules: `AccessLog.Flush` and `Sessions.Stop` carry an `Address(Unit)`, to which `Unit` is sent, where they carried a `Reply(Unit)`; and `Shell.ReaderMsg` has no `ShellEnded`, `Session.ReaderMsg` no `ReaderSessionEnded` and `Session.WriterMsg` no `WriterSessionEnded`; and `Smoke.Paths` has a `line` and an `answer`: §8, §11, §12, §13.
 
 ## 0.8.0, 2026-12-28
 
