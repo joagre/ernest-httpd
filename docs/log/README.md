@@ -4,6 +4,8 @@ The dated rationale for the design and the plan, newest last, and what was rejec
 
 ## Index
 
+**2026-12-31.** [The rise to 1.0.0](2026-12-31.md#the-rise-to-100)
+
 **2026-12-29.** [The rise to 0.17.2](2026-12-29.md#the-rise-to-0172); [0.8.0 live on 0.17.2](2026-12-29.md#080-live-on-0172)
 
 **2026-12-28.** [The template's v0.17.0 and v0.17.1](2026-12-28.md#the-templates-v0170-and-v0171); [The rise to 0.17.0 and http 0.5.0](2026-12-28.md#the-rise-to-0170-and-http-050); [The header count and the listener's own file](2026-12-28.md#the-header-count-and-the-listeners-own-file); [The full review at 9c129af](2026-12-28.md#the-full-review-at-9c129af); [The shell's build](2026-12-28.md#the-shells-build); [The connection's build](2026-12-28.md#the-connections-build); [The configuration's build](2026-12-28.md#the-configurations-build); [Release 0.8.0](2026-12-28.md#release-080); [The round of 0.8.0](2026-12-28.md#the-round-of-080); [The second round of 0.8.0](2026-12-28.md#the-second-round-of-080); [Release 0.8.0 tagged](2026-12-28.md#release-080-tagged); [Release 0.8.0 published](2026-12-28.md#release-080-published); [Release 0.8.0 live](2026-12-28.md#release-080-live); [The template's v0.17.2](2026-12-28.md#the-templates-v0172); [Ernest's verdicts on issues 171 to 185](2026-12-28.md#ernests-verdicts-on-issues-171-to-185); [The template's v0.17.3](2026-12-28.md#the-templates-v0173)

@@ -14,7 +14,7 @@ body:
     attributes:
       label: ern --version
       description: What `ern --version` prints.
-      placeholder: ern 0.17.2
+      placeholder: ern 1.0.0
     validations:
       required: true
   - type: input

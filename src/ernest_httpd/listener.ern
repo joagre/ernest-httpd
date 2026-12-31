@@ -28,6 +28,14 @@
 //! to close with 1001, as a session tells its shell, and returns once
 //! every connection has ended.
 
+use ErnestHttpd.AccessLog
+use ErnestHttpd.Config
+use ErnestHttpd.Connection
+use ErnestHttpd.Remote
+use ErnestHttpd.Session
+use ErnestHttpd.Shell
+use ErnestHttpd.Smoke
+
 //
 // Types
 //
@@ -305,7 +313,7 @@ fn configuration(idle : Int, connections : Int, perAddress : Int) : String =
 // listener, without sessions; the test's process is its log.
 fn serverOf(config : Config.Config) : Connection.Server receiving Seen =
     Connection.Server(=config,
-                      site = Static.site(config.root, config.contentTypes),
+                      site = ErnestHttpd.Static.site(config.root, config.contentTypes),
                       challenge = None,
                       log = adapted(self(), Logged),
                       sessions = None)
@@ -546,16 +554,10 @@ fn tlsListening() : Either(Io.Error, Address(Tcp.ListenerMsg)) = {
     Tcp.listenTls("127.0.0.1", 0, certificateFile, keyFile)
 }
 
-// The listener's key written over, and what the host holds of each file it
-// has read for TLS dropped, so that the next handshake reads the key, which
-// the host looks at again only every 2 minutes (Appendix E.18).
-fn keyWrittenOver(text : String) : Either(String, Unit) = {
-    let _ <- Either.mapLeft(Fs.write(keyFile, String.toUtf8(text), 5000), Io.errorText);
-    Right(forgetTlsFiles())
-}
-
-foreign fn forgetTlsFiles() : Unit =
-    "ssl:clear_pem_cache/0"
+// The listener's key written over, which the next handshake reads
+// (Appendix E.18).
+fn keyWrittenOver(text : String) : Either(String, Unit) =
+    Either.mapLeft(Fs.write(keyFile, String.toUtf8(text), 5000), Io.errorText)
 
 // design §2, §6, §7: each handshake that fails over the listener's own key,
 // written over with a text that holds none once the listener listens, is

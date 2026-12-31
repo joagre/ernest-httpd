@@ -41,6 +41,9 @@
 //! // => Right(ErnestHttpd.Hosts.Answered(#(Http.Response(version = Http.Version(major = 1, minor = 1), status = 301, headers = [Http.Header(name = "Location", value = "https://ernest-lang.org/docs?page=2")]), ErnestHttpd.Static.Whole(<<>>))))
 //! ```
 
+use ErnestHttpd.Config
+use ErnestHttpd.Static
+
 //
 // Types
 //

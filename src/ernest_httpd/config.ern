@@ -295,10 +295,10 @@ fn contentTypes(top : Map(String, Json.Value)) : Either(Error, Map(String, Strin
 // Appendix E.14).
 fn isExtension(name : String) : Bool =
     match String.toList(name) {
-        '.' :: extension ->
+        $. :: extension ->
             !List.isEmpty(extension)
-                && !List.contains(extension, '.')
-                && !List.contains(extension, '/')
+                && !List.contains(extension, $.)
+                && !List.contains(extension, $/)
       | _ ->
             false
     }
@@ -445,7 +445,7 @@ fn shellPath(shell : Map(String, Json.Value), name : String) : Either(Error, Str
     let field = member("shell", name);
     let text <- string(shell, "shell", name);
     let chars = String.toList(text);
-    let _ <- rule(List.get(chars, 0) == Some('/'), field, "begin with /", Json.Text(text));
+    let _ <- rule(List.get(chars, 0) == Some($/), field, "begin with /", Json.Text(text));
     let _ <-
         rule(List.all(chars, isPathChar),
              field,
@@ -586,7 +586,7 @@ fn isDirectory(path : Path, ms : Int) : Bool =
 // it names a directory, there or not, and no file is appended to by it
 // (report Appendix E.17).
 fn endsInSeparator(path : Path) : Bool =
-    List.last(String.toList(Path.toString(path))) == Some('/')
+    List.last(String.toList(Path.toString(path))) == Some($/)
 
 // A path that does not stand under the root, whose files the site serves.
 fn outsideRoot(field : String, path : Path, root : Path) : Either(Error, Unit) =
@@ -1483,7 +1483,7 @@ let writesJsonErrors =
                                | Right(_) -> "read"
                              }),
                              ["is not JSON: unexpected end of the text",
-                              "is not JSON: unexpected 'o' at line 1, column 2",
+                              'is not JSON: unexpected "o" at line 1, column 2',
                               "is not JSON: unexpected `1E400` at line 1, column 2"]))
 
 // The scratch directory the tests of `read` write under.

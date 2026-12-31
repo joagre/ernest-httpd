@@ -32,6 +32,15 @@
 //! bin/ernest_httpd examples/site/config.json
 //! ```
 
+use ErnestHttpd.AccessLog
+use ErnestHttpd.Config
+use ErnestHttpd.Connection
+use ErnestHttpd.Listener
+use ErnestHttpd.Sessions
+use ErnestHttpd.Smoke
+use ErnestHttpd.Static
+use ErnestHttpd.WebSocket
+
 //
 // Types
 //

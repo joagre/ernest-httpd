@@ -73,6 +73,9 @@
 //!
 //! which runs `ern run build/ernest_httpd/smoke.erc ernest-lang.org path/to/config.json`.
 
+use ErnestHttpd.Config
+use ErnestHttpd.WebSocket
+
 //
 // Types
 //

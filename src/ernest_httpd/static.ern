@@ -107,7 +107,7 @@ export let piece : Int = 65536
 /// // => #(Some("text/plain"), Some("text/css; charset=utf-8"))
 /// ```
 export fn site(root : Path, contentTypes : Map(String, String)) : Site =
-    Site(=root, contentTypes = Map.merge(Static.contentTypes, contentTypes))
+    Site(=root, contentTypes = Map.merge(ErnestHttpd.Static.contentTypes, contentTypes))
 
 //
 // Serving
@@ -256,7 +256,7 @@ fn get(site : Site, request : Http.Request, ms : Int) : Response =
 // two would begin a host's name, then `?` and the query where the target
 // has one.
 fn location(targetPath : String, query : Option(String)) : String = {
-    let #(_, rest) = List.splitWhile(String.toList(targetPath), fn(char) = char == '/');
+    let #(_, rest) = List.splitWhile(String.toList(targetPath), fn(char) = char == $/);
     "/" <> String.fromList(rest) <> "/" <> queried(query)
 }
 
@@ -392,7 +392,7 @@ fn escapedChar(char : Char) : String =
 // Whether the character is one ern escapes in a path: a control or a format
 // character, or the line or the paragraph separator.
 fn isEscaped(char : Char) : Bool =
-    Char.isControl(char) || Char.isFormat(char) || char == '\u{2028}' || char == '\u{2029}'
+    Char.isControl(char) || Char.isFormat(char) || char == $\u{2028} || char == $\u{2029}
 
 //
 // The target
@@ -437,7 +437,7 @@ fn isControl(char : Char) : Bool = {
 // or not.
 fn beginsWithDot(segment : String) : Bool =
     match String.toList(segment) {
-        '.' :: _ -> true
+        $. :: _ -> true
       | _ -> false
     }
 

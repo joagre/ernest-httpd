@@ -33,6 +33,12 @@
 //! expired, 4002 another shell took it over, 4003 no session was to be had
 //! and 4004 it was stopped, or a code of RFC 6455's.
 
+use ErnestHttpd.Config
+use ErnestHttpd.Session
+use ErnestHttpd.Sessions
+use ErnestHttpd.Smoke
+use ErnestHttpd.WebSocket
+
 //
 // Types
 //
@@ -962,8 +968,10 @@ fn opened(sessions : Sessions.Sessions,
         let _ <- Tcp.write(socket, request <> beyond, 5000);
         let #(response, rest) <-
             Either.mapLeft(Http.readResponse(socket, <<>>, Http.defaultLimits, 5000),
-                           fn(_) = Io.Invalid);
-        let decoded <- Either.mapLeft(WebSocket.decode(serverDecoder(), rest), fn(_) = Io.Invalid);
+                           fn(error) = Io.Invalid(Http.socketErrorText(error)));
+        let decoded <-
+            Either.mapLeft(WebSocket.decode(serverDecoder(), rest),
+                           fn(error) = Io.Invalid(Io.show(error)));
         let #(messages, decoder) = decoded;
         if response.status == 101 then
             Right(Client(=socket, =decoder, pending = messages))
@@ -1289,7 +1297,7 @@ fn drained(client : Client, count : Int) : Either(Io.Error, Client) =
         else {
             let decoded <-
                 Either.mapLeft(WebSocket.decode(client.decoder, Bytes.slice(bytes, count, size)),
-                               fn(_) = Io.Invalid);
+                               fn(error) = Io.Invalid(Io.show(error)));
             let #(messages, decoder) = decoded;
             Right(Client(..client, =decoder, pending = client.pending <> messages))
         }

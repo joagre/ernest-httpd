@@ -36,6 +36,9 @@
 //! address once each has ended; after it every attach is told `Unavailable`,
 //! and a second `Stop` is answered at once.
 
+use ErnestHttpd.Config
+use ErnestHttpd.Session
+
 //
 // Types
 //
@@ -153,7 +156,7 @@ fn admitted(held : Held,
             remote : String,
             size : Terminal.Size,
             shell : Address(Session.Told)) : Held receiving SessionsMsg = {
-    let address = Remote.counted(remote);
+    let address = ErnestHttpd.Remote.counted(remote);
     let now = Clock.monotonic();
     let window = now - held.shell.starts.within;
     let made =

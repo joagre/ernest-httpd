@@ -34,6 +34,16 @@
 //! 101, which the program's end closes with 1001, while the end ends every
 //! other connection where it stands.
 
+use ErnestHttpd.AccessLog
+use ErnestHttpd.Client
+use ErnestHttpd.Config
+use ErnestHttpd.Hosts
+use ErnestHttpd.Sessions
+use ErnestHttpd.Shell
+use ErnestHttpd.Smoke
+use ErnestHttpd.Static
+use ErnestHttpd.WebSocket
+
 //
 // Types
 //

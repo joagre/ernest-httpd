@@ -41,6 +41,10 @@
 //! // => #(200, [Http.Header(name = "Content-Type", value = "text/javascript; charset=utf-8"), Http.Header(name = "Cache-Control", value = "no-store")])
 //! ```
 
+use ErnestHttpd.Config
+use ErnestHttpd.Smoke
+use ErnestHttpd.Static
+
 //
 // Serving
 //

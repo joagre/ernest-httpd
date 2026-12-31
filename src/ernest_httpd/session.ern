@@ -54,6 +54,8 @@
 //! way answers `Left(Closed)`, and the reader then returns, and the writer
 //! drops the write and returns at the end.
 
+use ErnestHttpd.Config
+
 //
 // Types
 //

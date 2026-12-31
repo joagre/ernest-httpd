@@ -5,15 +5,26 @@ What remains to be built, in order, and the milestones done. Why anything is the
 ## Where we are
 
 - **Live:** release 0.8.0 serves Ernest's site at https://ernest-lang.org, with the shell, on `ern 0.17.2`, installed again under it by Ernest's session from the release archive on 2026-12-29 (the log's *0.8.0 live on 0.17.2*).
-- **Next:** the next release goes out when Ernest's 0.18.0 is out, and takes what `CHANGES.md` holds by then. Until then nothing is planned but what stands under *Outside the milestones*.
-- **Ernest:** floor 0.17.2, built against it from its release archive since 2026-12-29, and `http` 0.5.0. The lines of the language feedback wait on Ernest's issues 172, 173, 175 and 180, for its 0.18.0, where they are still to be decided, and on issue 200.
+- **Next:** milestone 10, Ernest's 1.0.0, below.
+- **Ernest:** floor 1.0.0, built against it from its release archive since 2026-12-31, and `http` 0.6.0. 1.0.0 came straight after 0.17.2 and holds what was built for 0.18.0 (the log's *The rise to 1.0.0*).
 - **The site's deployment** is Ernest's since 2026-11-30, its `site/deploy/`, and the shell's cap read is its plan's item 185 (the log's *The split*).
+
+## Milestone 10: Ernest's 1.0.0
+
+The rise is made. What remains, in order:
+
+1. **Ernest's answers taken.** `Process.spawnOwned` in place of the reader's and the writer's monitor of their owner (Ernest's issue 175), `Fs.Device` where the start checks the access log (180), and the end's wait for a part in a process of its own (200). Lines 123, 128 and 134 of the language feedback go with it.
+2. **The style.** The sources read against the `guide/style.md` of 1.0.0: a chain of `<>` that holds a string between quotes is one interpolation, and a string that holds a `"` and no `'` stands between single quotes.
+3. **The release**, as [`release.md`](release.md) says, once the user has made the two decisions.
+
+- **Decision: the release's number.** From 1.0.0 on, a program's version promises what its own documents say (report §11.9). A release 1.0.0 therefore needs documents that say what an operator can count on from one release to the next.
+- **Decision: the smoke test's line.** Whether an operator can give the smoke test the line it types into the shell and the text its answer holds, this repository's issue 3, and whether the release waits for it.
 
 ## Outside the milestones
 
 What comes when its condition does.
 
-**Ernest's answers.** When a release answers a line, the program takes the answer in place of its own (the log's *The lines and the known issues read* and *Ernest's verdicts on issues 2 to 12*). The rise to 0.18.0 takes its answers to issues 172, 173, 175 and 180, and reads each match of `Io.Closed` against its new `Io.Truncated` (the log's *0.8.0 live on 0.17.2*).
+**Ernest's answers.** When a release answers a line, the program takes the answer in place of its own (the log's *The lines and the known issues read* and *Ernest's verdicts on issues 2 to 12*).
 
 **Ernest's site.** Design §11's messages stay as Ernest's site speaks them, and a change to them is told to Ernest's session before it is built.
 
