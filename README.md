@@ -64,7 +64,7 @@ The `curl` line fetches the one package the program loads, `http`, whose digest 
 
 It needs [Ernest](https://ernest-lang.org) on your `PATH`: the release this repository's `package.conf` names, or a later one with the same major number. A release with a higher major number may refuse the program or change what it does: use it once a release of the program names it. `ERN=path/to/ern make` names another `ern`, and its directory stands first on `PATH` for everything the build starts. In a checkout, `make test`, `make install`, `make format` and `make release` need git too. `make release` needs `sha256sum`, and so does `make run` of the example, from a checkout or an unpacked archive.
 
-`ERN=` reaches the build and the launcher. The tests and the example's shell run `ern` by its name, from `PATH`, and so find the file `ERN` names only where that file is called `ern`. For a file of another name, make a link called `ern` to it, and name the link with `ERN=`. An Ernest installed under a prefix of your own, by `make install PREFIX=<prefix>` in its unpacked archive, builds the program with `ERN=<prefix>/bin/ern make`. `make test` needs Chromium too, `chromium` on `PATH`, Debian's package of that name, since the client's test runs the client in it.
+`ERN=` reaches the build and the launcher. The tests and the example's shell run `ern` by its name, from `PATH`. They therefore reach the file that `ERN` names only if it is called `ern`. For a file of another name, make a link called `ern` to it, and name the link with `ERN=`. An Ernest installed under a prefix of your own, by `make install PREFIX=<prefix>` in its unpacked archive, builds the program with `ERN=<prefix>/bin/ern make`. `make test` needs Chromium too, `chromium` on `PATH`, Debian's package of that name, since the client's test runs the client in it.
 
 ```
 make            # builds the program
@@ -116,10 +116,10 @@ bin/ernest_httpd [--config-dir dir] config.json
 
 Once `make install` has put it under a prefix, the installed `ernest_httpd` runs the same way, by its path or by a link to it. It runs the `ern` on `PATH`, or the one `ERN=path/to/ern` names, and ends with the status 127 where that one cannot be run, as *What it writes* says. `PREFIX/lib/ernest_httpd/VERSION` holds the release installed. An installed program runs only under the `ern` that built it. Another refuses the program, as 1.0.0 refuses an installation that 0.17.2 built, `compiled by ern 0.17.2, and this is ern 1.0.0; ern build compiles it again`. An installation does not hold the program's sources, so `ern build` compiles nothing there. After a change of `ern`, run `make install` again from the program's archive, which builds the program for the new one. In a checkout or an unpacked archive, run `make`.
 
-An installation runs the smoke test too, with no archive and from any directory. It takes the host and the configuration's path that `make smoke` takes, then the line and the answer below where there is a `shell`, and reads a relative path from the directory you run it in:
+An installation runs the smoke test too, with no archive and from any directory. It takes what `make smoke` takes, in this order: the host, the configuration's path, and, where the configuration has a `shell`, the line and the answer that the next paragraphs explain. It reads a relative path from the directory you run it in:
 
 ```
-ern run --package-dir PREFIX/lib/ernest_httpd PREFIX/lib/ernest_httpd/build/ernest_httpd/smoke.erc ernest-lang.org config.json
+ern run --package-dir PREFIX/lib/ernest_httpd PREFIX/lib/ernest_httpd/build/ernest_httpd/smoke.erc ernest-lang.org config.json '1 + 2' '3 : Int'
 ```
 
 `--package-dir` names the installation, where the package `http` stands; without it, `ern run` started elsewhere refuses the file, and names the option. It needs what `make smoke` needs, as the design's §13 says.
@@ -142,7 +142,7 @@ The site is the configuration's `root`, served as the design's §5 says. A direc
 
 A file's `Content-Type` comes from the built-in table, §5's *The table*, by its extension, whatever its case. The configuration's `content-types` adds to the table, and wins for an extension both name. An extension the table lacks, such as `.md` or `.mp4`, is served as `application/octet-stream` until it is added.
 
-Every other file under the root is served, so nothing private stands there: a `tls` listener's key, the access log and the configuration stand outside it. The server refuses to start where the path of a key or of the access log leads under the root, and does not follow links to find out, nor look at the configuration's own path. Let nobody but the operator write there, since what stands there is the site's own word to its visitors. A file is served with `Last-Modified` and no `Cache-Control`, so a browser may show a page it holds without asking for it again, for a time of its own choosing. A reload asks.
+Every file under the root is served, except under a name that begins with `.`, so nothing private stands there: a `tls` listener's key, the access log and the configuration stand outside it. The server refuses to start where the path of a key or of the access log leads under the root, and does not follow links to find out, nor look at the configuration's own path. Let nobody but the operator write there, since what stands there is the site's own word to its visitors. A file is served with `Last-Modified` and no `Cache-Control`, so a browser may show a page it holds without asking for it again, for a time of its own choosing. A reload asks.
 
 `make run` serves the example site under `examples/site/`, its pages and its shell, on localhost; [`examples/README.md`](examples/README.md) says what it shows and how to try it.
 
@@ -157,7 +157,8 @@ Standard output has the `listening on` lines, one for each listener, `listening 
   - `ernest_httpd: not built: make -C ` and the directory that builds it, with the status 1;
   - `ernest_httpd: --config-dir takes a directory: ernest_httpd --config-dir dir [argument]...`, with the status 2;
   - `ern run: ` and its refusal, with the status 1, where the node's directory is not there or another `ern` built the program;
-- `usage: ernest_httpd [--config-dir dir] config.json`, with the status 2, and the configuration's path, `: ` and why it is refused, with the status 1;
+- `usage: ernest_httpd [--config-dir dir] config.json`, with the status 2;
+- the configuration's path, `: ` and why the configuration is refused, with the status 1;
 - `cannot listen on 127.0.0.1:8080: ` and the error, and `a listener ended: `, `the access log ended: ` or `the sessions ended: ` and the reason, each with the status 1;
 - `cannot accept: ` and the error, the listener trying again a second later;
 - `a handshake failed: `, the path of a `tls` listener's certificate or key, `: ` and why, for each handshake that fails over that file, as after a renewal that left a file the server cannot read;
@@ -174,25 +175,50 @@ Ernest writes lines of its own there, as *Running Ernest*'s §7 says:
 - a fault's line with its trace beneath it, as when a session's reader faults, which closes the session with 1011;
 - where the server runs as a node, the node's own `listening on` line at the start, which gives the node's address and no kind after it, and at a reload `ernest.conf was read again`.
 
-Where standard error is neither a terminal nor systemd's journal, the stream `JOURNAL_STREAM` names, each line begins with its time. Ernest's lines and the server's alike begin so, but not the launcher's or the two refusals before the server starts. The design's §2, §5, §6, §7, §8, §12 and §13 own the exact forms.
+Each line, Ernest's and the server's alike, begins with its time where standard error is a file or a pipe. It does not at a terminal or in systemd's journal, which the variable `JOURNAL_STREAM` tells of. The launcher's lines and the two refusals before the server starts never do. The design's §2, §5, §6, §7, §8, §12 and §13 own the exact forms.
 
 ### Under a service manager
 
-The server runs in the foreground and is left to the operating system's service manager. *Running Ernest*'s *Under a service manager* says how any node runs there, and what a stop, a reload and the exit status mean there. What the server adds:
+The server runs in the foreground and is left to the operating system's service manager. *Running Ernest*'s *Under a service manager* says how any node runs there, and what a stop, a reload and the exit status mean there. This unit for systemd, `/etc/systemd/system/ernest-httpd.service`, runs an installation under `/usr/local` as the user `httpd`, with its configuration, its site and its log under `/srv/httpd`:
 
-- **Open files.** The server holds some 20 open files of its own. A connection holds one, or two in all while it is sent a file, or three in all where it is a shell. Give the process more than the sum, by systemd's `LimitNOFILE=`. For the example's two listeners of 1024 connections each, all of them downloads, the sum is some 4120, and 8192 leaves room. A host's usual limit is 1024, and a server that reaches it accepts nobody until connections end.
+```ini
+[Unit]
+Description=ernest_httpd
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=httpd
+ExecStart=/usr/local/bin/ernest_httpd config.json
+WorkingDirectory=/srv/httpd
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+KillMode=mixed
+TimeoutStopSec=220
+Restart=on-failure
+LimitNOFILE=8192
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target
+```
+
+`PATH` names the directories of `ern`, of the `erl` that `ern` runs, and of the program that `shell.command` names. For an `ern` under another name or outside `PATH`, add `Environment=ERN=/path/to/ern`. What the server adds to the guide's section:
+
+- **Open files.** The server holds some 20 open files of its own. A connection holds one, or two in all while it is sent a file, or three in all where it is a shell. Give the process more than the sum, by systemd's `LimitNOFILE=`. For the example's two listeners of 1024 connections each, all of them downloads, the sum is some 4120, and 8192 leaves room. A machine's usual limit for a process is 1024, and a server that reaches it accepts nobody until connections end.
 - **The directory.** The configuration's path and the relative paths in it are read from the directory the server starts in, systemd's `WorkingDirectory=`.
 - **The process.** The launcher becomes the server's process, Erlang's `beam.smp`, whose command line names `build/ernest_httpd.erc`. It is the service manager's main process and a shell's `$!`, and `pgrep -f ernest_httpd.erc` finds it, with every other server of the program on the machine. A node's number is also in its directory's `ernest.pid`.
-- **The stop.** At the termination signal the server ends its sessions, then its listeners, and writes what its access log holds, as the design's §2, *The end*, says. It then ends by the signal, which systemd counts as a clean stop. It waits for no response: each under way is cut where it stands, its client reading what the operating system already held for it. Send the signal to the server alone, systemd's `KillMode=mixed`, since the server hangs up each session's program itself.
-- **The time a stop takes.** Where the configuration has a `shell`, allow a stop `shell.hangup` and `timeouts.write` added together. A shell whose client does not read its close adds the wait of that close, as Ernest's E.18 says. That wait is 5 seconds where the client takes nothing, and up to 3 minutes where it takes its bytes slowly, and 5 seconds more over TLS. Run as a node, add the time a silent peer holds a node's end, *Running Ernest*'s *A lost peer*.
+- **The stop.** At the termination signal the server ends its sessions, then its listeners, and writes what its access log holds, as the design's §2, *The end*, says. It then ends by the signal, which systemd counts as a clean stop. It waits for no response: each under way is cut where it stands, its client reading what the operating system already held for it. Send the signal to the server alone, systemd's `KillMode=mixed`, since the server hangs up each session's program itself. Without it a stop with a shell open writes two faults that end `the runtime's helper ern_exec failed`, and the shell's program gets no hangup from the server.
+- **The time a stop takes.** Where the configuration has a `shell`, allow a stop `shell.hangup` and `timeouts.write` added together. A shell whose client does not read its close adds the wait of that close, as Appendix E.18 of Ernest's report says. That wait is 5 seconds where the client takes nothing, and up to 3 minutes where it takes its bytes slowly, and 5 seconds more over TLS. The unit's `TimeoutStopSec=220` is the longest of these over the example's two deadlines. Run as a node, add the time a silent peer holds a node's end, *Running Ernest*'s *A lost peer*.
 - **A reload.** Run with `--config-dir`, the server is a node, and `ern reload` reads the node's `ernest.conf` again and nothing of the server's configuration, which only a restart reads. Run without it, a hangup ends the server as the termination signal does, so its unit has no reload.
-- **A renewed certificate.** Each handshake reads a `tls` listener's certificate and key again, as Ernest's E.18 says. A pair written over the two files is therefore served from the next handshake on, with no restart.
-- **A renewal that fails.** The start checks that the key is the certificate's, and that the server's user alone can read it. Neither is checked of a pair read later, so write the new key with that mode, `0600`. Write the two right after each other: a certificate without its key fails each handshake until the key is written. A file the host cannot read or refuses fails each until it can be read. A handshake with a file the host cannot read or refuses ends in the connection's close, and the server says it, as *What it writes* has it. One with a certificate without its key ends in the far end's refusal of the server's signature, and the server writes no line of it.
-- **After a renewal.** Run `make smoke`, whose checks over `tls` fail while the files hold such a pair. It passes on the old pair as on the new. Once it passes, `openssl s_client -connect HOST:443 -servername HOST </dev/null | openssl x509 -noout -enddate` names the end of the certificate the server sends.
+- **A renewed certificate.** Each handshake reads a `tls` listener's certificate and key again, as the report's Appendix E.18 says. A pair written over the two files is therefore served from the next handshake on, with no restart.
+- **A renewal that fails.** The start checks that the key is the certificate's, and that the server's user alone can read it. Neither is checked of a pair read later, so write the new key with that mode, `0600`. Write the two right after each other: a certificate without its key fails each handshake until the key is written. A file that the server cannot read or use fails each until it is mended. Such a handshake ends in the connection's close, and the server says it, as *What it writes* has it. A handshake with a certificate and another certificate's key ends in the client's refusal of the server's signature, and the server writes no line of it.
+- **After a renewal.** Run `make smoke`, whose checks over `tls` fail while the files hold such a pair. It does not tell the new certificate from the old, which passes too until it expires. So once it passes, `openssl s_client -connect HOST:443 -servername HOST </dev/null | openssl x509 -noout -enddate` names the end of the certificate the server sends.
 - **Who may write.** Let nobody but the operator write the directory of a `tls` listener's certificate and key, and nobody but the operator and the server that of the access log. Whoever may write the first can replace the certificate and the key, and the next handshake reads what stands there. A link put in place of the log has the server append to the file it names.
 - **A port below 1024** needs `CAP_NET_BIND_SERVICE`, and a listen without it is refused with that name. Under systemd it is `AmbientCapabilities=CAP_NET_BIND_SERVICE`; without one, `setcap cap_net_bind_service=+ep` on the BEAM binary that `erl` runs, done again at each install of OTP. An ambient capability passes to every program the server starts, each visitor's among them. A `shell.command` that runs no container begins with `setpriv --ambient-caps=-all --inh-caps=-all`, which drops it.
 - **The access log** is appended to by its path, with no file held open, so it is rotated by rename, with no signal. Compress a file one rotation after its rename, as logrotate's `delaycompress` does, so that an append that opened the file just as it was renamed keeps its lines. The log holds visitors' addresses and is made under the server's mask: systemd's `UMask=0027` keeps it from the machine's other users.
-- **A program without a container.** What a visitor's program starts in the background may outlive the session, and no cap counts it.
+- **A program without a container.** A visitor's program runs as the server's user, in the server's directory. So whoever types into it can read what that user can, the key of a `tls` listener and the configuration among them. What it starts in the background may outlive the session, and no cap counts it.
+- **The shell's host name.** A browser sends a site's cookies to every port of its host name, and takes cookies from each. So run nothing there that you do not trust, on any port, where the site has a `shell`: such a service could bring a visitor into a session of its choosing.
 - **A shell under podman.** The server hangs up a session's terminal at its end, and `podman run` then leaves its container running. A `shell.command` that runs a container therefore runs it under a wrapper that removes it. Use ernest-lang.org's, https://github.com/ernest-language/ernest/blob/main/site/deploy/shell.sh, which takes the arguments of `podman run`, or one that keeps its rules:
   - It removes the container at the hangup, at the termination signal and whenever `podman run` returns. A visitor who types Ctrl-P and Ctrl-Q detaches `podman run`, which returns and leaves the container running.
   - It runs `podman run` in the background and waits for it, since a shell runs no trap until its foreground command has ended. A command in the background is given no terminal, so the wrapper keeps its own as descriptor 3, `exec 3<&0`, and gives it to `podman run` by `<&3`.
@@ -213,6 +239,8 @@ A release may add to each of these. Nothing else is promised. The words of an er
 ## The documents
 
 In the repository, `docs/README.md` says what each document is. [`CHANGES.md`](CHANGES.md) says what each release changes, and what a user of the release before must change.
+
+The module pages are for one who reads or changes the program. A program of your own can load the modules as the package `ernest_httpd`, with `http` beside it in its `package.conf`, but no release promises their names, as *What a release keeps* says.
 
 The tests live in the modules they test, and `tools/` holds the documents' check; `make test` runs both.
 

@@ -17,6 +17,8 @@ What remains is release 1.0.0, as [`release.md`](release.md) says.
 
 What comes when its condition does.
 
+**The security review.** When the user has the access it needs, S, the security reader of [`full_review.md`](full_review.md), reads what changed since `9c129af`, without waiting for a release (the log's *1.0.0 without a security reader*).
+
 **Ernest's answers.** When a release answers a line, the program takes the answer in place of its own (the log's *The lines and the known issues read* and *Ernest's verdicts on issues 2 to 12*).
 
 **Ernest's site.** Design §11's messages stay as Ernest's site speaks them, and a change to them is told to Ernest's session before it is built.

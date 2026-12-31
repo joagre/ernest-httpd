@@ -1,6 +1,6 @@
 # Findings
 
-The release review at `bf06de7`, before release 1.0.0, on Ernest 1.0.0: K, the cold reader, and C, the code reader, in two parts, C1 the server, its configuration and the Makefile, and C2 the shell, the sessions, the client and the smoke test. C read what changed since `9c129af`. S, the security reader, has not read.
+The release review at `bf06de7`, before release 1.0.0, on Ernest 1.0.0: K, the cold reader, and C, the code reader, in two parts, C1 the server, its configuration and the Makefile, and C2 the shell, the sessions, the client and the smoke test. C read what changed since `9c129af`. S, the security reader, did not read, and the release does not wait for it (the log's *1.0.0 without a security reader*).
 
 A line says what is decided for its finding: *build*, an agent's, *edit*, the session's, *user*, a decision that waits for the user, or why nothing is done. The number of a line gone from here is said by the commit that took it.
 
