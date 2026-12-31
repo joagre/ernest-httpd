@@ -62,7 +62,7 @@ The `curl` line fetches the one package the program loads, `http`, whose digest 
 
 ## Building
 
-It needs [Ernest](https://ernest-lang.org) on your `PATH`: the release this repository's `package.conf` names, or a later one with the same major number. A release with a higher major number may refuse the program or change what it does: use it once a release of the program names it. `ERN=path/to/ern make` names another `ern`, and its directory stands first on `PATH` for everything the build starts. In a checkout, `make test`, `make install`, `make format` and `make release` need git too. `make release` needs `sha256sum`, and so does `make run` of the example, from a checkout or an unpacked archive.
+It needs [Ernest](https://ernest-lang.org) on your `PATH`: the release this repository's `package.conf` names, or a later one with the same major number. A release of Ernest with a higher major number may refuse the program or change what it does. Before you use one, wait for a release of the program written for it. `ERN=path/to/ern make` names another `ern`, and its directory stands first on `PATH` for everything the build starts. In a checkout, `make test`, `make install`, `make format` and `make release` need git too. `make release` needs `sha256sum`, and so does `make run` of the example, from a checkout or an unpacked archive.
 
 `ERN=` reaches the build and the launcher. The tests and the example's shell run `ern` by its name, from `PATH`. They therefore reach the file that `ERN` names only if it is called `ern`. For a file of another name, make a link called `ern` to it, and name the link with `ERN=`. An Ernest installed under a prefix of your own, by `make install PREFIX=<prefix>` in its unpacked archive, builds the program with `ERN=<prefix>/bin/ern make`. `make test` needs Chromium too, `chromium` on `PATH`, Debian's package of that name, since the client's test runs the client in it.
 
@@ -100,7 +100,7 @@ Each target that builds the program stops under an `ern` older than the release 
 
 Each release's archive stands with its checksum at https://github.com/joagre/ernest-httpd/releases. `sha256sum -c` of the checksum's file checks the archive beside it.
 
-In a checkout between releases, `VERSION` names the release the checkout works toward, with `-dev` after it, `1.0.1-dev`. `make install` there installs the build as that version. `make release` refuses there, since a `package.conf` can name only a release.
+In a checkout between releases, `VERSION` names the release the checkout works toward, with `-dev` after it, `1.0.1-dev`. `make install` there installs the build as that version. `make release` refuses there, since another program's `package.conf` can name only a release.
 
 `make release` carries the packages under `lib/` as they stand. It does not check that each package there is one `package.conf` names. An archive to publish is therefore made in a fresh clone.
 
