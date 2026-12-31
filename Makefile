@@ -181,8 +181,8 @@ ERN_THERE = $(if $(findstring /,$(ERN)),$(abspath $(ERN)),$(ERN))
 # the file ERN names where it holds a /, and otherwise the one on PATH. Its line
 # names the release package.conf names and the remedy, as the launcher's does.
 found = $(if $(findstring /,$(ERN)),test -f $(ERN) && test -x $(ERN),command -v "$(ERN)" >/dev/null) || \
-	{ echo "cannot run $(ERN): make needs Ernest $(FLOOR) or later," \
-	    "from https://ernest-lang.org; put ern on PATH, or name it with ERN=path/to/ern"; exit 1; }
+	{ echo "cannot run $(ERN): make needs Ernest $(FLOOR), or a later release with the same major" \
+	    "number, from https://ernest-lang.org; put ern on PATH, or name it with ERN=path/to/ern"; exit 1; }
 
 # An ern that cannot be run is refused first, for every target that builds.
 # ern unpack refuses an ern earlier than the release package.conf names, from
