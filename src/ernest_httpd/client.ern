@@ -88,11 +88,8 @@ fn head(shell : Config.Shell) : String = {
                                   #("messageLimit", Json.Integer(shell.messageLimit)),
                                   #("mostAtOnce", Json.Integer(shell.mostAtOnce)),
                                   #("starts", starts)]));
-    "const path = "
-        <> Json.encode(Json.Text(shell.path))
-        <> ";\nexport const limits = "
-        <> Json.encode(limits)
-        <> ";\n"
+    "const path = \{Json.encode(Json.Text(shell.path))};\n"
+        <> "export const limits = \{Json.encode(limits)};\n"
 }
 
 /// The client's text as written: an ES module, after the two lines `serve`
@@ -252,9 +249,9 @@ fn request(method : String) : Http.Request =
 
 // The served module's two lines before the text, as the test reads them.
 let served : String =
-    "const path = \"/shell/session\";\n"
+    'const path = "/shell/session";\n'
         <> "export const limits = "
-        <> "{\"lifetime\":300000,\"messageLimit\":65536,\"mostAtOnce\":6,\"starts\":{\"count\":10,\"within\":3600000},\"warning\":60000};\n"
+        <> '{"lifetime":300000,"messageLimit":65536,"mostAtOnce":6,"starts":{"count":10,"within":3600000},"warning":60000};\n'
 
 // design §14: a GET answers 200 with the module, its type and no-store, and
 // the module is the head, the shell's path and the limits in the
@@ -307,19 +304,19 @@ let scratch : String = "build/client"
 // its last key and warned 2000 before, so that the warning's seconds are
 // not one, two starts within a minute.
 let configuration : String =
-    "{\"listeners\": [{\"kind\": \"plain\", \"address\": \"127.0.0.1\", \"port\": 0}],\n"
-        <> " \"root\": \"\{scratch}/root\", \"canonical-host\": \"client.localhost\", "
-        <> "\"redirect-hosts\": [],\n"
-        <> " \"timeouts\": {\"head\": 5000, \"idle\": 10000, \"write\": 5000, \"file\": 5000},\n"
-        <> " \"limits\": {\"request-line\": 8192, \"headers\": 16384,\n"
-        <> "            \"connections\": 32, \"connections-per-address\": 32},\n"
-        <> " \"content-types\": {}, \"headers\": {}, \"access-log\": \"\{scratch}/access.log\",\n"
-        <> " \"shell\": {\"path\": \"/shell/session\", \"client\": \"/shell/client.js\",\n"
-        <> "           \"origins\": [\"http://client.localhost\"], \"command\": [\"sh\"],\n"
-        <> "           \"most-at-once\": 4, \"per-address\": 4, \"starts\": {\"count\": 2, "
-        <> "\"within\": 60000},\n"
-        <> "           \"lifetime\": 4000, \"warning\": 2000,\n"
-        <> "           \"message-limit\": 65536, \"hangup\": 1000}}\n"
+    '{"listeners": [{"kind": "plain", "address": "127.0.0.1", "port": 0}],\n'
+        <> ' "root": "\{scratch}/root", "canonical-host": "client.localhost", "redirect-hosts": '
+        <> "[],\n"
+        <> ' "timeouts": {"head": 5000, "idle": 10000, "write": 5000, "file": 5000},\n'
+        <> ' "limits": {"request-line": 8192, "headers": 16384,\n'
+        <> '            "connections": 32, "connections-per-address": 32},\n'
+        <> ' "content-types": {}, "headers": {}, "access-log": "\{scratch}/access.log",\n'
+        <> ' "shell": {"path": "/shell/session", "client": "/shell/client.js",\n'
+        <> '           "origins": ["http://client.localhost"], "command": ["sh"],\n'
+        <> '           "most-at-once": 4, "per-address": 4, "starts": {"count": 2, "within": '
+        <> "60000},\n"
+        <> '           "lifetime": 4000, "warning": 2000,\n'
+        <> '           "message-limit": 65536, "hangup": 1000}}\n'
 
 // The page the browser loads: it imports the client, reports the keys the
 // import added to the global object's own, walks the scenario, and reports
@@ -486,7 +483,7 @@ let unavailable : String = "fourth ended unavailable"
 let scenario : List(String) =
     ["globals added []",
      "limits "
-         <> "{\"lifetime\":4000,\"messageLimit\":65536,\"mostAtOnce\":4,\"starts\":{\"count\":2,\"within\":60000},\"warning\":2000}",
+         <> '{"lifetime":4000,"messageLimit":65536,"mostAtOnce":4,"starts":{"count":2,"within":60000},"warning":2000}',
      "start faults RangeError TypeError TypeError TypeError TypeError",
      "unmade wss://client.localhost/shell/session answered ended lost",
      "first attached false",
@@ -529,10 +526,8 @@ let runsInABrowser = Test.Case(name = "runs a session in a browser", run = fn() 
 // first that differs from the scenario's, or what kept it from running;
 // the server ended where the scenario did not end it.
 fn walked() : Either(String, List(String)) receiving Heard = {
-    let path <- Either.mapLeft(written(), fn(error) = {
-        let errorText = Io.errorText(error);
-        "cannot write \{scratch}: \{errorText}"
-    });
+    let path <-
+        Either.mapLeft(written(), fn(error) = "cannot write \{scratch}: \{Io.errorText(error)}");
     let #(server, ports) <-
         Either.mapLeft(Smoke.launch(path, ["plain"], None, 30000), Io.errorText);
     let port = match ports {
@@ -609,7 +604,7 @@ fn browsed(port : Int,
             Left("chromium is not on PATH: make test runs the client's test in it, the package "
                      <> "chromium")
       | Left(error) ->
-            Left("cannot start chromium: " <> Io.errorText(error))
+            Left("cannot start chromium: \{Io.errorText(error)}")
     }
 }
 

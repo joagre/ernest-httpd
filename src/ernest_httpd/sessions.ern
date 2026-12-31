@@ -174,7 +174,7 @@ fn admitted(held : Held,
             let shellConfig = held.shell;
             let timeouts = held.timeouts;
             let sessions = adapted(self(), SessionEnding);
-            Io.log("a shell started, " <> Int.toString(running + 1) <> " running");
+            Io.log("a shell started, \{running + 1} running");
             let session =
                 spawnMonitored(fn() = Session.serve(shellConfig, timeouts, size, sessions),
                                SessionEnded);
@@ -411,7 +411,7 @@ fn shown(told : Session.Told) : String =
         Session.Attached(attachment = Session.New) -> "Attached(New)"
       | Session.Attached(attachment = Session.Joined) -> "Attached(Joined)"
       | Session.Unavailable -> "Unavailable"
-      | Session.Output(bytes) -> "Output(" <> String.fromUtf8Lossy(bytes) <> ")"
+      | Session.Output(bytes) -> "Output(\{String.fromUtf8Lossy(bytes)})"
       | Session.Resized -> "Resized"
       | Session.Warning(seconds) -> "Warning(\{seconds})"
       | Session.Ended(code) -> "Ended(\{code})"
@@ -612,7 +612,7 @@ let capsAnAddress = Test.Case(name = "caps the sessions an address started", run
         };
         #(Option.isSome(one), two, refused, other, first, second, third, freed, stop(sessions))
     });
-    let refusal = "a shell was turned away by shell.per-address, 2 running from its address\n";
+    let refusal = "a shell was turned away by shell.per-address, 2 running from its address";
     Test.equal(#(outcome, written(captured)),
                #(#(true,
                    "Attached(New)",
@@ -625,11 +625,11 @@ let capsAnAddress = Test.Case(name = "caps the sessions an address started", run
                    true),
                  "a shell started, 1 running\n"
                      <> "a shell started, 2 running\n"
-                     <> refusal
+                     <> "\{refusal}\n"
                      <> "a shell started, 3 running\n"
                      <> "a shell started, 4 running\n"
                      <> "a shell started, 5 running\n"
-                     <> refusal
+                     <> "\{refusal}\n"
                      <> "a shell started, 5 running\n"))
 })
 
@@ -742,7 +742,7 @@ let outlivesItsHangup : List(String) = ["sh", "-c", "trap '' HUP; echo $$; exec 
 // The program of the process number ended by the termination, through a
 // shell's `kill`: whether the kill ran.
 fn terminated(pid : String) : Bool =
-    Either.isRight(Os.run(Os.command("sh", ["-c", "kill \"$1\"", "sh", pid]), 5000))
+    Either.isRight(Os.run(Os.command("sh", ["-c", 'kill "$1"', "sh", pid]), 5000))
 
 // The sessions' processes that live, those the sessions spawned for a
 // cookie.

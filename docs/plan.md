@@ -6,15 +6,12 @@ What remains to be built, in order, and the milestones done. Why anything is the
 
 - **Live:** release 0.8.0 serves Ernest's site at https://ernest-lang.org, with the shell, on `ern 0.17.2`, installed again under it by Ernest's session from the release archive on 2026-12-29 (the log's *0.8.0 live on 0.17.2*).
 - **Next:** milestone 10, Ernest's 1.0.0, below.
-- **Ernest:** floor 1.0.0, built against it from its release archive since 2026-12-31, and `http` 0.6.0. Line 135 of the language feedback waits on Ernest's issue 207. 1.0.0 came straight after 0.17.2 and holds what was built for 0.18.0 (the log's *The rise to 1.0.0*).
+- **Ernest:** floor 1.0.0, built against it from its release archive since 2026-12-31, and `http` 0.6.0. Lines 135 and 136 of the language feedback wait on Ernest's issues 207 and 208. 1.0.0 came straight after 0.17.2 and holds what was built for 0.18.0 (the log's *The rise to 1.0.0*).
 - **The site's deployment** is Ernest's since 2026-11-30, its `site/deploy/`, and the shell's cap read is its plan's item 185 (the log's *The split*).
 
 ## Milestone 10: Ernest's 1.0.0
 
-What remains, in order:
-
-1. **The style.** The sources read against the `guide/style.md` of 1.0.0: a chain of `<>` that holds a string between quotes is one interpolation, and a string that holds a `"` and no `'` stands between single quotes.
-2. **The release**, as [`release.md`](release.md) says, once the user has made the two decisions.
+What remains is the release, as [`release.md`](release.md) says, once the user has made two decisions:
 
 - **Decision: the release's number.** From 1.0.0 on, a program's version promises what its own documents say (report §11.9). A release 1.0.0 therefore needs documents that say what an operator can count on from one release to the next.
 - **Decision: the smoke test's line.** Whether an operator can give the smoke test the line it types into the shell and the text its answer holds, this repository's issue 3, and whether the release waits for it.

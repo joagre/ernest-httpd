@@ -163,20 +163,11 @@ export fn parse(text : String) : Either(Error, Config) = {
 /// value, the field, a space and the rule, `root is required`.
 export fn errorText(error : Error) : String =
     match error {
-        Unreadable(ioError) -> {
-            let errorText = Io.errorText(ioError);
-            "cannot read the file: \{errorText}"
-        }
-      | NotJson(Json.RepeatedMember() as jsonError) ->
-            Json.errorText(jsonError)
-      | NotJson(jsonError) -> {
-            let errorText = Json.errorText(jsonError);
-            "is not JSON: \{errorText}"
-        }
-      | Invalid(=field, =rule, value = Some(value)) ->
-            "\{field} must \{rule}: \{value}"
-      | Invalid(=field, =rule, value = None) ->
-            "\{field} \{rule}"
+        Unreadable(ioError) -> "cannot read the file: \{Io.errorText(ioError)}"
+      | NotJson(Json.RepeatedMember() as jsonError) -> Json.errorText(jsonError)
+      | NotJson(jsonError) -> "is not JSON: \{Json.errorText(jsonError)}"
+      | Invalid(=field, =rule, value = Some(value)) -> "\{field} must \{rule}: \{value}"
+      | Invalid(=field, =rule, value = None) -> "\{field} \{rule}"
     }
 
 /// The host an authority names, as `Uri.Authority` holds it: the text's
@@ -826,10 +817,8 @@ fn nonEmptyElements(object : Map(String, Json.Value),
 fn strings(members : Map(String, Json.Value),
            name : String,
            step : (String, String, Json.Value) -> Either(Error, a)) : Either(Error, List(a)) =
-    List.tryMap(List.sortBy(Map.toList(members), fn(#(key, _)) = key), fn(#(key, value)) = {
-        let keyText = shown(Json.Text(key));
-        step("\{name}[\{keyText}]", key, value)
-    })
+    List.tryMap(List.sortBy(Map.toList(members), fn(#(key, _)) = key),
+                fn(#(key, value)) = step("\{name}[\{shown(Json.Text(key))}]", key, value))
 
 //
 // Tests
@@ -840,40 +829,38 @@ fn strings(members : Map(String, Json.Value),
 // left out.
 let withoutShell : String =
     "{\n"
-        <> "  \"listeners\": [\n"
-        <> "    { \"kind\": \"tls\", \"address\": \"0.0.0.0\", \"port\": 443,\n"
-        <> "      \"certificate\": \"/home/httpd/ernest-httpd/node/fullchain.pem\",\n"
-        <> "      \"key\": \"/home/httpd/ernest-httpd/node/privkey.pem\" },\n"
-        <> "    { \"kind\": \"redirect\", \"address\": \"::\", \"port\": 80,\n"
-        <> "      \"acme-challenge\": \"/home/httpd/ernest-httpd/acme\" },\n"
-        <> "    { \"kind\": \"plain\", \"address\": \"127.0.0.1\", \"port\": 8080 }\n"
+        <> '  "listeners": [\n'
+        <> '    { "kind": "tls", "address": "0.0.0.0", "port": 443,\n'
+        <> '      "certificate": "/home/httpd/ernest-httpd/node/fullchain.pem",\n'
+        <> '      "key": "/home/httpd/ernest-httpd/node/privkey.pem" },\n'
+        <> '    { "kind": "redirect", "address": "::", "port": 80,\n'
+        <> '      "acme-challenge": "/home/httpd/ernest-httpd/acme" },\n'
+        <> '    { "kind": "plain", "address": "127.0.0.1", "port": 8080 }\n'
         <> "  ],\n"
-        <> "  \"root\": \"/home/httpd/ernest-httpd/site\",\n"
-        <> "  \"canonical-host\": \"ernest-lang.org\",\n"
-        <> "  \"redirect-hosts\": [\"www.ernest-lang.org\", \"ernest-lang.se\"],\n"
-        <> "  \"timeouts\": { \"head\": 10000, \"idle\": 60000, \"write\": 30000, \"file\": 5000 "
-        <> "},\n"
-        <> "  \"limits\": { \"request-line\": 8192, \"headers\": 16384,\n"
-        <> "               \"connections\": 1024, \"connections-per-address\": 32 },\n"
-        <> "  \"content-types\": { \".wasm\": \"application/wasm\" },\n"
-        <> "  \"headers\": { \"X-Content-Type-Options\": \"nosniff\",\n"
-        <> "               \"Strict-Transport-Security\": \"max-age=31536000\" },\n"
-        <> "  \"access-log\": \"/home/httpd/ernest-httpd/log/access.log\"\n"
+        <> '  "root": "/home/httpd/ernest-httpd/site",\n'
+        <> '  "canonical-host": "ernest-lang.org",\n'
+        <> '  "redirect-hosts": ["www.ernest-lang.org", "ernest-lang.se"],\n'
+        <> '  "timeouts": { "head": 10000, "idle": 60000, "write": 30000, "file": 5000 },\n'
+        <> '  "limits": { "request-line": 8192, "headers": 16384,\n'
+        <> '               "connections": 1024, "connections-per-address": 32 },\n'
+        <> '  "content-types": { ".wasm": "application/wasm" },\n'
+        <> '  "headers": { "X-Content-Type-Options": "nosniff",\n'
+        <> '               "Strict-Transport-Security": "max-age=31536000" },\n'
+        <> '  "access-log": "/home/httpd/ernest-httpd/log/access.log"\n'
         <> "}\n"
 
 let example : String =
     String.replace(withoutShell,
-                   "\"/home/httpd/ernest-httpd/log/access.log\"\n",
-                   "\"/home/httpd/ernest-httpd/log/access.log\",\n"
-                       <> "  \"shell\": {\n"
-                       <> "    \"path\": \"/shell/session\", \"client\": \"/shell/client.js\",\n"
-                       <> "    \"origins\": [\"https://ernest-lang.org\"],\n"
-                       <> "    \"command\": [\"podman\", \"run\", \"-it\", \"--rm\", "
-                       <> "\"ernest-shell\"],\n"
-                       <> "    \"most-at-once\": 10, \"per-address\": 2,\n"
-                       <> "    \"starts\": { \"count\": 10, \"within\": 3600000 },\n"
-                       <> "    \"lifetime\": 300000, \"warning\": 60000,\n"
-                       <> "    \"message-limit\": 65536, \"hangup\": 5000\n"
+                   '"/home/httpd/ernest-httpd/log/access.log"\n',
+                   '"/home/httpd/ernest-httpd/log/access.log",\n'
+                       <> '  "shell": {\n'
+                       <> '    "path": "/shell/session", "client": "/shell/client.js",\n'
+                       <> '    "origins": ["https://ernest-lang.org"],\n'
+                       <> '    "command": ["podman", "run", "-it", "--rm", "ernest-shell"],\n'
+                       <> '    "most-at-once": 10, "per-address": 2,\n'
+                       <> '    "starts": { "count": 10, "within": 3600000 },\n'
+                       <> '    "lifetime": 300000, "warning": 60000,\n'
+                       <> '    "message-limit": 65536, "hangup": 5000\n'
                        <> "  }\n")
 
 // The example with one member's text replaced.
@@ -945,7 +932,7 @@ let readsNoShell =
 // text read as the same configuration as without it.
 let readsAByteOrderMark =
     Test.Case(name = "passes over a byte-order mark",
-              run = fn() = Test.equal(parse("\u{FEFF}" <> example), parse(example)))
+              run = fn() = Test.equal(parse("\u{FEFF}\{example}"), parse(example)))
 
 // design §4: a text that is not JSON, and one that is no object.
 let refusesNoJson =
@@ -1234,12 +1221,8 @@ fn changed(changes : List(#(String, Option(String)))) : String =
 
 fn jsonOf(text : String) : Json.Value =
     match Json.parse(text) {
-        Right(value) ->
-            value
-      | Left(error) -> {
-            let errorText = Json.errorText(error);
-            fault("\{text}: \{errorText}")
-        }
+        Right(value) -> value
+      | Left(error) -> fault("\{text}: \{Json.errorText(error)}")
     }
 
 // The names and the indexes that lead to a place, `listeners[0].port`.
@@ -1264,10 +1247,8 @@ fn replaced(value : Json.Value, steps : List(String), json : Option(Json.Value))
                                         replaced(old, rest, json)
                                     else
                                         old))
-      | _ -> {
-            let text = Json.encode(value);
-            fault("nothing to change in \{text}")
-        }
+      | _ ->
+            fault("nothing to change in \{Json.encode(value)}")
     }
 
 // The rows whose configurations `load` answers otherwise than they say,
@@ -1364,32 +1345,29 @@ let readsExtensions = Test.Case(name = "reads an extension in lower case", run =
 let refusesControlNames =
     Test.Case(name = "refuses a member's name that holds a control character",
               run = fn() =
-                  Test.equal([broken(edited("\"root\":",
-                                            "\"aaa\": 1, \"r\\u007fot\": 2, \"root\":")),
-                              broken(edited("\"root\":",
-                                            "\"a\\u0001\": 1, \"\\u0001b\": 2, \"root\":")),
-                              broken(edited("\"kind\": \"plain\", ", "\"ki\\nnd\": \"plain\", ")),
-                              broken(edited("\"head\": 10000,",
-                                            "\"he\\u001fad\": 1, \"head\": 10000,")),
-                              broken(edited("\"X-Content-Type-Options\"",
-                                            "\"Date\": \"now\", \"X\\u0000\"")),
-                              broken(edited("\".wasm\"", "\".w\\tasm\""))],
+                  Test.equal([broken(edited('"root":', '"aaa": 1, "r\\u007fot": 2, "root":')),
+                              broken(edited('"root":', '"a\\u0001": 1, "\\u0001b": 2, "root":')),
+                              broken(edited('"kind": "plain", ', '"ki\\nnd": "plain", ')),
+                              broken(edited('"head": 10000,', '"he\\u001fad": 1, "head": 10000,')),
+                              broken(edited('"X-Content-Type-Options"',
+                                            '"Date": "now", "X\\u0000"')),
+                              broken(edited('".wasm"', '".w\\tasm"'))],
                              [Some(#("the configuration",
                                      "hold no control character",
-                                     Some("\"r\\u007fot\""))),
+                                     Some('"r\\u007fot"'))),
                               Some(#("the configuration",
                                      "hold no control character",
-                                     Some("\"\\u0001b\""))),
+                                     Some('"\\u0001b"'))),
                               Some(#("listeners[2]",
                                      "hold no control character",
-                                     Some("\"ki\\nnd\""))),
+                                     Some('"ki\\nnd"'))),
                               Some(#("timeouts",
                                      "hold no control character",
-                                     Some("\"he\\u001Fad\""))),
-                              Some(#("headers", "hold no control character", Some("\"X\\u0000\""))),
+                                     Some('"he\\u001Fad"'))),
+                              Some(#("headers", "hold no control character", Some('"X\\u0000"'))),
                               Some(#("content-types",
                                      "hold no control character",
-                                     Some("\".w\\tasm\"")))]))
+                                     Some('".w\\tasm"')))]))
 
 // design §4: a text that names a member twice in one object is refused,
 // `NotJson`, a listener's and the configuration's, and errorText writes it
@@ -1398,11 +1376,9 @@ let refusesControlNames =
 let refusesRepeatedMembers =
     Test.Case(name = "refuses a member named twice",
               run = fn() =
-                  Test.equal(List.map([edited("\"port\": 8080", "\"port\": -1, \"port\": 8081"),
-                                       edited("\"root\": ",
-                                              "\"x\\\"y\": 1, \"x\\\"y\": 2, \"root\": "),
-                                       edited("\"root\": ",
-                                              "\"d\u{7f}\": 1, \"d\u{7f}\": 2, \"root\": ")],
+                  Test.equal(List.map([edited('"port": 8080', '"port": -1, "port": 8081'),
+                                       edited('"root": ', '"x\\"y": 1, "x\\"y": 2, "root": '),
+                                       edited('"root": ', '"d\u{7f}": 1, "d\u{7f}": 2, "root": ')],
                                       fn(text) = match parse(text) {
                                           Left(error) -> Some(#(error, errorText(error)))
                                         | Right(_) -> None
@@ -1410,15 +1386,15 @@ let refusesRepeatedMembers =
                              [Some(#(NotJson(Json.RepeatedMember(name = "port",
                                                                  at = Json.Position(line = 8,
                                                                                     column = 60))),
-                                     "the member \"port\" named again at line 8, column 60")),
-                              Some(#(NotJson(Json.RepeatedMember(name = "x\"y",
+                                     'the member "port" named again at line 8, column 60')),
+                              Some(#(NotJson(Json.RepeatedMember(name = 'x"y',
                                                                  at = Json.Position(line = 10,
                                                                                     column = 14))),
-                                     "the member \"x\\\"y\" named again at line 10, column 14")),
+                                     'the member "x\\"y" named again at line 10, column 14')),
                               Some(#(NotJson(Json.RepeatedMember(name = "d\u{7f}",
                                                                  at = Json.Position(line = 10,
                                                                                     column = 12))),
-                                     "the member \"d\\u{7F}\" named again at line 10, column 12"))]))
+                                     'the member "d\\u{7F}" named again at line 10, column 12'))]))
 
 // design §4, §9: the host an authority names, as Uri.Authority holds it,
 // its case kept, its port dropped, an empty one among them, and an IPv6
@@ -1473,7 +1449,7 @@ let writesErrorTexts =
                               errorText(Invalid(field = "roots",
                                                 rule = "is no field of the configuration",
                                                 value = None)),
-                              match parse(edited("\"port\": 8080", "\"port\": 70000")) {
+                              match parse(edited('"port": 8080', '"port": 70000')) {
                                   Left(error) -> errorText(error)
                                 | Right(_) -> "read"
                               }],
@@ -1559,10 +1535,10 @@ fn pipe(name : String) : Either(Io.Error, Unit) = {
 
 // The path of the scratch directory at the field, refused with it.
 fn breaksFile(field : String, name : String, rule : String) : Row =
-    breaks(field, "\"\{scratch}/\{name}\"", rule)
+    breaks(field, '"\{scratch}/\{name}"', rule)
 
 fn keepsFile(field : String, name : String) : Row =
-    keeps(field, "\"\{scratch}/\{name}\"")
+    keeps(field, '"\{scratch}/\{name}"')
 
 // Design §4's rules of the file system's, as `table` has the others. The
 // unreadable certificate's rows assume that the tests are not run by root,
@@ -1677,10 +1653,8 @@ let holdsTheFiles =
                          unlike(List.map(rows, fn(row) = Row(..row, refused = None)), parse)),
                        #([], [], [], []))
         }
-      | Left(error) -> {
-            let errorText = Io.errorText(error);
-            Test.Failed("cannot prepare \{scratch}: \{errorText}")
-        }
+      | Left(error) ->
+            Test.Failed("cannot prepare \{scratch}: \{Io.errorText(error)}")
     })
 
 // design §4: a key of another user's is not the program's user's alone,

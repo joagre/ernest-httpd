@@ -106,8 +106,7 @@ fn accepting(socket : Address(Tcp.ListenerMsg),
                     accepting(socket, listener)
                 }
               | Left(error) -> {
-                    let errorText = Io.errorText(error);
-                    Io.log("cannot accept: \{errorText}");
+                    Io.log("cannot accept: \{Io.errorText(error)}");
                     if error == Io.Closed then
                         Unit
                     else {
@@ -300,14 +299,14 @@ fn prepared() : Either(Io.Error, Unit) = {
 
 // The tests' configuration, with the idle deadline and the caps given.
 fn configuration(idle : Int, connections : Int, perAddress : Int) : String =
-    "{\"listeners\": [{\"kind\": \"plain\", \"address\": \"127.0.0.1\", \"port\": 0}],\n"
-        <> " \"root\": \"\{scratch}/site\",\n"
-        <> " \"canonical-host\": \"localhost\", \"redirect-hosts\": [],\n"
-        <> " \"timeouts\": {\"head\": 5000, \"idle\": \{idle}, \"write\": 5000, \"file\": 5000},\n"
-        <> " \"limits\": {\"request-line\": 1024, \"headers\": 4096, \"connections\": "
-        <> "\{connections}, \"connections-per-address\": \{perAddress}},\n"
-        <> " \"content-types\": {}, \"headers\": {},\n"
-        <> " \"access-log\": \"\{scratch}/access.log\"}\n"
+    '{"listeners": [{"kind": "plain", "address": "127.0.0.1", "port": 0}],\n'
+        <> ' "root": "\{scratch}/site",\n'
+        <> ' "canonical-host": "localhost", "redirect-hosts": [],\n'
+        <> ' "timeouts": {"head": 5000, "idle": \{idle}, "write": 5000, "file": 5000},\n'
+        <> ' "limits": {"request-line": 1024, "headers": 4096, "connections": \{connections}, '
+        <> '"connections-per-address": \{perAddress}},\n'
+        <> ' "content-types": {}, "headers": {},\n'
+        <> ' "access-log": "\{scratch}/access.log"}\n'
 
 // The server of the configuration on a listener that is not the redirect
 // listener, without sessions; the test's process is its log.
@@ -341,10 +340,8 @@ fn listeningUnder(config : Config.Config)
 fn listeningBy(config : Config.Config,
                listen : () -> Either(Io.Error, Address(Tcp.ListenerMsg)))
     : Either(String, #(Address(ListenerMsg), Int)) receiving Seen = {
-    let _ <- Either.mapLeft(prepared(), fn(error) = {
-        let errorText = Io.errorText(error);
-        "cannot prepare \{scratch}: \{errorText}"
-    });
+    let _ <-
+        Either.mapLeft(prepared(), fn(error) = "cannot prepare \{scratch}: \{Io.errorText(error)}");
     let server = serverOf(config);
     Either.mapLeft({
         let socket <- listen();
@@ -599,10 +596,8 @@ let saysItsOwnFile =
 // the connections that told them have ended.
 fn logged(acc : List(String)) : List(String) receiving Seen =
     receive {
-        Logged(AccessLog.Append(AccessLog.Entry(=request, =status, =size))) -> {
-            let requestText = Option.withDefault(request, "-");
-            logged(acc <> ["\{requestText} \{status} \{size}"])
-        }
+        Logged(AccessLog.Append(AccessLog.Entry(=request, =status, =size))) ->
+            logged(acc <> ["\{Option.withDefault(request, '-')} \{status} \{size}"])
       | after 0 ->
             acc
     }
@@ -738,10 +733,8 @@ let endsAWaitingWrite =
                 Either.mapLeft(Tcp.write(socket, get("/missing.txt") <> get("/a.txt"), 5000),
                                Io.errorText);
             let first = receive {
-                Logged(AccessLog.Append(AccessLog.Entry(=request, =status, =size))) -> {
-                    let requestText = Option.withDefault(request, "-");
-                    ["\{requestText} \{status} \{size}"]
-                }
+                Logged(AccessLog.Append(AccessLog.Entry(=request, =status, =size))) ->
+                    ["\{Option.withDefault(request, '-')} \{status} \{size}"]
               | after 5000 ->
                     ["no response told"]
             };

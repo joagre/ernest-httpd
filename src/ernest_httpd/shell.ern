@@ -726,12 +726,8 @@ fn without(request : Http.Request, name : String, added : List(Http.Header)) : H
 // `accepted`.
 fn refused(request : Http.Request) : String =
     match handshake(configured(1, 60000, 30000, 1024), request) {
-        Left(Refusal(=status, =headers)) -> {
-            let shownHeaders = Io.show(headers);
-            "\{status} \{shownHeaders}"
-        }
-      | Right(_) ->
-            "accepted"
+        Left(Refusal(=status, =headers)) -> "\{status} \{Io.show(headers)}"
+      | Right(_) -> "accepted"
     }
 
 // design §11: the handshake's refusals, each in its order: a method other
@@ -783,7 +779,7 @@ let refusesUpgrades = Test.Case(name = "refuses an upgrade it does not take", ru
                                  Http.Header(name = "Sec-WebSocket-Key", value = sampleKey)])),
                 refused(keyOf(15)),
                 refused(keyOf(17))],
-               ["405 [Http.Header(name = \"Allow\", value = \"GET\")]",
+               ['405 [Http.Header(name = "Allow", value = "GET")]',
                 "426 \{upgradeHeaders}",
                 "426 \{upgradeHeaders}",
                 "426 \{upgradeHeaders}",
@@ -866,7 +862,7 @@ let acceptsUpgrades = Test.Case(name = "accepts an upgrade and sets its cookie",
     let laterCookie = String.repeat("f", 32);
     let others = ["abcdef", "\{cookie}ab", String.toAsciiUpper(cookie), String.repeat("g", 32)];
     let withCookie =
-        [Http.Header(name = "Cookie", value = "theme=dark;shell=" <> String.repeat("e", 32)),
+        [Http.Header(name = "Cookie", value = "theme=dark;shell=\{String.repeat('e', 32)}"),
          Http.Header(name = "Cookie",
                      value = String.join(List.map(others, fn(other) = "__Host-shell=\{other}"),
                                          "; ")),
@@ -998,7 +994,7 @@ fn decodedNext(client : Client) : #(Either(String, WebSocket.Message), Client) =
                         Right(#(messages, decoder)) ->
                             decodedNext(Client(..client, =decoder, pending = messages))
                       | Left(error) ->
-                            #(Left("refused " <> Io.show(error)), client)
+                            #(Left("refused \{Io.show(error)}"), client)
                     }
               | Left(Io.Closed) ->
                     #(Left("closed"), client)
@@ -1009,8 +1005,8 @@ fn decodedNext(client : Client) : #(Either(String, WebSocket.Message), Client) =
 
 fn shown(message : WebSocket.Message) : String =
     match message {
-        WebSocket.Binary(bytes) -> "Binary(" <> String.fromUtf8Lossy(bytes) <> ")"
-      | WebSocket.Pong(bytes) -> "Pong(" <> String.fromUtf8Lossy(bytes) <> ")"
+        WebSocket.Binary(bytes) -> "Binary(\{String.fromUtf8Lossy(bytes)})"
+      | WebSocket.Pong(bytes) -> "Pong(\{String.fromUtf8Lossy(bytes)})"
       | WebSocket.Close(code = Some(code)) -> "Close(\{code})"
       | WebSocket.Close(code = None) -> "Close()"
       | other -> Io.show(other)
@@ -1025,7 +1021,7 @@ fn typed(client : Client, text : String, acc : String) : #(String, Client) =
         #(Right(WebSocket.Binary(bytes)), next) ->
             typed(next, text, acc <> String.fromUtf8Lossy(bytes))
       | #(Right(message), next) ->
-            #(acc <> " then " <> shown(message), next)
+            #("\{acc} then \{shown(message)}", next)
       | #(Left(how), next) ->
             #("\{acc} then \{how}", next)
     }
@@ -1109,13 +1105,13 @@ let closesOnBadMessages = Test.Case(name = "closes on a message it does not take
     };
     let closed = ["Close(1008)", "closed"];
     Test.equal(#([closing(Smoke.masked(page("{"))),
-                  closing(Smoke.masked(page("{\"size\": [24, 80]}"))),
+                  closing(Smoke.masked(page('{"size": [24, 80]}'))),
                   closing(resizeFrame(0, 80)),
                   closing(resizeFrame(65536, 80)),
                   closing(resizeFrame(24, 0)),
                   closing(resizeFrame(24, 65536)),
-                  closing(Smoke.masked(page("{\"extend\": false}"))),
-                  closing(Smoke.masked(page("{\"extend\": true, \"stop\": true}"))),
+                  closing(Smoke.masked(page('{"extend": false}'))),
+                  closing(Smoke.masked(page('{"extend": true, "stop": true}'))),
                   closing(Smoke.masked(WebSocket.Binary(Bytes.repeat(<<0>>, 33)))),
                   closing(WebSocket.encode(WebSocket.Ping(<<>>)))],
                  stopped(sessions)),
@@ -1137,7 +1133,7 @@ let closesOnBadMessages = Test.Case(name = "closes on a message it does not take
 let takesAResizeAfterAByteOrderMark =
     Test.Case(name = "takes a resize after a byte-order mark",
               run = fn() =
-                  Test.equal(asked("\u{FEFF}{\"resize\": [24, 80]}"),
+                  Test.equal(asked('\u{FEFF}{"resize": [24, 80]}'),
                              Some(Resize(Terminal.Size(rows = 24, columns = 80)))))
 
 // design §11: a round of the idle deadline that reads nothing closes a
@@ -1170,22 +1166,22 @@ let carriesASession = Test.Case(name = "carries a session through the sessions",
                 opened(sessions,
                        deadlines(60000),
                        carried,
-                       Smoke.masked(page("{\"resize\": [24, 80]}"))
+                       Smoke.masked(page('{"resize": [24, 80]}'))
                            <> Smoke.masked(WebSocket.Binary(String.toUtf8("hello\n"))));
             let #(firstWord, first) = nextMessage(first);
             let #(echoed, first) = typed(first, "hello\r\nhello\r\n", "");
             let second <- opened(sessions, deadlines(60000), carried, <<>>);
-            let _ = sent(second, page("{\"resize\": [30, 100]}"));
+            let _ = sent(second, page('{"resize": [30, 100]}'));
             let takenOver = messages(first, 2);
             let firstEnd = ended();
             let #(secondWord, second) = nextMessage(second);
             let _ = sent(second, WebSocket.Binary(String.toUtf8("again\n")));
             let #(again, second) = typed(second, "again\r\nagain\r\n", "");
             let other <- opened(sessions, deadlines(60000), [], <<>>);
-            let _ = sent(other, page("{\"resize\": [24, 80]}"));
+            let _ = sent(other, page('{"resize": [24, 80]}'));
             let unavailable = messages(other, 2);
             let otherEnd = ended();
-            let _ = sent(second, page("{\"stop\": true}"));
+            let _ = sent(second, page('{"stop": true}'));
             let stop = messages(second, 2);
             Right(#(firstWord,
                     echoed,
@@ -1225,7 +1221,7 @@ let warnsAndExpires = Test.Case(name = "writes the warning and closes at the exp
         let sessions = Sessions.start(configured(1, 2000, 1000, 1024), deadlines(200));
         let result = {
             let client <- opened(sessions, deadlines(200), [], <<>>);
-            let _ = sent(client, page("{\"resize\": [24, 80]}"));
+            let _ = sent(client, page('{"resize": [24, 80]}'));
             let #(attached, client) = nextMessage(client);
             let #(warning, client) = nextMessage(client);
             Right(#(attached, warning, messages(client, 2), ended()))
@@ -1364,10 +1360,7 @@ let closesAtItsSessionsEnd =
         let #(sessions, session) = standingIn();
         let result = {
             let client <-
-                opened(sessions,
-                       deadlines(60000),
-                       [],
-                       Smoke.masked(page("{\"resize\": [24, 80]}")));
+                opened(sessions, deadlines(60000), [], Smoke.masked(page('{"resize": [24, 80]}')));
             let #(attached, client) = nextMessage(client);
             kill(Process.fromAddress(session));
             Right(#(attached, messages(client, 2), ended()))
@@ -1445,7 +1438,7 @@ let closesWhereAWriteFails = Test.Case(name = "closes where a write fails", run 
 fn toldSession(message : Session.SessionMsg, shell : Process) : String =
     match message {
         Session.Keys(shell = by, =bytes) when Process.fromAddress(by) == shell ->
-            "Keys(" <> String.fromUtf8Lossy(bytes) <> ")"
+            "Keys(\{String.fromUtf8Lossy(bytes)})"
       | Session.Resize(shell = by, =size) when Process.fromAddress(by) == shell ->
             "Resize(\{size.rows}, \{size.columns})"
       | Session.Extend(by) when Process.fromAddress(by) == shell ->
@@ -1470,9 +1463,9 @@ let dropsBeforeTheResize =
         let #(sessions, _) = standingIn();
         let early =
             Smoke.masked(WebSocket.Binary(String.toUtf8("early")))
-                <> Smoke.masked(page("{\"extend\": true}"))
-                <> Smoke.masked(page("{\"stop\": true}"))
-                <> Smoke.masked(page("{\"resize\": [24, 80]}"))
+                <> Smoke.masked(page('{"extend": true}'))
+                <> Smoke.masked(page('{"stop": true}'))
+                <> Smoke.masked(page('{"resize": [24, 80]}'))
                 <> Smoke.masked(WebSocket.Binary(String.toUtf8("late")));
         let result = {
             let client <- opened(sessions, deadlines(60000), [], early);
@@ -1521,7 +1514,7 @@ type AttachedClient = AttachedClient(client : Client, text : String, shell : Add
 // by a resize written with the upgrade.
 fn attachedClient(sessions : Sessions.Sessions,
                   timeouts : Config.Timeouts) : Either(String, AttachedClient) receiving Seen = {
-    let client <- opened(sessions, timeouts, [], Smoke.masked(page("{\"resize\": [24, 80]}")));
+    let client <- opened(sessions, timeouts, [], Smoke.masked(page('{"resize": [24, 80]}')));
     let #(text, client) = nextMessage(client);
     let shell <- receive {
         ShellAttached(shell) -> Right(shell)
@@ -1639,7 +1632,7 @@ fn outputsToTheClose(socket : Address(Tcp.SocketMsg), acc : Bytes) : Either(Stri
             if acc == Bytes.repeat(frame, count) then
                 Right(count)
             else
-                Left(Int.toString(Bytes.size(acc)) <> " bytes, not whole outputs")
+                Left("\{Bytes.size(acc)} bytes, not whole outputs")
         }
       | Left(error) ->
             Left(Io.errorText(error))
@@ -1810,7 +1803,7 @@ fn settled(process : Process) : Test.Result =
 // it.
 fn resizeFrame(rows : Int, columns : Int) : Bytes = {
     let size = "\{rows}, \{columns}";
-    Smoke.masked(page("{\"resize\": [\{size}]}"))
+    Smoke.masked(page('{"resize": [\{size}]}'))
 }
 
 // The visitor's keys of the text, masked as a client sends them.
@@ -1904,9 +1897,9 @@ let holdsTheResizesOfItsAttach =
             resizeFrame(24, 80)
                 <> keysFrame("a")
                 <> resizeFrame(30, 100)
-                <> Smoke.masked(page("{\"extend\": true}"))
+                <> Smoke.masked(page('{"extend": true}'))
                 <> resizeFrame(31, 101)
-                <> Smoke.masked(page("{\"stop\": true}"))
+                <> Smoke.masked(page('{"stop": true}'))
                 <> keysFrame("b");
         let result = {
             let client <- opened(sessions, deadlines(60000), [], carried);

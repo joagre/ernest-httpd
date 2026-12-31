@@ -23,12 +23,11 @@
 //!
 //! ```ernest
 //! let text =
-//!     "{\"listeners\": [{\"kind\": \"plain\", \"address\": \"::\", \"port\": 80}], \"root\": "
-//!         <> "\"site\", \"canonical-host\": \"ernest-lang.org\", \"redirect-hosts\": "
-//!         <> "[\"www.ernest-lang.org\"], \"timeouts\": {\"head\": 1, \"idle\": 1, \"write\": 1, "
-//!         <> "\"file\": 1}, \"limits\": {\"request-line\": 1, \"headers\": 1, \"connections\": "
-//!         <> "1, \"connections-per-address\": 1}, \"content-types\": {}, \"headers\": {}, "
-//!         <> "\"access-log\": \"access.log\"}";
+//!     '{"listeners": [{"kind": "plain", "address": "::", "port": 80}], "root": "site", '
+//!         <> '"canonical-host": "ernest-lang.org", "redirect-hosts": ["www.ernest-lang.org"], '
+//!         <> '"timeouts": {"head": 1, "idle": 1, "write": 1, "file": 1}, "limits": '
+//!         <> '{"request-line": 1, "headers": 1, "connections": 1, "connections-per-address": 1}, '
+//!         <> '"content-types": {}, "headers": {}, "access-log": "access.log"}';
 //! let request =
 //!     Http.Request(method = "GET",
 //!                  target = "/docs?page=2",
@@ -207,24 +206,24 @@ let modified : Int = 784111777000
 // A configuration of the tests' with the canonical host and the redirect
 // hosts given, as JSON.
 fn configured(canonicalHost : String, redirectHosts : String) : String =
-    "{\"listeners\": [{\"kind\": \"redirect\", \"address\": \"127.0.0.1\", \"port\": 0,\n"
-        <> "                \"acme-challenge\": \"\{scratch}/acme\"}],\n"
-        <> " \"root\": \"\{scratch}/site\",\n"
-        <> " \"canonical-host\": \"\{canonicalHost}\",\n"
-        <> " \"redirect-hosts\": \{redirectHosts},\n"
-        <> " \"timeouts\": {\"head\": 5000, \"idle\": 5000, \"write\": 5000, \"file\": 5000},\n"
-        <> " \"limits\": {\"request-line\": 1024, \"headers\": 4096,\n"
-        <> "            \"connections\": 4, \"connections-per-address\": 4},\n"
-        <> " \"content-types\": {}, \"headers\": {},\n"
-        <> " \"access-log\": \"\{scratch}/access.log\"}\n"
+    '{"listeners": [{"kind": "redirect", "address": "127.0.0.1", "port": 0,\n'
+        <> '                "acme-challenge": "\{scratch}/acme"}],\n'
+        <> ' "root": "\{scratch}/site",\n'
+        <> ' "canonical-host": "\{canonicalHost}",\n'
+        <> ' "redirect-hosts": \{redirectHosts},\n'
+        <> ' "timeouts": {"head": 5000, "idle": 5000, "write": 5000, "file": 5000},\n'
+        <> ' "limits": {"request-line": 1024, "headers": 4096,\n'
+        <> '            "connections": 4, "connections-per-address": 4},\n'
+        <> ' "content-types": {}, "headers": {},\n'
+        <> ' "access-log": "\{scratch}/access.log"}\n'
 
 // The tests' configuration: its canonical host written in mixed case, and
 // two redirect hosts; and one whose canonical host and redirect host are
 // written with ports.
 let configuration : String =
-    configured("Ernest-Lang.org", "[\"www.ernest-lang.org\", \"ernest-lang.com\"]")
+    configured("Ernest-Lang.org", '["www.ernest-lang.org", "ernest-lang.com"]')
 
-let withPorts : String = configured("localhost:8443", "[\"www.localhost:80\"]")
+let withPorts : String = configured("localhost:8443", '["www.localhost:80"]')
 
 // The challenge site as the entry process makes it, of the directory the
 // configuration names and its .well-known/acme-challenge below it.
@@ -240,10 +239,7 @@ fn prepared(text : String) : Either(String, Config.Config) = {
         let _ <- Fs.write(token, String.toUtf8("token-1.key"), 5000);
         Fs.setModified(token, modified, 5000)
     };
-    let _ <- Either.mapLeft(files, fn(error) = {
-        let errorText = Io.errorText(error);
-        "cannot prepare \{scratch}: \{errorText}"
-    });
+    let _ <- Either.mapLeft(files, fn(error) = "cannot prepare \{scratch}: \{Io.errorText(error)}");
     Either.mapLeft(Config.parse(text), Config.errorText)
 }
 
@@ -314,12 +310,10 @@ fn moved(location : String) : Compared =
               body = Some(""))
 
 // An error's plain text, as Static.error writes it.
-fn plainError(status : Int) : Compared = {
-    let phrase = Http.reason(status);
+fn plainError(status : Int) : Compared =
     Responded(=status,
               headers = [Http.Header(name = "Content-Type", value = "text/plain; charset=utf-8")],
-              body = Some("\{status} \{phrase}\n"))
-}
+              body = Some("\{status} \{Http.reason(status)}\n"))
 
 // The challenge's file served.
 let tokenServed : Compared =
@@ -391,7 +385,7 @@ let comparesInAsciiCase =
 
 // The tests' configuration with its canonical host an IPv6 address, written
 // with a port.
-let onAddress : String = configured("[::1]:8443", "[\"localhost\"]")
+let onAddress : String = configured("[::1]:8443", '["localhost"]')
 
 // A request that names no host: in origin form, with no Host, as HTTP/1.0
 // lets it be.

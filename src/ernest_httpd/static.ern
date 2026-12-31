@@ -257,7 +257,7 @@ fn get(site : Site, request : Http.Request, ms : Int) : Response =
 // has one.
 fn location(targetPath : String, query : Option(String)) : String = {
     let #(_, rest) = List.splitWhile(String.toList(targetPath), fn(char) = char == $/);
-    "/" <> String.fromList(rest) <> "/" <> queried(query)
+    "/\{String.fromList(rest)}/\{queried(query)}"
 }
 
 // `?` and the query, where there is one.
@@ -342,10 +342,8 @@ fn isUnmodified(request : Http.Request, entry : Fs.Entry) : Bool = {
 // The file's content type, by its extension with its dot, in ASCII lower
 // case, and application/octet-stream where the table has none.
 fn contentType(site : Site, path : Path) : String =
-    Option.andThen(Path.extension(path), fn(extension) = {
-        let lower = String.toAsciiLower(extension);
-        Map.get(site.contentTypes, ".\{lower}")
-    })
+    Option.andThen(Path.extension(path),
+                   fn(extension) = Map.get(site.contentTypes, ".\{String.toAsciiLower(extension)}"))
         |> Option.withDefault("application/octet-stream")
 
 // A file the file system refused to describe or to read, or did not answer
@@ -369,10 +367,8 @@ fn refuse(path : Path, ioError : Io.Error) : Response = {
 /// ErnestHttpd.Static.pathLine(Path("site/a\nb.txt"), "permission denied")
 /// // => "site/a\\x0Ab.txt: permission denied"
 /// ```
-export fn pathLine(path : Path, text : String) : String = {
-    let escapedPath = escaped(Path.toString(path));
-    "\{escapedPath}: \{text}"
-}
+export fn pathLine(path : Path, text : String) : String =
+    "\{escaped(Path.toString(path))}: \{text}"
 
 // The text with each control character, format character and line or
 // paragraph separator written as its bytes in UTF-8, `\xHH`, as ern writes
@@ -384,7 +380,7 @@ fn escapedChar(char : Char) : String =
     if isEscaped(char) then
         String.join(List.map(Bytes.toList(String.toUtf8(Char.toString(char))),
                              fn(byte) =
-                                 "\\x" <> String.padStart(Int.toStringBase(byte, 16), 2, "0")),
+                                 "\\x\{String.padStart(Int.toStringBase(byte, 16), 2, '0')}"),
                     "")
     else
         Char.toString(char)
@@ -526,11 +522,9 @@ export fn error(site : Site, status : Int, ms : Int) : Response =
         plain(status)
 
 // The status's response with its body plain text.
-fn plain(status : Int) : Response = {
-    let phrase = Http.reason(status);
+fn plain(status : Int) : Response =
     #(response(status, [Http.Header(name = "Content-Type", value = "text/plain; charset=utf-8")]),
-      Whole(String.toUtf8("\{status} \{phrase}\n")))
-}
+      Whole(String.toUtf8("\{status} \{Http.reason(status)}\n")))
 
 // A response of HTTP/1.1.
 fn response(status : Int, headers : List(Http.Header)) : Http.Response =
@@ -634,10 +628,8 @@ fn served(checks : List(Check)) : Test.Result =
             Test.equal(List.map(checks,
                                 fn(check) = compared(serve(check.site, check.request, 5000))),
                        List.map(checks, fn(check) = check.expected))
-      | Left(error) -> {
-            let errorText = Io.errorText(error);
-            Test.Failed("cannot prepare \{scratch}: \{errorText}")
-        }
+      | Left(error) ->
+            Test.Failed("cannot prepare \{scratch}: \{Io.errorText(error)}")
     }
 
 // A file's answer: 200, its content type and its modification time, and
@@ -655,12 +647,10 @@ fn htmlFile(body : String) : Answer =
     fileAnswer("text/html; charset=utf-8", body)
 
 // An error's answer in plain text, and the root's 404.html's.
-fn plainError(status : Int) : Answer = {
-    let phrase = Http.reason(status);
+fn plainError(status : Int) : Answer =
     Answer(=status,
            headers = [Http.Header(name = "Content-Type", value = "text/plain; charset=utf-8")],
-           body = Some("\{status} \{phrase}\n"))
-}
+           body = Some("\{status} \{Http.reason(status)}\n"))
 
 let notFoundPage : Answer =
     Answer(status = 404,
@@ -717,7 +707,7 @@ let answersNotFound =
                           getting(bare, "/a.txt/b/c.txt", plainError(404)),
                           getting(bare, "/loop", plainError(404)),
                           getting(bare, "/loop/a.txt", plainError(404)),
-                          getting(bare, "/" <> String.repeat("a", 300), plainError(404)),
+                          getting(bare, "/\{String.repeat('a', 300)}", plainError(404)),
                           getting(bare, "/%CC%81/a.txt", plainError(404))]))
 
 // design §5: a directory whose index.html is no regular file is not found:
@@ -728,7 +718,8 @@ let answersNoIndex = Test.Case(name = "answers a directory with no index file", 
     // 15 names of 256 bytes with their `/`, and one that brings
     // the path to 4090
     let names = List.repeat(String.repeat("d", 255), 15);
-    let above = "\{scratch}/bare/" <> String.join(names, "/") <> "/";
+    let root = "\{scratch}/bare";
+    let above = "\{root}/\{String.join(names, '/')}/";
     let deep = above <> String.repeat("d", 4090 - String.size(above));
     let made = {
         let _ <- prepared();
@@ -744,12 +735,10 @@ let answersNoIndex = Test.Case(name = "answers a directory with no index file", 
             served(List.map(["/nested/",
                              "/broken/",
                              "/looped/",
-                             String.replace(deep, "\{scratch}/bare", "") <> "/"],
+                             "\{String.replace(deep, root, '')}/"],
                             fn(target) = getting(bare, target, plainError(404))))
-      | Left(error) -> {
-            let errorText = Io.errorText(error);
-            Test.Failed("cannot prepare \{scratch}: \{errorText}")
-        }
+      | Left(error) ->
+            Test.Failed("cannot prepare \{scratch}: \{Io.errorText(error)}")
     }
 })
 
@@ -762,10 +751,8 @@ let answersGoneAtOpen =
                 let path = withPage.root <> Path(name);
                 compared(serveFile(withPage, request("GET", "/\{name}", []), path, 5000))
             }), [notFoundPage, notFoundPage])
-      | Left(error) -> {
-            let errorText = Io.errorText(error);
-            Test.Failed("cannot prepare \{scratch}: \{errorText}")
-        }
+      | Left(error) ->
+            Test.Failed("cannot prepare \{scratch}: \{Io.errorText(error)}")
     })
 
 // design §5: a file is served as it was opened, its bytes, its size and its
@@ -906,16 +893,15 @@ fn patterned(size : Int) : Bytes =
 fn pieced(#(response, body) : Response, contents : Bytes) : #(Int, List(Http.Header), String) =
     #(response.status, response.headers, match body {
         Whole(bytes) ->
-            "Whole(" <> heldOf(bytes, contents) <> ")"
+            "Whole(\{heldOf(bytes, contents)})"
       | Pieces(=first, =file, =path, =size) -> {
-            let held = heldOf(first, contents);
             let state =
                 if List.contains(openFiles(Process.current()), Process.fromAddress(file)) then
                     "open"
                 else
                     "not open";
             Fs.close(file);
-            "Pieces(\{held}, \{state}, \{path}, \{size})"
+            "Pieces(\{heldOf(first, contents)}, \{state}, \{path}, \{size})"
         }
     })
 
@@ -929,7 +915,7 @@ fn heldOf(bytes : Bytes, contents : Bytes) : String =
     else if Bytes.isEmpty(bytes) then
         "none"
     else
-        Int.toString(Bytes.size(bytes)) <> " other bytes"
+        "\{Bytes.size(bytes)} other bytes"
 
 // design §5: a file whose size, as Fs.statOpen reads it of the file opened,
 // is a piece is served whole; one of a piece and a byte in pieces, its first
@@ -1019,7 +1005,7 @@ let answersUnmodified = Test.Case(name = "answers a file not modified since", ru
                                              value = Http.date(modified)),
                                  Http.Header(=name, value = tag)]),
               expected = textFile("alpha"));
-    served([matching("If-None-Match", "\"a\", \"b\""),
+    served([matching("If-None-Match", '"a", "b"'),
             matching("if-none-match", "*"),
             matching("If-None-Match", ""),
             since(Http.date(modified), unmodified),
@@ -1259,10 +1245,8 @@ let writesErrors = Test.Case(name = "writes an error's response", run = fn() = m
                     Answer(..plainError(431), body = Some("431 Request Header Fields Too Large\n")),
                     plainError(404),
                     notFoundPage])
-  | Left(ioError) -> {
-        let errorText = Io.errorText(ioError);
-        Test.Failed("cannot prepare \{scratch}: \{errorText}")
-    }
+  | Left(ioError) ->
+        Test.Failed("cannot prepare \{scratch}: \{Io.errorText(ioError)}")
 })
 
 // design §5: the line a refusal writes on standard error has the path's

@@ -182,8 +182,7 @@ export fn serve(shell : Config.Shell,
                     alarmed(state, shell, false))
         }
       | Left(error) -> {
-            let errorText = Io.errorText(error);
-            Io.log("cannot start \{name}: \{errorText}");
+            Io.log("cannot start \{name}: \{Io.errorText(error)}");
             unstarted(sessions, shell.hangup)
         }
     }
@@ -695,7 +694,7 @@ fn shown(told : Told) : String =
         Attached(attachment = New) -> "Attached(New)"
       | Attached(attachment = Joined) -> "Attached(Joined)"
       | Unavailable -> "Unavailable"
-      | Output(bytes) -> "Output(" <> String.fromUtf8Lossy(bytes) <> ")"
+      | Output(bytes) -> "Output(\{String.fromUtf8Lossy(bytes)})"
       | Resized -> "Resized"
       | Warning(seconds) -> "Warning(\{seconds})"
       | Ended(code) -> "Ended(\{code})"
@@ -748,7 +747,7 @@ fn sessionEnded() : String receiving Seen =
         SessionEnded(down) ->
             receive {
                 EndingTold(process) when process == down.process -> Io.show(down.reason)
-              | after 5000 -> Io.show(down.reason) <> ", Ending untold"
+              | after 5000 -> "\{Io.show(down.reason)}, Ending untold"
             }
       | after 5000 ->
             "no end"
@@ -780,13 +779,13 @@ fn toldSoFar(name : String) : List(String) receiving Seen =
 // The program of the process number sent the signal `USR1`, through a
 // shell's `kill`: whether the kill ran.
 fn signaled(pid : String) : Bool =
-    Either.isRight(Os.run(Os.command("sh", ["-c", "kill -USR1 \"$1\"", "sh", pid]), 5000))
+    Either.isRight(Os.run(Os.command("sh", ["-c", 'kill -USR1 "$1"', "sh", pid]), 5000))
 
 // The lines of the character, 400 of 79 and a line feed, 32000 bytes, more
 // than a terminal whose program reads nothing takes, about 19000 bytes on
 // the host the tests were written on, so that a write of them waits.
 fn lines(char : String) : String =
-    String.repeat(String.repeat(char, 79) <> "\n", 400)
+    String.repeat("\{String.repeat(char, 79)}\n", 400)
 
 // The live processes a session spawned in serve, its reader and its writer,
 // by their spawn site alone: a status read outside a wait of Test can show a
@@ -1052,12 +1051,8 @@ fn readUntil(program : Address(Os.ProgramMsg), text : String, acc : String) : St
     if String.contains(acc, text) then
         acc
     else match Os.read(program, 5000) {
-        Right(Os.Stdout(bytes)) ->
-            readUntil(program, text, acc <> String.fromUtf8Lossy(bytes))
-      | other -> {
-            let shownRead = Io.show(other);
-            "\{acc} then \{shownRead}"
-        }
+        Right(Os.Stdout(bytes)) -> readUntil(program, text, acc <> String.fromUtf8Lossy(bytes))
+      | other -> "\{acc} then \{Io.show(other)}"
     }
 
 // design §12: a write that does not end within the deadline is not undone,
@@ -1254,7 +1249,7 @@ fn takenOver(command : List(String),
 // shell's warning moves nothing, the end coming with no second warning.
 let dropsWhatAShellTakenOverSends =
     Test.Case(name = "drops what a shell taken over sends", run = fn() = {
-        let program = "while read line; do echo \"$line\"; stty size; done";
+        let program = 'while read line; do echo "$line"; stty size; done';
         let #(session, first, second, told) = takenOver(["sh", "-c", program], 60000, 30000);
         send(session, keys(first, "lost\n"));
         send(session, Resize(shell = first, size = size(30, 100)));
@@ -1632,8 +1627,7 @@ let endsWithItsHelpers =
             let attached = next("shell");
             let settled = Test.reaches(sessionAndHelpers(session), readerInARead, 5000);
             Option.forEach(helper(), kill);
-            let shownSettled = Io.show(settled);
-            #("\{attached} \{shownSettled}", next("shell"), sessionEnded())
+            #("\{attached} \{Io.show(settled)}", next("shell"), sessionEnded())
         };
         Test.equal([ending(readerOf), ending(writerOf)],
                    [#("Attached(New) Test.Passed", "Ended(1011)", "Returned"),

@@ -349,7 +349,7 @@ fn shellOver(socket : Address(Tcp.SocketMsg),
     let _ <- if response.status == 101 then Right(Unit) else Left(shown(#(response, <<>>)));
     let answer = newSession(socket, carried);
     let stopped =
-        Either.mapLeft(Tcp.write(socket, masked(WebSocket.Text("{\"stop\": true}")), socketMs),
+        Either.mapLeft(Tcp.write(socket, masked(WebSocket.Text('{"stop": true}')), socketMs),
                        Io.errorText);
     let time = Clock.monotonic() + closeMs;
     match answer {
@@ -371,7 +371,7 @@ fn shellOver(socket : Address(Tcp.SocketMsg),
 fn newSession(socket : Address(Tcp.SocketMsg),
               carried : Bytes) : Either(String, WebSocket.Decoder) = {
     let typed =
-        masked(WebSocket.Text("{\"resize\": [24, 80]}"))
+        masked(WebSocket.Text('{"resize": [24, 80]}'))
             <> masked(WebSocket.Binary(String.toUtf8("1 + 2\n")));
     let _ <- Either.mapLeft(Tcp.write(socket, typed, socketMs), Io.errorText);
     // the server's messages, a piece of the terminal's output each, of at
@@ -398,7 +398,7 @@ fn left(time : Int) : Int =
 // Whether the output holds `3 : Int` as the shell writes it at a terminal,
 // its type dimmed, or plain where the environment's NO_COLOR is set.
 fn holdsTheAnswer(output : Bytes) : Bool =
-    List.any(["3" <> Ansi.styled(" : Int", Ansi.Dim), "3 : Int"],
+    List.any(["3\{Ansi.styled(' : Int', Ansi.Dim)}", "3 : Int"],
              fn(text) = Bytes.contains(output, String.toUtf8(text)))
 
 // The code of the next close the socket carries before the time, a
@@ -568,12 +568,8 @@ fn requested(target : String, headers : List(Http.Header)) : Http.Request =
 // written as `Other`.
 fn ioError(error : Http.SocketError) : Io.Error =
     match error {
-        Http.Socket(socketError) ->
-            socketError
-      | Http.Protocol(httpError) -> {
-            let errorText = Http.errorText(httpError);
-            Io.Other("the response is \{errorText}")
-        }
+        Http.Socket(socketError) -> socketError
+      | Http.Protocol(httpError) -> Io.Other("the response is \{Http.errorText(httpError)}")
     }
 
 //
@@ -605,10 +601,8 @@ export fn launch(path : String,
     let ports <- List.tryMap(List.zip(lines, kinds), fn(#(line, kind)) = portSaid(line, kind));
     if List.size(lines) == List.size(kinds) then
         Right(#(program, ports))
-    else {
-        let shownLines = Io.show(lines);
-        Left(Io.Other("said \{shownLines}"))
-    }
+    else
+        Left(Io.Other("said \{Io.show(lines)}"))
 }
 
 // The launcher's command on the configuration at the path, under the limit
@@ -618,7 +612,7 @@ fn launcher(path : String, limit : Option(Int)) : Os.Command =
     match limit {
         Some(count) ->
             Os.command("sh",
-                       ["-c", "ulimit -n \{count} && exec \"$@\"", "sh", "bin/ernest_httpd", path])
+                       ["-c", 'ulimit -n \{count} && exec "$@"', "sh", "bin/ernest_httpd", path])
       | None ->
             Os.command("bin/ernest_httpd", [path])
     }
@@ -640,10 +634,8 @@ fn said(program : Address(Os.ProgramMsg),
             said(program, count, time, out <> bytes, errors)
       | Right(Os.Stderr(bytes)) ->
             said(program, count, time, out, errors <> bytes)
-      | Right(Os.Exited(status)) -> {
-            let errorsText = String.fromUtf8Lossy(errors);
-            Left(Io.Other("exited with \{status} after \{text}\{errorsText}"))
-        }
+      | Right(Os.Exited(status)) ->
+            Left(Io.Other("exited with \{status} after \{text}\{String.fromUtf8Lossy(errors)}"))
       | Left(error) ->
             Left(error)
     }
@@ -658,12 +650,8 @@ fn portSaid(line : String, kind : String) : Either(Io.Error, Int) = {
         Option.andThen(String.stripPrefix(line, prefix),
                        fn(rest) = String.stripSuffix(rest, suffix));
     match Option.andThen(digits, String.toInt) {
-        Some(port) when prefix <> Int.toString(port) <> suffix == line ->
-            Right(port)
-      | _ -> {
-            let shownLine = Io.show(line);
-            Left(Io.Other("said \{shownLine}"))
-        }
+        Some(port) when prefix <> Int.toString(port) <> suffix == line -> Right(port)
+      | _ -> Left(Io.Other("said \{Io.show(line)}"))
     }
 }
 
@@ -728,24 +716,24 @@ let scratch : String = "build/scratch/smoke"
 // dimmed as `ern shell` writes it at a terminal, and then copies the
 // terminal, as a stand-in for `ern shell`.
 let configuration : String =
-    "{\"listeners\": [{\"kind\": \"plain\", \"address\": \"127.0.0.1\", \"port\": 0},\n"
-        <> "  {\"kind\": \"redirect\", \"address\": \"127.0.0.1\", \"port\": 0, "
-        <> "\"acme-challenge\": \"\{scratch}/acme\"}],\n"
-        <> " \"root\": \"\{scratch}/site\", \"canonical-host\": \"localhost\", \"redirect-hosts\": "
-        <> "[\"www.localhost\"],\n"
-        <> " \"timeouts\": {\"head\": 5000, \"idle\": 60000, \"write\": 5000, \"file\": 5000},\n"
-        <> " \"limits\": {\"request-line\": 1024, \"headers\": 4096,\n"
-        <> "            \"connections\": 16, \"connections-per-address\": 16},\n"
-        <> " \"content-types\": {}, \"headers\": {}, \"access-log\": \"\{scratch}/access.log\",\n"
-        <> " \"shell\": {\"path\": \"/shell/session\", \"client\": \"/shell/client.js\",\n"
-        <> "           \"origins\": [\"http://localhost\"],\n"
-        <> "           \"command\": [\"sh\", \"-c\",\n"
+    '{"listeners": [{"kind": "plain", "address": "127.0.0.1", "port": 0},\n'
+        <> '  {"kind": "redirect", "address": "127.0.0.1", "port": 0, "acme-challenge": '
+        <> '"\{scratch}/acme"}],\n'
+        <> ' "root": "\{scratch}/site", "canonical-host": "localhost", "redirect-hosts": '
+        <> '["www.localhost"],\n'
+        <> ' "timeouts": {"head": 5000, "idle": 60000, "write": 5000, "file": 5000},\n'
+        <> ' "limits": {"request-line": 1024, "headers": 4096,\n'
+        <> '            "connections": 16, "connections-per-address": 16},\n'
+        <> ' "content-types": {}, "headers": {}, "access-log": "\{scratch}/access.log",\n'
+        <> ' "shell": {"path": "/shell/session", "client": "/shell/client.js",\n'
+        <> '           "origins": ["http://localhost"],\n'
+        <> '           "command": ["sh", "-c",\n'
         <> "                       \"read line && printf '3\\\\033[2m : Int\\\\033[22m\\\\n' && "
-        <> "exec cat\"],\n"
-        <> "           \"most-at-once\": 2, \"per-address\": 2, \"starts\": {\"count\": 10, "
-        <> "\"within\": 60000},\n"
-        <> "           \"lifetime\": 60000, \"warning\": 30000,\n"
-        <> "           \"message-limit\": 1024, \"hangup\": 1000}}\n"
+        <> 'exec cat"],\n'
+        <> '           "most-at-once": 2, "per-address": 2, "starts": {"count": 10, "within": '
+        <> "60000},\n"
+        <> '           "lifetime": 60000, "warning": 30000,\n'
+        <> '           "message-limit": 1024, "hangup": 1000}}\n'
 
 // The scratch site written, its page, the challenge's directory and the
 // configuration, and the configuration's path.
@@ -863,8 +851,8 @@ let checksACanonicalHostWithAPort =
             let _ <-
                 Fs.write(Path(moved),
                          String.toUtf8(String.replace(configuration,
-                                                      "\"canonical-host\": \"localhost\"",
-                                                      "\"canonical-host\": \"localhost:8443\"")),
+                                                      '"canonical-host": "localhost"',
+                                                      '"canonical-host": "localhost:8443"')),
                          5000);
             let #(program, port, redirectPort) <- launched(moved);
             let site =
@@ -993,7 +981,7 @@ fn messagesOf(socket : Address(Tcp.SocketMsg),
 // another text in place of the attach fail too, each saying what came.
 let checksAShell =
     Test.Case(name = "checks a shell and stops its session whatever came", run = fn() = {
-        let attached = fn(word : String) = WebSocket.Text("{\"attached\": \"\{word}\"}");
+        let attached = fn(word : String) = WebSocket.Text('{"attached": "\{word}"}');
         let answer = WebSocket.Binary(String.toUtf8("3 : Int\r\n"));
         let flood = List.repeat(WebSocket.Binary(Bytes.repeat(<<120>>, 1048576)), 32);
         let close = fn(code) = WebSocket.Close(code = Some(code), reason = "");
@@ -1005,9 +993,9 @@ let checksAShell =
              againstAShell([attached("new"), answer], [other, close(4004)]),
              againstAShell([other], [close(4004)])];
         let sent =
-            List.map([WebSocket.Text("{\"resize\": [24, 80]}"),
+            List.map([WebSocket.Text('{"resize": [24, 80]}'),
                       WebSocket.Binary(String.toUtf8("1 + 2\n")),
-                      WebSocket.Text("{\"stop\": true}")],
+                      WebSocket.Text('{"stop": true}')],
                      Io.show);
         let shownOther = Io.show(other);
         Test.equal(results,
@@ -1015,7 +1003,7 @@ let checksAShell =
                              Left("attached joined, not new"),
                              Left("Close(4000)"),
                              Left(shownOther),
-                             Left("output \"\" then \{shownOther}")],
+                             Left('output "" then \{shownOther}')],
                             fn(answered) = Right(#(answered, sent))))
     })
 
@@ -1065,7 +1053,7 @@ let saysWhyAServerDoesNotStart = Test.Case(name = "says why a server does not st
         let path <- written();
         let listener <- Tcp.listen("127.0.0.1", 0);
         let port <- Tcp.port(listener);
-        let plain = "\"kind\": \"plain\", \"address\": \"127.0.0.1\", \"port\": ";
+        let plain = '"kind": "plain", "address": "127.0.0.1", "port": ';
         let text = String.replace(configuration, "\{plain}0", "\{plain}\{port}");
         let _ <- Fs.write(Path(taken), String.toUtf8(text), 5000);
         let kinds = ["plain", "redirect"];
@@ -1228,8 +1216,8 @@ let takesTheSiteOfTheConfiguration =
 // redirect listeners on the second.
 fn fixtureOn(port : Int, redirectPort : Int) : String =
     text("src/ernest_httpd/smoke_config.json")
-        |> String.replace("\"port\": 443", "\"port\": \{port}")
-        |> String.replace("\"port\": 80", "\"port\": \{redirectPort}")
+        |> String.replace('"port": 443', '"port": \{port}')
+        |> String.replace('"port": 80', '"port": \{redirectPort}')
 
 // design §13: the program run on a configuration whose tls port nothing
 // listens on and whose redirect listener the test stands in for: the first
@@ -1273,8 +1261,8 @@ let printsEachLineAsItsCheckEnds =
                               "\{pages}/ for www.ernest-lang.org \{redirected}\{refused}",
                               "\{pages}/ for elsewhere answers 421\{refused}",
                               "\{pages}/shell/client.js answers 200 as \{javascript}\{refused}",
-                              "\{pages}/shell/session runs 1 + 2 and closes with 4004 at a stop"
-                                  <> refused],
+                              "\{pages}/shell/session runs 1 + 2 and closes with 4004 at a "
+                                  <> "stop\{refused}"],
                              1))
             }
           | Left(error) ->
@@ -1307,7 +1295,7 @@ let refusesTheCommandLine = Test.Case(name = "refuses a command line it cannot t
     let empty = "\{directory}/empty.json";
     let unredirected = "\{directory}/unredirected.json";
     let fixture = text("src/ernest_httpd/smoke_config.json");
-    let hosts = "[\"www.ernest-lang.org\", \"ernest-lang.se\", \"www.ernest-lang.se\"]";
+    let hosts = '["www.ernest-lang.org", "ernest-lang.se", "www.ernest-lang.se"]';
     let result = {
         let _ <- Fs.makeDir(Path(directory), 5000);
         let _ <- Fs.write(Path(empty), String.toUtf8("{}\n"), 5000);

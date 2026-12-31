@@ -41,11 +41,11 @@ export fn counted(host : String) : String =
                third:size(16),
                fourth:size(16),
                _:size(8)-bytes>>) ->
-            String.join(List.map([first, second, third, fourth], hex), ":") <> "::/64"
+            "\{String.join(List.map([first, second, third, fourth], hex), ':')}::/64"
       | Some(_) ->
             fault("Tcp.ipAddress answers 4 bytes or 16 (report Appendix E.18)")
       | None ->
-            fault("Tcp.remote writes an IPv4 or an IPv6 address, not " <> Io.show(host))
+            fault("Tcp.remote writes an IPv4 or an IPv6 address, not \{Io.show(host)}")
     }
 
 // A group in lower-case hexadecimal without leading zeros.
@@ -119,7 +119,7 @@ let faultsOtherwise = Test.Case(name = "faults for a text that is no address", r
     Test.equal(List.map(texts,
                         fn(text) =
                             Test.faults(fn() = counted(text),
-                                        "Tcp.remote writes an IPv4 or an IPv6 address, not "
-                                            <> Io.show(text))),
+                                        "Tcp.remote writes an IPv4 or an IPv6 address, "
+                                            <> "not \{Io.show(text)}")),
                List.repeat(Test.Passed, List.size(texts)))
 })

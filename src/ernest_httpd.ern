@@ -174,9 +174,8 @@ fn kindName(kind : Config.Kind) : String =
 // port and the error, and after Denied on a port below 1024 the capability
 // that binds one.
 fn listenFailure(listener : Config.Listener, error : Io.Error) : String = {
-    let errorText = Io.errorText(error);
-    let endpoint = endpointText(listener.address, listener.port);
-    let said = "cannot listen on \{endpoint}: \{errorText}";
+    let said =
+        "cannot listen on \{endpointText(listener.address, listener.port)}: \{Io.errorText(error)}";
     match error {
         Io.Denied when listener.port < 1024 ->
             "\{said}: a port below 1024 needs CAP_NET_BIND_SERVICE"
@@ -219,8 +218,7 @@ fn waiting(started : Started) : Unit receiving MainMsg = {
 // then the part and its reason said on standard error, and the status 1.
 fn fail(started : Started, count : Int, part : String, down : Down) : Unit receiving MainMsg = {
     stop(started, count);
-    let reason = Io.show(down.reason);
-    Io.log("\{part} ended: \{reason}");
+    Io.log("\{part} ended: \{Io.show(down.reason)}");
     Os.exit(1)
 }
 
@@ -271,29 +269,28 @@ let scratch : String = "build/scratch/ernest_httpd"
 // A configuration of the scratch site, with the listeners given, as JSON,
 // and a redirect host.
 fn configuration(listeners : String) : String =
-    "{\"listeners\": [\{listeners}],\n"
-        <> " \"root\": \"\{scratch}/site\", \"canonical-host\": \"localhost\", \"redirect-hosts\": "
-        <> "[\"www.localhost\"],\n"
-        <> " \"timeouts\": {\"head\": 5000, \"idle\": 60000, \"write\": 5000, \"file\": 5000},\n"
-        <> " \"limits\": {\"request-line\": 1024, \"headers\": 4096,\n"
-        <> "            \"connections\": 8, \"connections-per-address\": 8},\n"
-        <> " \"content-types\": {}, \"headers\": {},\n"
-        <> " \"access-log\": \"\{scratch}/access.log\"}\n"
+    '{"listeners": [\{listeners}],\n'
+        <> ' "root": "\{scratch}/site", "canonical-host": "localhost", "redirect-hosts": '
+        <> '["www.localhost"],\n'
+        <> ' "timeouts": {"head": 5000, "idle": 60000, "write": 5000, "file": 5000},\n'
+        <> ' "limits": {"request-line": 1024, "headers": 4096,\n'
+        <> '            "connections": 8, "connections-per-address": 8},\n'
+        <> ' "content-types": {}, "headers": {},\n'
+        <> ' "access-log": "\{scratch}/access.log"}\n'
 
 fn plain(port : Int) : String =
-    "{\"kind\": \"plain\", \"address\": \"127.0.0.1\", \"port\": \{port}}"
+    '{"kind": "plain", "address": "127.0.0.1", "port": \{port}}'
 
 // A tls listener of the certificate's and the key's files, named under the
 // scratch directory.
 fn tls(certificate : String, key : String) : String =
-    "{\"kind\": \"tls\", \"address\": \"127.0.0.1\", \"port\": 0, \"certificate\": "
-        <> "\"\{scratch}/\{certificate}\", \"key\": \"\{scratch}/\{key}\"}"
+    '{"kind": "tls", "address": "127.0.0.1", "port": 0, "certificate": '
+        <> '"\{scratch}/\{certificate}", "key": "\{scratch}/\{key}"}'
 
 // The redirect listener, its challenge's directory acme under the scratch
 // directory.
 let redirect : String =
-    "{\"kind\": \"redirect\", \"address\": \"127.0.0.1\", \"port\": 0, \"acme-challenge\": "
-        <> "\"\{scratch}/acme\"}"
+    '{"kind": "redirect", "address": "127.0.0.1", "port": 0, "acme-challenge": "\{scratch}/acme"}'
 
 // A self-signed certificate for localhost, EC P-256, made once with openssl
 // for the tests and valid to 2126, its key, and another EC P-256 key, not
@@ -497,10 +494,7 @@ let launchesThroughItsPath = Test.Case(name = "launches through its own path", r
     let bareConfigDir =
         "ernest_httpd: --config-dir takes a directory: ernest_httpd --config-dir dir "
             <> "[argument]...\n";
-    let notBuilt =
-        "ernest_httpd: not built: make -C "
-            <> Path.toString(Os.workingDirectory <> Path(unbuilt))
-            <> "\n";
+    let notBuilt = "ernest_httpd: not built: make -C \{Os.workingDirectory <> Path(unbuilt)}\n";
     Test.equal(Either.map(result, fn(outcomes) = List.map(outcomes, compared)),
                Right([Right(#(2, "", bareConfigDir)),
                       Right(#(2, "", bareConfigDir)),
@@ -627,7 +621,7 @@ fn taken(parts : List(Part), asked : Asked) : List(String) =
       | EntryNotWaiting ->
             "the entry process not waiting"
       | EndAnswered(answered) ->
-            "the end's reply " <> Io.show(answered)
+            "the end's reply \{Io.show(answered)}"
       | EntryEnded(Test.Passed) ->
             "the status 1"
       | EntryEnded(Test.Failed(_)) ->
@@ -738,7 +732,8 @@ let stopsInOrder = Test.Case(name = "stops its parts in order", run = fn() = {
                   Right(stopped <> [["the status 1"]]),
                   Right(stopped <> [["the status 1"]]),
                   Right(stopped <> [["the status 1"]])],
-                 Some("a listener ended: Returned\nthe access log ended: Returned\n"
+                 Some("a listener ended: Returned\n"
+                          <> "the access log ended: Returned\n"
                           <> "the sessions ended: Returned\n")))
 })
 
@@ -917,15 +912,14 @@ fn logged(text : String) : #(List(String), Bool) = {
 // `/shell`, whose command is `cat`.
 fn withShell(listeners : String) : String =
     String.replace(configuration(listeners),
-                   "/access.log\"}\n",
-                   "/access.log\",\n"
-                       <> " \"shell\": {\"path\": \"/shell\", \"client\": \"/shell/client.js\",\n"
-                       <> "           \"origins\": [\"http://localhost\"],\n"
-                       <> "           \"command\": [\"cat\"], \"most-at-once\": 2, "
-                       <> "\"per-address\": 2,\n"
-                       <> "           \"starts\": {\"count\": 10, \"within\": 60000},\n"
-                       <> "           \"lifetime\": 60000, \"warning\": 30000,\n"
-                       <> "           \"message-limit\": 1024, \"hangup\": 1000}}\n")
+                   '/access.log"}\n',
+                   '/access.log",\n'
+                       <> ' "shell": {"path": "/shell", "client": "/shell/client.js",\n'
+                       <> '           "origins": ["http://localhost"],\n'
+                       <> '           "command": ["cat"], "most-at-once": 2, "per-address": 2,\n'
+                       <> '           "starts": {"count": 10, "within": 60000},\n'
+                       <> '           "lifetime": 60000, "warning": 30000,\n'
+                       <> '           "message-limit": 1024, "hangup": 1000}}\n')
 
 // A shell's client on the port, its upgrade of the target from the origin
 // written without a cookie: the response and the bytes after its head, and
@@ -947,7 +941,7 @@ fn shellClient(port : Int)
     : Either(Io.Error, #(Int, Bool, String, String, Address(Tcp.SocketMsg), WebSocket.Decoder)) = {
     let #(response, rest, socket) <- upgraded(port, "/shell", "http://localhost");
     let typed =
-        Smoke.masked(WebSocket.Text("{\"resize\": [24, 80]}"))
+        Smoke.masked(WebSocket.Text('{"resize": [24, 80]}'))
             <> Smoke.masked(WebSocket.Binary(String.toUtf8("hello\n")));
     let _ <- Tcp.write(socket, typed, 5000);
     let #(attached, output, decoder) <-
@@ -973,10 +967,8 @@ fn closing(socket : Address(Tcp.SocketMsg), decoder : WebSocket.Decoder) : Strin
     match Tcp.read(socket, 5000) {
         Right(bytes) ->
             match WebSocket.decode(decoder, bytes) {
-                Right(#([WebSocket.Close(code = Some(code))], _)) -> {
-                    let following = next(socket);
-                    "Close(\{code}), \{following}"
-                }
+                Right(#([WebSocket.Close(code = Some(code))], _)) ->
+                    "Close(\{code}), \{next(socket)}"
               | other ->
                     Io.show(other)
             }
@@ -1047,13 +1039,13 @@ let servesAndEnds = Test.Case(name = "serves the site and ends in order", run = 
                        true,
                        ["closed", "closed", "closed"],
                        ["connection refused", "connection refused", "connection refused"],
-                       Some(#(["\"GET /.well-known/acme-challenge/token-1 HTTP/1.1\" 200 11",
-                               "\"GET /a.txt HTTP/1.1\" 200 5",
-                               "\"GET /a.txt HTTP/1.1\" 200 5",
-                               "\"GET /a.txt HTTP/1.1\" 421 24",
-                               "\"GET /docs?page=2 HTTP/1.1\" 301 -",
-                               "\"GET /shell HTTP/1.1\" 101 -",
-                               "\"GET /shell HTTP/1.1\" 101 -"],
+                       Some(#(['"GET /.well-known/acme-challenge/token-1 HTTP/1.1" 200 11',
+                               '"GET /a.txt HTTP/1.1" 200 5',
+                               '"GET /a.txt HTTP/1.1" 200 5',
+                               '"GET /a.txt HTTP/1.1" 421 24',
+                               '"GET /docs?page=2 HTTP/1.1" 301 -',
+                               '"GET /shell HTTP/1.1" 101 -',
+                               '"GET /shell HTTP/1.1" 101 -'],
                               true)))))
 })
 
@@ -1106,19 +1098,19 @@ fn removed(path : Path) : Either(Io.Error, Unit) =
 // A configuration's text with each listener's port 0, and nothing else
 // changed.
 fn portsZeroed(text : String) : String =
-    String.split(text, "\"port\": ")
+    String.split(text, '"port": ')
         |> List.indexed
-        |> List.map(fn(#(index, piece)) = if index == 0 then piece else "0" <> afterDigits(piece))
-        |> String.join("\"port\": ")
+        |> List.map(fn(#(index, piece)) = if index == 0 then piece else "0\{afterDigits(piece)}")
+        |> String.join('"port": ')
 
 // A configuration's text with its access log's path the one given, and
 // nothing else changed: the text after `"access-log": "` up to the next `"`
 // replaced.
 fn logMoved(text : String, path : String) : String =
-    match String.splitOnce(text, "\"access-log\": \"") {
+    match String.splitOnce(text, '"access-log": "') {
         Some(#(before, rest)) ->
-            match String.splitOnce(rest, "\"") {
-                Some(#(_, following)) -> "\{before}\"access-log\": \"\{path}\"\{following}"
+            match String.splitOnce(rest, '"') {
+                Some(#(_, following)) -> '\{before}"access-log": "\{path}"\{following}'
               | None -> text
             }
       | None ->
@@ -1234,7 +1226,7 @@ let servesTheExample = Test.Case(name = "serves the example site", run = fn() = 
         let entries <- Fs.read(Path(log), 5000);
         let queried =
             Option.map(String.fromUtf8(entries),
-                       fn(lines) = String.contains(lines, "\"GET /?a[]=1 HTTP/1.1\" 200 "));
+                       fn(lines) = String.contains(lines, '"GET /?a[]=1 HTTP/1.1" 200 '));
         let html = "text/html; charset=utf-8";
         Right(#(#(served <> redirected, response.status, shellEnd, status, failed, queried),
                 #([#(200, html, index),

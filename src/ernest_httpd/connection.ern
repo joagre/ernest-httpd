@@ -466,17 +466,15 @@ fn prepared() : Either(Io.Error, Unit) = {
 // scratch site, a redirect host, small limits, and two headers, which every
 // response carries in the order of their names.
 fn configuration(idle : Int, head : Int) : String =
-    "{\"listeners\": [{\"kind\": \"plain\", \"address\": \"127.0.0.1\", \"port\": 0}],\n"
-        <> " \"root\": \"\{scratch}/site\",\n"
-        <> " \"canonical-host\": \"localhost\", \"redirect-hosts\": [\"www.localhost\"],\n"
-        <> " \"timeouts\": {\"head\": \{head}, \"idle\": \{idle}, \"write\": 5000, \"file\": "
-        <> "5000},\n"
-        <> " \"limits\": {\"request-line\": 64, \"headers\": 256,\n"
-        <> "            \"connections\": 4, \"connections-per-address\": 4},\n"
-        <> " \"content-types\": {},\n"
-        <> " \"headers\": {\"X-Content-Type-Options\": \"nosniff\", \"Referrer-Policy\": "
-        <> "\"no-referrer\"},\n"
-        <> " \"access-log\": \"\{scratch}/access.log\"}\n"
+    '{"listeners": [{"kind": "plain", "address": "127.0.0.1", "port": 0}],\n'
+        <> ' "root": "\{scratch}/site",\n'
+        <> ' "canonical-host": "localhost", "redirect-hosts": ["www.localhost"],\n'
+        <> ' "timeouts": {"head": \{head}, "idle": \{idle}, "write": 5000, "file": 5000},\n'
+        <> ' "limits": {"request-line": 64, "headers": 256,\n'
+        <> '            "connections": 4, "connections-per-address": 4},\n'
+        <> ' "content-types": {},\n'
+        <> ' "headers": {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"},\n'
+        <> ' "access-log": "\{scratch}/access.log"}\n'
 
 // A client's socket to a connection served in a process of its own, with
 // the deadlines given; the test's process is its log and its listener, and
@@ -523,10 +521,8 @@ fn served(idle : Int, head : Int) : Either(String, Server) receiving Seen =
 // The server of the configuration's text, with the sessions started where
 // it has a shell; the test's process is its log.
 fn serverOf(text : String) : Either(String, Server) receiving Seen = {
-    let _ <- Either.mapLeft(prepared(), fn(error) = {
-        let errorText = Io.errorText(error);
-        "cannot prepare \{scratch}: \{errorText}"
-    });
+    let _ <-
+        Either.mapLeft(prepared(), fn(error) = "cannot prepare \{scratch}: \{Io.errorText(error)}");
     let config <- Either.mapLeft(Config.parse(text), Config.errorText);
     Right(Server(=config,
                  site = Static.site(config.root, config.contentTypes),
@@ -713,10 +709,8 @@ fn plain(status : Int, last : List(Http.Header)) : Answer =
 
 // An error's plain text, as Static.error writes it: the status, its phrase,
 // Http.reason's, and a line feed.
-fn errorBody(status : Int) : String = {
-    let phrase = Http.reason(status);
-    "\{status} \{phrase}\n"
-}
+fn errorBody(status : Int) : String =
+    "\{status} \{Http.reason(status)}\n"
 
 fn length(text : String) : Http.Header =
     Http.Header(name = "Content-Length", value = Int.toString(String.size(text)))
@@ -743,10 +737,8 @@ fn told(count : Int) : List(String) receiving Seen = {
 // request or `-`, its status and its size.
 fn shownEntry(message : AccessLog.LogMsg) : String =
     match message {
-        AccessLog.Append(AccessLog.Entry(=remote, =request, =status, =size)) -> {
-            let requestText = Option.withDefault(request, "-");
-            "\{remote} \{requestText} \{status} \{size}"
-        }
+        AccessLog.Append(AccessLog.Entry(=remote, =request, =status, =size)) ->
+            "\{remote} \{Option.withDefault(request, '-')} \{status} \{size}"
       | AccessLog.Flush(_) ->
             fault("a connection tells its log entries alone, and never a Flush")
     }
@@ -1006,11 +998,9 @@ let refusesRequests = Test.Case(name = "refuses a request it does not serve", ru
 // connection and told with no request: a malformed line with 400, a line
 // past the limit with 414 and headers past theirs with 431.
 let refusesHeads = Test.Case(name = "refuses a head it cannot read", run = fn() = {
-    let long = "GET /" <> String.repeat("a", 64) <> " HTTP/1.1\r\n\r\n";
-    let large =
-        "GET / HTTP/1.1\r\n"
-            <> String.repeat("X-Padding: " <> String.repeat("p", 48) <> "\r\n", 5)
-            <> "\r\n";
+    let long = "GET /\{String.repeat('a', 64)} HTTP/1.1\r\n\r\n";
+    let padding = "X-Padding: \{String.repeat('p', 48)}\r\n";
+    let large = "GET / HTTP/1.1\r\n\{String.repeat(padding, 5)}\r\n";
     Test.equal([answerToBytes(5000, 5000, String.toUtf8("garbage\r\n\r\n")),
                 answerToBytes(5000, 5000, String.toUtf8(long)),
                 answerToBytes(5000, 5000, String.toUtf8(large))],
@@ -1020,10 +1010,8 @@ let refusesHeads = Test.Case(name = "refuses a head it cannot read", run = fn() 
 })
 
 // The entry of a head refused before it was read whole, as `told` shows it.
-fn unreadEntry(status : Int) : String = {
-    let size = String.size(errorBody(status));
-    "127.0.0.1 - \{status} \{size}"
-}
+fn unreadEntry(status : Int) : String =
+    "127.0.0.1 - \{status} \{String.size(errorBody(status))}"
 
 // design §6: a head of 100 headers, its Host among them, is answered, and
 // one of 101 is refused with 431, closing the connection and told with no
@@ -1059,9 +1047,10 @@ let answersSlowHeads =
 // The bytes of a head that never ends, within the tests' limits: a request
 // line, and four header lines of 60 bytes, 240 of the 256 the headers may
 // hold, with no empty line after them.
-let endless : Bytes =
-    String.toUtf8("GET /a.txt HTTP/1.1\r\n"
-                      <> String.repeat("X-Trickle: " <> String.repeat("t", 47) <> "\r\n", 4))
+let endless : Bytes = {
+    let trickle = "X-Trickle: \{String.repeat('t', 47)}\r\n";
+    String.toUtf8("GET /a.txt HTTP/1.1\r\n\{String.repeat(trickle, 4)}")
+}
 
 // The bytes written to the client's socket one at a time, from the index,
 // each once a read of 10 milliseconds has taken nothing after the one
@@ -1128,12 +1117,8 @@ fn ended() : String receiving Seen =
         }
       | after 5000 ->
             receive {
-                Ended(down) -> {
-                    let reason = Io.show(down.reason);
-                    "\{reason}, unfinished"
-                }
-              | after 0 ->
-                    "no end"
+                Ended(down) -> "\{Io.show(down.reason)}, unfinished"
+              | after 0 -> "no end"
             }
     }
 
@@ -1461,10 +1446,8 @@ fn siteFile(name : String, bytes : Bytes) : Either(String, Unit) =
 
 // What a client's GET of a file read, as a test compares it: `the file`
 // where it is the file's bytes, and otherwise their count.
-fn wholeShown(body : Bytes, file : Bytes) : String = {
-    let count = Bytes.size(body);
-    if body == file then "the file" else "\{count} other bytes"
-}
+fn wholeShown(body : Bytes, file : Bytes) : String =
+    if body == file then "the file" else "\{Bytes.size(body)} other bytes"
 
 // design §6: a file larger than a piece is written with its first piece
 // and then a piece at a time, each read at the bytes written, the last
@@ -1574,17 +1557,15 @@ fn bodyShown(read : Either(String, #(Http.Response, Bytes)), file : Bytes) : Str
             let count = Bytes.size(body);
             let size = Some(Int.toString(Bytes.size(file)));
             if response.status != 200
-                || Http.header(response.headers, "Content-Length") != size then {
-                let shownResponse = Io.show(response);
-                "answered \{shownResponse}"
-            } else if body == file then
+                || Http.header(response.headers, "Content-Length") != size then
+                "answered \{Io.show(response)}"
+            else if body == file then
                 "the file whole"
             else if count < Static.piece
                 || count >= Bytes.size(file)
-                || count % Static.piece != 0 then {
-                let fileSize = Bytes.size(file);
-                "\{count} bytes of the file's \{fileSize}"
-            } else if body != Bytes.slice(file, 0, count) then
+                || count % Static.piece != 0 then
+                "\{count} bytes of the file's \{Bytes.size(file)}"
+            else if body != Bytes.slice(file, 0, count) then
                 "other bytes than the file's"
             else
                 "cut after whole pieces"
@@ -1688,10 +1669,8 @@ fn fileKilled(connection : Process) : Either(String, Unit) =
             kill(file);
             waitedToEnd(file)
         }
-      | files -> {
-            let count = List.size(files);
-            Left("the connection owns \{count} open files")
-        }
+      | files ->
+            Left("the connection owns \{List.size(files)} open files")
     }
 
 // design §6: a piece's read that answers fewer bytes than the size leaves,
@@ -1833,15 +1812,14 @@ let answersByHost = Test.Case(name = "answers a request as its host decides", ru
 // is `cat`.
 let withShell : String =
     String.replace(configuration(5000, 5000),
-                   "/access.log\"}\n",
-                   "/access.log\",\n"
-                       <> " \"shell\": {\"path\": \"/shell\", \"client\": \"/shell/client.js\",\n"
-                       <> "           \"origins\": [\"http://localhost\"],\n"
-                       <> "           \"command\": [\"cat\"], \"most-at-once\": 2, "
-                       <> "\"per-address\": 2,\n"
-                       <> "           \"starts\": {\"count\": 10, \"within\": 60000},\n"
-                       <> "           \"lifetime\": 60000, \"warning\": 30000,\n"
-                       <> "           \"message-limit\": 1024, \"hangup\": 1000}}\n")
+                   '/access.log"}\n',
+                   '/access.log",\n'
+                       <> ' "shell": {"path": "/shell", "client": "/shell/client.js",\n'
+                       <> '           "origins": ["http://localhost"],\n'
+                       <> '           "command": ["cat"], "most-at-once": 2, "per-address": 2,\n'
+                       <> '           "starts": {"count": 10, "within": 60000},\n'
+                       <> '           "lifetime": 60000, "warning": 30000,\n'
+                       <> '           "message-limit": 1024, "hangup": 1000}}\n')
 
 // The messages a client of a shell is sent, the bytes carried first, until
 // they are the count, as a test compares them.
@@ -1859,14 +1837,9 @@ fn framed(client : Address(Tcp.SocketMsg),
             }
       | Right(#(messages, rest)) -> {
             let shown = List.map(List.take(messages, count), fn(message) = match message {
-                WebSocket.Pong(bytes) -> {
-                    let text = String.fromUtf8Lossy(bytes);
-                    "Pong(\{text})"
-                }
-              | WebSocket.Close(code = Some(code)) ->
-                    "Close(\{code})"
-              | other ->
-                    Io.show(other)
+                WebSocket.Pong(bytes) -> "Pong(\{String.fromUtf8Lossy(bytes)})"
+              | WebSocket.Close(code = Some(code)) -> "Close(\{code})"
+              | other -> Io.show(other)
             });
             shown <> framed(client, rest, <<>>, count - List.size(shown))
         }
@@ -1897,7 +1870,7 @@ fn attachedWord(server : Server, cookie : String) : Either(String, String) recei
     let key = Base64.encode(Crypto.randomBytes(16));
     let bytes =
         Http.renderRequest(upgrade("/shell", key, cookie), <<>>)
-            <> Smoke.masked(WebSocket.Text("{\"resize\": [24, 80]}"));
+            <> Smoke.masked(WebSocket.Text('{"resize": [24, 80]}'));
     let _ <- Either.mapLeft(Tcp.write(client, bytes, 5000), Io.errorText);
     let #(_, rest) <-
         Either.mapLeft(Http.readResponse(client, <<>>, Http.defaultLimits, 5000),
