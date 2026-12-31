@@ -397,11 +397,12 @@ function fault(call) {
 }
 
 // What the client does where its socket cannot be made, run as a module that
-// came over https:, whose WebSocket is a stand-in that throws: the address
-// it asked for, the start's answer and what it told, in order.
+// came over https: from an address with a query and a fragment, whose
+// WebSocket is a stand-in that throws: the address it asked for, the start's
+// answer and what it told, in order.
 async function unmade(quiet) {
     const text = await (await fetch("/shell/client.js")).text();
-    const secure = text.replace("import.meta.url", '"https://client.localhost/shell/client.js"');
+    const secure = text.replace("import.meta.url", '"https://client.localhost/shell/client.js?v=1#top"');
     const url = URL.createObjectURL(new Blob([secure], { type: "text/javascript" }));
     const { start } = await import(url);
     const made = globalThis.WebSocket;
@@ -421,6 +422,33 @@ async function unmade(quiet) {
     return "unmade " + seen.join(" ");
 }
 
+// What the client tells of texts the shell does not send, its WebSocket a
+// stand-in that gives them to it: one that is not JSON, one that is no
+// object, a second attach's word, and a warning that is no integer, among an
+// attach, a warning and the end.
+function strays(start) {
+    const made = globalThis.WebSocket;
+    const seen = [];
+    let socket = null;
+    globalThis.WebSocket = class {
+        constructor() { socket = this; }
+    };
+    start(24, 80, {
+        output() { seen.push("output"); },
+        attached(joined) { seen.push("attached " + joined); },
+        warning(left) { seen.push("warning " + left); },
+        ended(reason) { seen.push("ended " + reason); },
+    });
+    globalThis.WebSocket = made;
+    const texts = ["{", "null", "1", '{"attached": "other"}', '{"attached": "new"}', '{"attached": "joined"}',
+        '{"warning": "1"}', '{"warning": 1.5}', '{"warning": 2}'];
+    for (const data of texts) {
+        socket.onmessage({ data });
+    }
+    socket.onclose({ code: 4001 });
+    return "strays " + seen.join(" ");
+}
+
 // The global object's own keys, its symbols' as text.
 function globals() {
     return Reflect.ownKeys(globalThis).map(String);
@@ -436,6 +464,7 @@ async function scenario() {
     const without = Object.keys(quiet).map((member) => fault(() => start(24, 80, { ...quiet, [member]: undefined })));
     await report("start faults " + fault(() => start(0, 80, quiet)) + " " + without.join(" "));
     await report(await unmade(quiet));
+    await report(strays(start));
     const first = started(start, "first", 24, 80);
     await report(await first.next());
     const second = started(start, "second", 40, 132);
@@ -451,6 +480,10 @@ async function scenario() {
     await report(await second.output("40 132"));
     const keys = second.handle.keys;
     await report("second faults " + fault(() => second.handle.resize(0, 80)) + " " + fault(() => keys("echo")));
+    // a size on each side of each bound, and one that is no integer
+    const sizes = [[0, 80], [24, 0], [65536, 80], [24, 65536], [24.5, 80], [1, 65535], [65535, 1]];
+    const faults = sizes.map(([rows, columns]) => fault(() => first.handle.resize(rows, columns)));
+    await report("first sizes " + faults.join(" "));
     const late = fault(() => first.handle.keys(past));
     const atLimit = fault(() => first.handle.keys(past.subarray(1)));
     await report("keys past the limit " + early + " " + fault(() => keys(past)) + " " + late + ", at it " + atLimit);
@@ -486,11 +519,13 @@ let scenario : List(String) =
          <> '{"lifetime":4000,"messageLimit":65536,"mostAtOnce":4,"starts":{"count":2,"within":60000},"warning":2000}',
      "start faults RangeError TypeError TypeError TypeError TypeError",
      "unmade wss://client.localhost/shell/session answered ended lost",
+     "strays attached false warning 2000 ended expired",
      "first attached false",
      "first ended takenOver",
      "second attached true",
      "second output 40 132",
      "second faults RangeError TypeError",
+     "first sizes RangeError RangeError RangeError RangeError RangeError none none",
      "keys past the limit RangeError RangeError RangeError, at it none",
      "second output 42",
      "second output 30 100",

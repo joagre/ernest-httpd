@@ -24,7 +24,7 @@ let terminal = null; // xterm.js's terminal, once the page has opened it
 let fit = null; // its fit addon
 let session = null; // the session under way, null once it has ended
 let restarting = false;
-let refused = false; // whether the status line says that a paste was not sent
+let replaced = null; // what the status line said before it says that a paste was not sent, else null
 
 // A session started at the terminal's size, its output written to the
 // terminal; at its end a restart asked for starts the next. Where anew asks
@@ -36,6 +36,7 @@ function connect(client, anew) {
         output: (bytes) => terminal.write(bytes),
         attached: (joined) => {
             statusLine.textContent = "connected";
+            replaced = null;
             if (joined && anew) {
                 restarting = true;
                 started.stop();
@@ -48,7 +49,7 @@ function connect(client, anew) {
             warning.hidden = true;
             statusLine.textContent = words[reason];
             session = null;
-            refused = false;
+            replaced = null;
             if (restarting) {
                 restarting = false;
                 connect(client, true);
@@ -61,19 +62,20 @@ function connect(client, anew) {
 
 // A key moves the session's end as an extend does, so it takes the warning
 // down. The client faults keys past the server's message limit, which only a
-// paste reaches, so the status line says so until the next keys.
+// paste reaches, so the status line says so until the next keys, and then
+// what it said before.
 function sendKeys(bytes, limit) {
     if (session === null) {
         return;
     }
     if (bytes.length > limit) {
-        refused = true;
+        replaced ??= statusLine.textContent;
         statusLine.textContent = "the paste was not sent: it is larger than " + limit + " bytes";
         return;
     }
-    if (refused) {
-        refused = false;
-        statusLine.textContent = "connected";
+    if (replaced !== null) {
+        statusLine.textContent = replaced;
+        replaced = null;
     }
     warning.hidden = true;
     session.keys(bytes);

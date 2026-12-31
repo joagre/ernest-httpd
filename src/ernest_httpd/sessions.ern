@@ -545,6 +545,36 @@ let capsStarts = Test.Case(name = "caps a remote address's starts within the win
                      <> "a shell started, 4 running\n"))
 })
 
+// Sessions that hold no session, of `cat` with `starts.count` given within
+// 60000 milliseconds, the other caps past the tests', and the starts given.
+fn holding(count : Int, starts : Map(String, List(Int))) : Held =
+    Held(shell = configured(["cat"], 5000, 10, 10, count, 60000),
+         timeouts = deadlines,
+         live = Map.empty,
+         ending = Map.empty,
+         waiting = Map.empty,
+         startedFrom = Map.empty,
+         =starts)
+
+// design §12: a shell turned away counts no start, so that a visitor who
+// tries again is let in once the starts made have left the window: with
+// `starts.count` 1 and one start within the window, an attach from its
+// address is told Unavailable, and the starts held after it are those held
+// before. The attach is the sessions' own, run in a process of its own.
+let countsNoStartTurnedAway =
+    Test.Case(name = "counts no start for a shell turned away", run = fn() = {
+        let starts = Map.fromList([#("192.0.2.1", [Clock.monotonic() - 1000])]);
+        let oneShell = shell("one");
+        let #(startsAfter, captured) = Test.capture(fn() = Process.run(fn() = {
+            let size = Terminal.Size(rows = 24, columns = 80);
+            admitted(holding(1, starts), "a", "192.0.2.1", size, oneShell).starts
+        }));
+        Test.equal(#(startsAfter, next("one"), written(captured)),
+                   #(Right(starts),
+                     "Unavailable",
+                     "a shell was turned away by shell.starts, 1 started from its address\n"))
+    })
+
 // design §12: each start counted drops every remote address's starts
 // older than the window, so that the starts held are those that count: a
 // start from one address, starts held for it and for two others, leaves
@@ -558,15 +588,10 @@ let prunesTheStarts =
         let old = now - 120000;
         let oneShell = shell("one");
         let held =
-            Held(shell = configured(["cat"], 5000, 10, 10, 10, 60000),
-                 timeouts = deadlines,
-                 live = Map.empty,
-                 ending = Map.empty,
-                 waiting = Map.empty,
-                 startedFrom = Map.empty,
-                 starts = Map.fromList([#("192.0.2.1", [old]),
-                                        #("192.0.2.2", [old]),
-                                        #("192.0.2.3", [now - 1000, old])]));
+            holding(10,
+                    Map.fromList([#("192.0.2.1", [old]),
+                                  #("192.0.2.2", [old]),
+                                  #("192.0.2.3", [now - 1000, old])]));
         let #(counted, captured) = Test.capture(fn() = Process.run(fn() = {
             let size = Terminal.Size(rows = 24, columns = 80);
             let held = admitted(held, "a", "192.0.2.1", size, oneShell);
@@ -735,9 +760,18 @@ let saysTheCapMet = Test.Case(name = "says the cap a shell is turned away by", r
                  starts <> byAddress <> starts <> byStarts <> starts <> byAddress))
 })
 
-// A program that says its process number and outlives the hangup of its
-// terminal, ending at the termination the test sends it.
-let outlivesItsHangup : List(String) = ["sh", "-c", "trap '' HUP; echo $$; exec sleep 30"]
+// A program that says its process number and the size of its terminal, a
+// line `1234 24 80`, and outlives the hangup of its terminal, ending at the
+// termination the test sends it.
+let outlivesItsHangup : List(String) =
+    ["sh", "-c", 'trap "" HUP; echo "$$ $(stty size)"; exec sleep 30']
+
+// The process number and the size of its terminal that the program above
+// says to the named shell; the size empty where it says no such line.
+fn said(name : String) : #(String, String) receiving Seen = {
+    let line = String.trim(heard(name, "\r\n", ""));
+    Option.withDefault(String.splitOnce(line, " "), #(line, ""))
+}
 
 // The program of the process number ended by the termination, through a
 // shell's `kill`: whether the kill ran.
@@ -784,10 +818,11 @@ fn attachedOnceEnded(name : String, process : Process) : String receiving Seen =
 // the program, and with it the session, the attach that waits is told
 // Attached(New), the old session's process having ended by then, and the
 // new session counts in its place, another cookie told Unavailable after it
-// too. The other cookie's attach, which the sessions take after the one
-// that waits, shows they have taken that one before the count of sessions
-// is read. Each start and each shell turned away says its line, the
-// session ending counted among the running.
+// too. The new session's terminal has the size the attach that waited
+// gives, another than the old one's. The other cookie's attach, which the
+// sessions take after the one that waits, shows they have taken that one
+// before the count of sessions is read. Each start and each shell turned
+// away says its line, the session ending counted among the running.
 let startsAnew =
     Test.Case(name = "starts anew under a cookie once its session has ended", run = fn() = {
         let #(outcome, captured) = Test.capture(fn() = {
@@ -795,20 +830,20 @@ let startsAnew =
             let oldShell = shell("old");
             let result = match attachedTo(sessions, oldShell, "old", "a", "192.0.2.1") {
                 Some(old) -> {
-                    let oldPid = String.trim(heard("old", "\r\n", ""));
+                    let #(oldPid, _) = said("old");
                     send(old, Session.Stop(oldShell));
                     let stoppedOld = next("old");
                     send(sessions.address,
                          Attach(cookie = "a",
                                 remote = "192.0.2.1",
-                                size = Terminal.Size(rows = 24, columns = 80),
+                                size = Terminal.Size(rows = 30, columns = 100),
                                 shell = shell("new")));
                     let capped = attach(sessions, "other", "c", "192.0.2.3");
                     let running = List.size(liveSessions());
                     let endedOld = terminated(oldPid);
                     let renewed = attachedOnceEnded("new", Process.fromAddress(old));
                     let cappedAfter = attach(sessions, "after", "d", "192.0.2.4");
-                    let newPid = String.trim(heard("new", "\r\n", ""));
+                    let #(newPid, newSize) = said("new");
                     let endedNew = terminated(newPid);
                     Right(#(stoppedOld,
                             capped,
@@ -816,6 +851,7 @@ let startsAnew =
                             endedOld,
                             renewed,
                             cappedAfter,
+                            newSize,
                             endedNew,
                             next("new")))
                 }
@@ -831,6 +867,7 @@ let startsAnew =
                                true,
                                "Attached(New), the old session ended",
                                "Unavailable",
+                               "30 100",
                                true,
                                "Ended(4004)")),
                        true),
@@ -867,7 +904,7 @@ let keepsAnEndingSessionsPlace =
             let oldShell = shell("old");
             match attachedTo(sessions, oldShell, "old", "a", "192.0.2.1") {
                 Some(old) -> {
-                    let pid = String.trim(heard("old", "\r\n", ""));
+                    let #(pid, _) = said("old");
                     send(old, Session.Stop(oldShell));
                     let stopped = next("old");
                     List.forEach(["first", "second"],
@@ -917,7 +954,7 @@ let stopsAWaitingAttach =
             let oneShell = shell("one");
             let result = match attachedTo(sessions, oneShell, "one", "a", "192.0.2.1") {
                 Some(session) -> {
-                    let pid = String.trim(heard("one", "\r\n", ""));
+                    let #(pid, _) = said("one");
                     send(session, Session.Stop(oneShell));
                     let stoppedOne = next("one");
                     send(sessions.address,

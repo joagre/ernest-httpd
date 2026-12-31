@@ -83,12 +83,11 @@ type Connected =
 
 // The state of the shell's attach: no session; an attach under way, with
 // what followed the first resize in its Received for the session, the
-// latest first, the latest size of a resize since, and the time the attach
-// began, as Clock.monotonic counts; or the session attached, with its
-// resize.
+// latest first, and the latest size of a resize since; or the session
+// attached, with its resize.
 type AttachState =
     Unattached
-  | Attaching(held : List(Session.SessionMsg), size : Option(Terminal.Size), since : Int)
+  | Attaching(held : List(Session.SessionMsg), size : Option(Terminal.Size))
   | AttachedTo(session : Address(Session.SessionMsg), resizing : Resizing)
 
 // The resize of the attached session's: none outstanding, or a Resize told
@@ -310,8 +309,8 @@ fn serving(connected : Connected,
     receive {
         Received(messages) ->
             match received(connected, attachState, reader, messages) {
-                Some(Attaching(=since) as underWay) ->
-                    attaching(connected, underWay, reader, since)
+                Some(Attaching() as underWay) ->
+                    attaching(connected, underWay, reader)
               | Some(next) -> {
                     readNext(reader);
                     serving(connected, next, reader)
@@ -368,16 +367,15 @@ fn codeTold() : Int receiving ShellMsg =
       | after 0 -> 1011
     }
 
-// The wait for the attach's answer, which began at `since`: what the
-// session or the sessions tell, Attached, Unavailable or Ended, taken as
-// any message of theirs, or, where none comes within the idle deadline
-// from the attach, the close with 1011 (design §11). No Read is
+// The wait for the attach's answer, entered once the Received that began the
+// attach is handled: what the session or the sessions tell, Attached,
+// Unavailable or Ended, taken as any message of theirs, or, where none comes
+// within the idle deadline, the close with 1011 (design §11). No Read is
 // outstanding, so the reader tells nothing, and the session is monitored
 // only once it has attached the shell.
 fn attaching(connected : Connected,
              attachState : AttachState,
-             reader : Option(Address(ReaderMsg)),
-             since : Int) : Unit receiving ShellMsg =
+             reader : Option(Address(ReaderMsg))) : Unit receiving ShellMsg =
     receive {
         Told(told) ->
             match toldBy(connected, attachState, reader, told) {
@@ -397,7 +395,7 @@ fn attaching(connected : Connected,
                       <> "nothing")
       | SessionEnded(_) ->
             fault("the session is monitored once Attached comes, which ends the attach's wait")
-      | after Int.max(0, since + connected.timeouts.idle - Clock.monotonic()) ->
+      | after connected.timeouts.idle ->
             closeWith(connected, attachState, reader, 1011)
     }
 
@@ -457,11 +455,18 @@ fn handled(connected : Connected,
         }
     }
 
+// The most bytes of a text the page sends, many times its longest message,
+// so that a longer text is none of its messages whatever it holds.
+let mostTextBytes : Int = 1024
+
 // What the page asks in a text, one JSON object of one member:
 // `{"resize": [rows, columns]}`, each an integer from 1 to 65535,
-// `{"extend": true}` or `{"stop": true}`; None for any other text.
+// `{"extend": true}` or `{"stop": true}`; None for any other text, and for
+// one of more than `mostTextBytes`, which is not parsed.
 fn asked(text : String) : Option(Asked) =
-    match Json.parse(text) {
+    if Bytes.size(String.toUtf8(text)) > mostTextBytes then
+        None
+    else match Json.parse(text) {
         Right(Json.Object(members)) ->
             match Map.toList(members) {
                 [#("resize", Json.Array([Json.Integer(rows), Json.Integer(columns)]))] ->
@@ -496,10 +501,10 @@ fn resized(connected : Connected, attachState : AttachState, size : Terminal.Siz
                                  remote = connected.remote,
                                  =size,
                                  shell = connected.told));
-            Attaching(held = [], size = None, since = Clock.monotonic())
+            Attaching(held = [], size = None)
         }
-      | Attaching(=held, =since) ->
-            Attaching(=held, size = Some(size), =since)
+      | Attaching(=held) ->
+            Attaching(=held, size = Some(size))
       | AttachedTo(=session, resizing = NoneOutstanding) ->
             AttachedTo(=session, resizing = toldSize(connected, session, Some(size)))
       | AttachedTo(=session, resizing = Outstanding(_)) ->
@@ -528,8 +533,8 @@ fn toSession(attachState : AttachState, message : Session.SessionMsg) : AttachSt
             send(session, message);
             attachState
         }
-      | Attaching(=held, =size, =since) ->
-            Attaching(held = message :: held, =size, =since)
+      | Attaching(=held, =size) ->
+            Attaching(held = message :: held, =size)
       | Unattached ->
             Unattached
     }
@@ -666,11 +671,13 @@ fn readerEnded() : Unit receiving ShellMsg =
 
 // What a test's process takes: the end of the process that serves the
 // shell; a shell's address, which the sessions' stand-in was given at its
-// attach; what the session's stand-in is told; and the answer to the
-// sessions' stop.
+// attach; what the sessions are told, where the test's process stands in for
+// them; what the session's stand-in is told; and the answer to the sessions'
+// stop.
 type Seen =
     Ended(Down)
   | ShellAttached(Address(Session.Told))
+  | ToSessions(Sessions.SessionsMsg)
   | ToSession(Session.SessionMsg)
   | SessionsStopped(Unit)
 
@@ -694,6 +701,10 @@ fn deadlines(idle : Int) : Config.Timeouts =
 
 // A cookie of the shell's form, which the tests' clients may carry.
 let cookie : String = "0123456789abcdef0123456789abcdef"
+
+// The remote address the tests' shells are given, which is not their
+// sockets' own.
+let remote : String = "192.0.2.7"
 
 // An upgrade request of the shell's, with the key and the headers given
 // after the ones it needs.
@@ -913,7 +924,7 @@ fn upgrading(socket : Address(Tcp.SocketMsg),
             match handshake(sessions.shell, request) {
                 Right(Accepted(=response, cookie = carried)) ->
                     match Http.writeResponse(socket, response, <<>>, 5000) {
-                        Right(Unit) -> serve(socket, rest, sessions, carried, "127.0.0.1", timeouts)
+                        Right(Unit) -> serve(socket, rest, sessions, carried, remote, timeouts)
                       | Left(_) -> Tcp.close(socket)
                     }
               | Left(_) ->
@@ -1128,6 +1139,46 @@ let closesOnBadMessages = Test.Case(name = "closes on a message it does not take
                  true))
 })
 
+// design §11: a text of more than 1024 bytes closes with 1008, whatever it
+// holds: an extend with spaces after it to 1024 bytes is taken, so that the
+// close after it is answered, and with a space more it is not. The text's
+// bytes are counted and not its characters: with a byte-order mark before
+// it, one character of three bytes, it is taken at 1022 characters, 1024
+// bytes, and not at 1023.
+let boundsATextsBytes =
+    Test.Case(name = "takes a text of 1024 bytes and none of more", run = fn() = {
+        let sessions = Sessions.start(configured(1, 60000, 30000, 2048), deadlines(60000));
+        let answered = fn(text, characters) = {
+            let padded = page(String.padEnd(text, characters, " "));
+            let closing = WebSocket.Close(code = Some(1000), reason = "");
+            let client <-
+                opened(sessions,
+                       deadlines(60000),
+                       [],
+                       Smoke.masked(padded) <> Smoke.masked(closing));
+            Right(#(messages(client, 2), ended()))
+        };
+        let extend = '{"extend": true}';
+        let marked = "\u{FEFF}\{extend}";
+        let taken = Right(#(["Close(1000)", "closed"], "Returned"));
+        let refused = Right(#(["Close(1008)", "closed"], "Returned"));
+        Test.equal(#([answered(extend, 1024),
+                      answered(extend, 1025),
+                      answered(marked, 1022),
+                      answered(marked, 1023)],
+                     stopped(sessions)),
+                   #([taken, refused, taken, refused], true))
+    })
+
+// design §11: a resize's rows and columns are integers from 1 to 65535,
+// both bounds taken for each.
+let takesAResizeAtItsBounds =
+    Test.Case(name = "takes a resize at its bounds",
+              run = fn() =
+                  Test.equal([asked('{"resize": [1, 65535]}'), asked('{"resize": [65535, 1]}')],
+                             [Some(Resize(Terminal.Size(rows = 1, columns = 65535))),
+                              Some(Resize(Terminal.Size(rows = 65535, columns = 1)))]))
+
 // design §11: a text that opens with a byte-order mark is read past it, as
 // Json passes over one, and is the resize it holds.
 let takesAResizeAfterAByteOrderMark =
@@ -1137,14 +1188,18 @@ let takesAResizeAfterAByteOrderMark =
                              Some(Resize(Terminal.Size(rows = 24, columns = 80)))))
 
 // design §11: a round of the idle deadline that reads nothing closes a
-// shell no session is attached to, without a frame.
+// shell no session is attached to, without a frame: of a deadline of 400
+// milliseconds, no sooner than it and before 2000.
 let closesIdle = Test.Case(name = "closes an unattached shell at the idle deadline", run = fn() = {
-    let sessions = Sessions.start(configured(1, 60000, 30000, 1024), deadlines(200));
+    let sessions = Sessions.start(configured(1, 60000, 30000, 1024), deadlines(400));
+    let since = Clock.monotonic();
     let result = {
-        let client <- opened(sessions, deadlines(200), [], <<>>);
+        let client <- opened(sessions, deadlines(400), [], <<>>);
         Right(#(messages(client, 1), ended()))
     };
-    Test.equal(#(result, stopped(sessions)), #(Right(#(["closed"], "Returned")), true))
+    let took = Clock.monotonic() - since;
+    Test.equal(#(result, took >= 400 && took < 2000, stopped(sessions)),
+               #(Right(#(["closed"], "Returned")), true, true))
 })
 
 // design §11, §12: through the sessions with `cat`: the first resize
@@ -1353,6 +1408,35 @@ fn standingIn() : #(Sessions.Sessions, Address(Session.SessionMsg)) receiving Se
     #(Sessions.Sessions(shell = configured(1, 60000, 30000, 1024), =address), session)
 }
 
+// design §11: the first resize attaches the shell, `Sessions.Attach` with
+// the request's cookie, the remote address the shell was given, the
+// resize's size and the shell's address: the test's process stands in for
+// the sessions, and the Unavailable it tells that address closes the shell
+// with 4003.
+let attachesWithWhatItWasGiven =
+    Test.Case(name = "attaches with its cookie, its remote address and its size", run = fn() = {
+        let sessions =
+            Sessions.Sessions(shell = configured(1, 60000, 30000, 1024),
+                              address = adapted(self(), ToSessions));
+        let headers = [Http.Header(name = "Cookie", value = "__Host-shell=\{cookie}")];
+        let result = {
+            let client <- opened(sessions, deadlines(60000), headers, resizeFrame(30, 100));
+            let attach <- receive {
+                ToSessions(Sessions.Attach(=cookie, =remote, =size, =shell)) -> {
+                    send(shell, Session.Unavailable);
+                    Right(#(cookie, remote, size))
+                }
+              | after 5000 ->
+                    Left("no attach")
+            };
+            Right(#(attach, messages(client, 2), ended()))
+        };
+        Test.equal(result,
+                   Right(#(#(cookie, "192.0.2.7", Terminal.Size(rows = 30, columns = 100)),
+                           ["Close(4003)", "closed"],
+                           "Returned")))
+    })
+
 // design §11: a session that ends otherwise than by Ended, its process
 // ended, closes the shell with 1011.
 let closesAtItsSessionsEnd =
@@ -1383,7 +1467,7 @@ fn servedWith(socket : Address(Tcp.SocketMsg),
         serving(Connected(=socket,
                           =sessions,
                           =cookie,
-                          remote = "127.0.0.1",
+                          =remote,
                           timeouts = deadlines(60000),
                           told = adapted(self(), Told)),
                 AttachedTo(=session, resizing = NoneOutstanding),
@@ -1928,19 +2012,20 @@ let holdsTheResizesOfItsAttach =
     })
 
 // design §11: an attach that no answer reaches within the idle deadline,
-// 200 milliseconds here, closes with 1011: the sessions' stand-in answers
+// 400 milliseconds here, closes with 1011: the sessions' stand-in answers
 // no attach, and the shell, no Read outstanding, closes no sooner than the
 // deadline after the client began its upgrade, which comes before the
-// attach, and returns.
+// attach, and before 2000 milliseconds, and returns.
 let closesAnUnansweredAttach =
     Test.Case(name = "closes with 1011 where its attach is not answered in time", run = fn() = {
         let since = Clock.monotonic();
         let result = {
-            let client <- opened(unanswering(), deadlines(200), [], resizeFrame(24, 80));
+            let client <- opened(unanswering(), deadlines(400), [], resizeFrame(24, 80));
             let _ <- attachingShell();
             let closing = messages(client, 2);
             let end = ended();
-            Right(#(closing, end, Clock.monotonic() - since >= 200))
+            let took = Clock.monotonic() - since;
+            Right(#(closing, end, took >= 400 && took < 2000))
         };
         Test.equal(result, Right(#(["Close(1011)", "closed"], "Returned", true)))
     })

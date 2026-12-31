@@ -12,7 +12,6 @@ The configuration and the start:
 - C1-1, `limits.request-line` bounds each header line too, and nothing says so: edit, §4 and the page of `Config.Limits`.
 - C1-4, rules that no test holds, the deadlines swapped among them: build.
 - K9, §4 gives the shell's members no meaning: edit.
-- K14, a number is shown as `Json.encode` writes it: dropped, since it is the same number and §4 says so.
 - C1-9, a rule written twice: build, where one helper is shorter.
 
 The connection, the listener and the site:
@@ -24,12 +23,7 @@ The connection, the listener and the site:
 
 The shell and the sessions:
 
-- C2-3, C2-4, C2-6, rules that no test holds: build.
-- C2-5, an attach that waited starts a session for a shell that has gone: dropped, since it is the known issue *A restart slower than the idle deadline closes with 1011*.
-- C2-9, §12 states a case the code does not have: edit.
-- C2-11, the example page can say `connected` too early: build.
-- C2-13, a field that does almost nothing: build, and §11.
-- C2-14, a comment not refilled: build.
+- C2-3, no test holds that the connection gives the shell the visitor's address: build, with the listener's. The shell's own part is held.
 
 The smoke test and the Makefile:
 
@@ -44,9 +38,8 @@ The names:
 
 - C1-7, C2-12, functions that act and are not named by a verb: build, each word searched first.
 
-The README and the example:
+The README and the defect form:
 
-- K3, K7, K8, K10 to K13: edit.
 - K7, whether the promise names the exit statuses, the stop at the signal and the installed paths: user.
 - C1-11, the defect form's placeholders: edit, at the release.
 

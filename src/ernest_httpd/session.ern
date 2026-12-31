@@ -76,13 +76,13 @@ export type Told =
 export type Attachment = New | Joined
 
 /// What a session takes: a shell's attach, with its page's size, and its
-/// detach, the attached shell's end; from a shell, with its address, the visitor's keys, its word
-/// that it has written a piece of output, a resize of the terminal, an
-/// extension of the deadline and the visitor's stop, each dropped where that
-/// shell is not attached; an end with a close code, which the sessions
-/// send; what its reader's read answered, the program's output, and the
-/// reader's end; its writer's word that a write is done and the writer's
-/// end; and the deadline's alarm.
+/// detach, the attached shell's end; from a shell, with its address, the
+/// visitor's keys, its word that it has written a piece of output, a resize
+/// of the terminal, an extension of the deadline and the visitor's stop,
+/// each dropped where that shell is not attached; an end with a close code,
+/// which the sessions send; what its reader's read answered, the program's
+/// output, and the reader's end; its writer's word that a write is done and
+/// the writer's end; and the deadline's alarm.
 export type SessionMsg =
     Attach(shell : Address(Told), size : Terminal.Size)
   | Detach(Address(Told))
@@ -982,6 +982,63 @@ let waitsForWritten = Test.Case(name = "reads on once its shell has written", ru
                  "Returned"))
 })
 
+// A program that says its process number and at the signal `USR1` writes
+// without end.
+let writesOnAtTheSignal : String = "trap 'exec yes' USR1; echo $$; sleep 30 & wait"
+
+// design §12: the next read waits until the attached shell has written every
+// piece it was told: a shell attached is told the piece held for it and
+// then, a read sent at its attach, a second; at its Written for the first
+// the reader still waits for its next Read, and at the one for the second a
+// third piece comes, and no fourth. The piece is held since the first shell
+// detaches while the read sent at its Written is under way, and the program
+// writes only at the signal the test then sends it. The second shell is the
+// test's process, so that a piece the session told it stands in its mailbox
+// once the session has taken what came, and the Ended it is told at a
+// take-over comes after every piece.
+let waitsForEveryWritten =
+    Test.Case(name = "reads on once its shell has written every piece", run = fn() = {
+        let session = started(["sh", "-c", writesOnAtTheSignal], 60000, 30000, 5000);
+        let one = shell("one");
+        send(session, attachOf(one));
+        let attachedOne = next("one");
+        let pid = String.trim(heard("one", "\r\n", ""));
+        let reading = Test.reaches(sessionAndHelpers(session), readerReads, 5000);
+        send(session, Detach(one));
+        let detached = Test.reaches(sessionAndHelpers(session), readerReads, 5000);
+        let signal = signaled(pid);
+        let held = Test.reaches(sessionAndHelpers(session), readerWaits, 5000);
+        let two = named("two");
+        send(session, attachOf(two));
+        let attachedTwo = next("two");
+        let both = Test.reaches(sessionAndHelpers(session), readerWaits, 5000);
+        send(session, Written(two));
+        let braked = Test.reaches(sessionAndHelpers(session), readerWaits, 5000);
+        let told = List.size(toldSoFar("two"));
+        send(session, Written(two));
+        let readOn = String.startsWith(next("two"), "Output(");
+        let brakedAgain = Test.reaches(sessionAndHelpers(session), readerWaits, 5000);
+        send(session, attachOf(shell("three")));
+        let more = outputsBefore("two", 0);
+        send(session, End(1000));
+        Test.equal(#(attachedOne,
+                     attachedTwo,
+                     [reading, detached, held, both, braked, brakedAgain],
+                     signal,
+                     told,
+                     readOn,
+                     more,
+                     sessionEnded()),
+                   #("Attached(New)",
+                     "Attached(Joined)",
+                     List.repeat(Test.Passed, 6),
+                     true,
+                     2,
+                     true,
+                     #(0, "Ended(4002)"),
+                     "Returned"))
+    })
+
 // design §12: keys are written to the program, and a resize from the
 // attached shell resizes its terminal, which `stty size` under `sh -c`
 // shows, and is answered Resized, before the output that follows it.
@@ -1129,43 +1186,50 @@ fn isInACallAfter(statuses : List(Process.Status), time : Int) : Bool =
     }
 
 // design §12: keys that come while a write is under way are held, joined,
-// up to the message limit, given at its Wrote, and keys past the limit are
-// dropped: under a program that reads nothing until its terminal is
-// resized, a first write of 32000 bytes waits, keys of 32000 more are held
-// at the limit of 32000 and keys after them dropped; the resize lets the
-// program read, which then writes the first two and not the third, and
-// keys after them are written.
+// up to the message limit, given at its Wrote, whichever shell is attached
+// then, and keys past the limit are dropped: under a program that reads
+// nothing until its terminal is resized, a first write of 32000 bytes
+// waits, keys of 32000 more are held at the limit of 32000 and keys after
+// them dropped; a second shell then takes the session over, and the resize
+// to its size lets the program read, which writes that shell the first two
+// and not the third, and the shell's own keys after them.
 let dropsKeysPastTheLimit =
     Test.Case(name = "holds keys while a write waits and drops them past the limit", run = fn() = {
         let session =
             startedUnder(Config.Shell(..configured(["sh", "-c", readsAtResize], 60000, 30000, 5000),
                                       messageLimit = 32000),
                          answering());
-        let attachedShell = shell("shell");
-        send(session, attachOf(attachedShell));
-        let attached = next("shell");
-        let ready = heard("shell", "ready\r\n", "");
-        send(session, keys(attachedShell, lines("a")));
+        let first = shell("first");
+        send(session, attachOf(first));
+        let attachedFirst = next("first");
+        let ready = heard("first", "ready\r\n", "");
+        send(session, keys(first, lines("a")));
         let waiting = Test.reaches(sessionAndHelpers(session), writerWaits, 5000);
-        send(session, keys(attachedShell, lines("b")));
-        send(session, keys(attachedShell, "gamma\n"));
-        send(session, Resize(shell = attachedShell, size = size(30, 100)));
+        send(session, keys(first, lines("b")));
+        send(session, keys(first, "gamma\n"));
+        let second = shell("second");
+        send(session, Attach(shell = second, size = size(30, 100)));
+        let attachedSecond = next("second");
         let both = String.replace(lines("a") <> lines("b"), "\n", "\r\n");
-        let written = heard("shell", both, "");
-        send(session, keys(attachedShell, "delta\n"));
-        let typed = heard("shell", "delta\r\n", written);
+        let written = heard("second", both, "");
+        send(session, keys(second, "delta\n"));
+        let typed = heard("second", "delta\r\n", written);
         send(session, End(1000));
-        Test.equal(#(attached,
+        Test.equal(#(attachedFirst,
                      ready,
                      waiting,
+                     messages("first"),
+                     attachedSecond,
                      String.replace(typed, both, "[a and b]"),
-                     messages("shell"),
+                     messages("second"),
                      sessionEnded()),
                    #("Attached(New)",
                      "ready\r\n",
                      Test.Passed,
+                     ["Ended(4002)"],
+                     "Attached(Joined)",
                      "[a and b]delta\r\n",
-                     ["Resized", "Ended(1000)"],
+                     ["Ended(1000)"],
                      "Returned"))
     })
 
